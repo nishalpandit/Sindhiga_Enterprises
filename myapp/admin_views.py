@@ -1,18 +1,18 @@
-import json
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import user_passes_test
 from django.core.paginator import Paginator
 from django.db.models import Sum, Count, Q
 from django.utils import timezone
-from django.http import JsonResponse, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.urls import reverse
 
 from .models import (
-    CustomUser, UserProfile, CustomerAddress,
-    ProductCategory, ProductSubCategory, Product, ProductOrder, OrderItem, Coupon, ReturnRequest,
-    Category, SubCategory, QuickService, VendorProfile, ServiceBooking, ServiceTimeSlot,
+    CustomUser, CustomerAddress,
+    ProductCategory, Product, ProductOrder, Coupon, ReturnRequest,
+    Category, QuickService, ServiceBooking, ServiceTimeSlot,
     DeliveryPartnerProfile, DeliveryPayout, PayoutRequest
 )
 
@@ -21,17 +21,34 @@ def super_admin_check(user):
     return user.is_authenticated and (user.is_superuser or user.is_staff or getattr(user, 'role', '') == 'ADMIN')
 
 
-# =====================================================================
-# 4.A. DASHBOARD
-# =====================================================================
+# Authentication
+def super_admin_login_view(request):
+    if request.user.is_authenticated and (request.user.is_superuser or getattr(request.user, 'role', '') == 'ADMIN'):
+        return redirect('/super-admin/')
+    error = None
+    next_url = request.GET.get('next', '/super-admin/')
+    if request.method == 'POST':
+        u = request.POST.get('username')
+        p = request.POST.get('password')
+        next_val = request.POST.get('next', '/super-admin/')
+        user = authenticate(request, username=u, password=p)
+        if user is not None and (user.is_superuser or getattr(user, 'role', '') == 'ADMIN'):
+            login(request, user)
+            return redirect(next_val)
+        else:
+            error = "Invalid credentials or insufficient permissions."
+    return render(request, 'superadmin/login.html', {'error': error, 'next': next_url})
 
+
+def super_admin_logout_view(request):
+    logout(request)
+    return redirect('super_admin_login')
+
+
+# Dashboard
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_dashboard(request):
-    """
-    Section 4.A: Dashboard
-    4 Core Platform KPIs: Total Customers, Total Orders, Total Service Bookings, Total Revenue.
-    Plus operational queues for pending orders & unassigned bookings.
-    """
+    """Admin dashboard overview and operational metrics."""
     total_customers = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER']).count()
     total_orders = ProductOrder.objects.count()
     total_service_bookings = ServiceBooking.objects.count()
@@ -40,7 +57,6 @@ def super_admin_dashboard(request):
     services_revenue = ServiceBooking.objects.filter(payment_status='PAID').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
     total_revenue = ecom_revenue + services_revenue
 
-    # Operational metrics
     total_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR']).count()
     total_riders = DeliveryPartnerProfile.objects.count()
     pending_orders_count = ProductOrder.objects.filter(order_status='PENDING').count()
@@ -68,15 +84,10 @@ def super_admin_dashboard(request):
     return render(request, 'superadmin/dashboard.html', context)
 
 
-# =====================================================================
-# 4.B. CUSTOMER MANAGEMENT
-# =====================================================================
-
+# Customer Management
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_customers(request):
-    """
-    Section 4.B: Customer Management - List customers with search, filter, and block/unblock.
-    """
+    """Customer directory with search and status filtering."""
     q = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
 
@@ -110,9 +121,7 @@ def super_admin_customers(request):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_customer_detail(request, user_id):
-    """
-    Section 4.B: View Customer Details, Addresses, Order History, Booking History.
-    """
+    """View customer details, addresses, and transaction history."""
     customer = get_object_or_404(CustomUser.objects.select_related('user_profile'), pk=user_id, role__in=['CUSTOMER', 'USER'])
     addresses = CustomerAddress.objects.filter(user=customer)
     orders = ProductOrder.objects.filter(customer=customer).order_by('-created_at')[:10]
@@ -128,9 +137,7 @@ def super_admin_customer_detail(request, user_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_customer_toggle(request, user_id):
-    """
-    Section 4.B: Block / Unblock Users.
-    """
+    """Block or unblock a user account."""
     customer = get_object_or_404(CustomUser, pk=user_id, role__in=['CUSTOMER', 'USER'])
     customer.is_active = not customer.is_active
     customer.save()
@@ -139,15 +146,10 @@ def super_admin_customer_toggle(request, user_id):
     return HttpResponseRedirect(request.META.get('HTTP_REFERER', reverse('super_admin_customers')))
 
 
-# =====================================================================
-# 4.C. E-COMMERCE MANAGEMENT
-# =====================================================================
-
+# E-Commerce Management
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_categories(request):
-    """
-    Section 4.C: Category & Subcategory Management.
-    """
+    """Category and subcategory listing."""
     categories = ProductCategory.objects.prefetch_related('subcategories').annotate(
         product_count=Count('products')
     ).order_by('name')
@@ -210,9 +212,7 @@ def super_admin_ecom_category_delete(request, cat_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_products(request):
-    """
-    Section 4.C: Product Management & Inventory Management.
-    """
+    """Product catalog and inventory management."""
     q = request.GET.get('q', '').strip()
     cat_id = request.GET.get('category', '').strip()
     stock_status = request.GET.get('stock', '').strip()
@@ -318,9 +318,7 @@ def super_admin_ecom_product_delete(request, product_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_orders(request):
-    """
-    Section 4.C: Order Management.
-    """
+    """Order listing and management."""
     status_filter = request.GET.get('status', '').strip()
     q = request.GET.get('q', '').strip()
 
@@ -349,9 +347,7 @@ def super_admin_ecom_orders(request):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_order_detail(request, order_id):
-    """
-    Section 4.C: Order Detail with Packing & Delivery Assignment actions.
-    """
+    """Order detail view with packaging and rider assignment."""
     order = get_object_or_404(ProductOrder.objects.select_related('customer', 'delivery_partner'), pk=order_id)
     items = order.items.select_related('product')
     available_riders = DeliveryPartnerProfile.objects.select_related('user').filter(user__is_active=True, is_verified=True)
@@ -365,9 +361,7 @@ def super_admin_ecom_order_detail(request, order_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_order_pack(request, order_id):
-    """
-    Mark an order as PACKED and ready for delivery partner assignment.
-    """
+    """Mark an order as packed and ready for delivery partner."""
     order = get_object_or_404(ProductOrder, pk=order_id)
     order.order_status = 'PACKED'
     order.packed_at = timezone.now()
@@ -378,9 +372,7 @@ def super_admin_ecom_order_pack(request, order_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_coupons(request):
-    """
-    Section 4.C: Coupon & Offer Management.
-    """
+    """Coupons and promotional discounts."""
     coupons = Coupon.objects.all().order_by('-id')
     return render(request, 'superadmin/ecom_coupons.html', {'coupons': coupons})
 
@@ -413,9 +405,7 @@ def super_admin_ecom_coupon_create(request):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_returns(request):
-    """
-    Section 4.C: Return & Refund Management.
-    """
+    """Order return and refund requests."""
     returns_qs = ReturnRequest.objects.select_related('order', 'customer').order_by('-created_at')
     return render(request, 'superadmin/ecom_returns.html', {'returns': returns_qs})
 
@@ -436,42 +426,31 @@ def super_admin_ecom_return_action(request, return_id, action):
     return redirect('super_admin_ecom_returns')
 
 
-# =====================================================================
-# 4.D. SERVICE MANAGEMENT
-# =====================================================================
-
+# Service Management
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_categories(request):
-    """
-    Section 4.D: Service Category Management (Plumbing, Electrician, Cleaning, AC, etc.)
-    """
+    """Service trade category listing."""
     categories = Category.objects.annotate(service_count=Count('quickservice')).order_by('name')
     return render(request, 'superadmin/service_categories.html', {'categories': categories})
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_catalog(request):
-    """
-    Section 4.D: Service Listing & Pricing.
-    """
+    """Services catalog and pricing management."""
     services = QuickService.objects.select_related('category').order_by('title')
     return render(request, 'superadmin/service_catalog.html', {'services': services})
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_providers(request):
-    """
-    Section 4.D: Service Provider Management.
-    """
+    """Verified service provider directory."""
     providers_qs = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR']).select_related('vendor_profile').order_by('-date_joined')
     return render(request, 'superadmin/service_providers.html', {'providers': providers_qs})
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_bookings(request):
-    """
-    Section 4.D: Service Booking Management.
-    """
+    """Customer service bookings and provider dispatch."""
     status_filter = request.GET.get('status', '').strip()
     bookings_qs = ServiceBooking.objects.select_related('customer', 'vendor').order_by('-created_at')
 
@@ -493,9 +472,7 @@ def super_admin_service_bookings(request):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_booking_assign(request, booking_id):
-    """
-    Section 4.D: Assign Service Provider to a booking.
-    """
+    """Assign service provider to a customer booking."""
     booking = get_object_or_404(ServiceBooking, pk=booking_id)
     if request.method == 'POST':
         provider_id = request.POST.get('provider_id')
@@ -510,31 +487,22 @@ def super_admin_service_booking_assign(request, booking_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_time_slots(request):
-    """
-    Section 4.D: Manage Time Slots.
-    """
+    """Service arrival time slot settings."""
     slots = ServiceTimeSlot.objects.all().order_by('order')
     return render(request, 'superadmin/service_time_slots.html', {'slots': slots})
 
 
-# =====================================================================
-# 4.E. DELIVERY MANAGEMENT
-# =====================================================================
-
+# Delivery Logistics
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_delivery_partners(request):
-    """
-    Section 4.E: Delivery Partner Management.
-    """
+    """Delivery partner roster and vehicle info."""
     partners = DeliveryPartnerProfile.objects.select_related('user').order_by('-created_at')
     return render(request, 'superadmin/delivery_partners.html', {'partners': partners})
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_delivery_assignments(request):
-    """
-    Section 4.E: Assign Delivery Partners (Queue of PACKED orders awaiting rider).
-    """
+    """Dispatch packed orders to available delivery partners."""
     packed_orders = ProductOrder.objects.filter(order_status='PACKED').select_related('customer', 'delivery_partner').order_by('-created_at')
     available_riders = DeliveryPartnerProfile.objects.select_related('user').filter(user__is_active=True, is_verified=True)
 
@@ -546,9 +514,7 @@ def super_admin_delivery_assignments(request):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_delivery_assign(request, order_id):
-    """
-    Section 4.E: Assign delivery partner to order.
-    """
+    """Assign a delivery partner to an order."""
     order = get_object_or_404(ProductOrder, pk=order_id)
     if request.method == 'POST':
         rider_id = request.POST.get('rider_id')
@@ -562,9 +528,7 @@ def super_admin_delivery_assign(request, order_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_delivery_tracking(request):
-    """
-    Section 4.E: Track Delivery Status.
-    """
+    """Live tracking view for active deliveries."""
     active_deliveries = ProductOrder.objects.filter(
         order_status__in=['PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED']
     ).select_related('customer', 'delivery_partner').order_by('-updated_at')
@@ -572,15 +536,10 @@ def super_admin_delivery_tracking(request):
     return render(request, 'superadmin/delivery_tracking.html', {'deliveries': active_deliveries})
 
 
-# =====================================================================
-# 4.F. PAYMENT & REPORTS
-# =====================================================================
-
+# Payments & Reports
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_payments(request):
-    """
-    Section 4.F: Payment Management (Ledger of paid orders and services).
-    """
+    """Transaction ledger for completed orders and service bookings."""
     paid_orders = ProductOrder.objects.filter(payment_status='PAID').order_by('-created_at')[:20]
     paid_services = ServiceBooking.objects.filter(payment_status='PAID').order_by('-created_at')[:20]
 
@@ -592,17 +551,13 @@ def super_admin_payments(request):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_commissions(request):
-    """
-    Section 4.F: Commission Management.
-    """
+    """Platform commission rate configuration."""
     return render(request, 'superadmin/commissions.html')
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_payouts(request):
-    """
-    Section 4.F: Provider Payouts.
-    """
+    """Provider and delivery rider settlement requests."""
     payouts = PayoutRequest.objects.select_related('vendor').order_by('-created_at')
     delivery_payouts = DeliveryPayout.objects.select_related('partner').order_by('-created_at')
 
@@ -628,9 +583,7 @@ def super_admin_payout_action(request, payout_id, action):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_reports(request):
-    """
-    Section 4.F: Sales & Booking Reports.
-    """
+    """Business summary reports for orders, services, and revenue."""
     ecom_total = ProductOrder.objects.filter(payment_status='PAID').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
     services_total = ServiceBooking.objects.filter(payment_status='PAID').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
     grand_total = ecom_total + services_total

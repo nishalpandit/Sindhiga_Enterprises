@@ -35,9 +35,7 @@ from .schedule_services import (
 User = get_user_model()
 
 
-# =====================================================================
 # REQUEST PARSING, PHONE NORMALIZATION & IDENTIFIER HELPERS
-# =====================================================================
 
 def _parse_api_request(request):
     """
@@ -315,9 +313,7 @@ def _verify_otp_code(mobile, otp, purpose=None, allow_already_verified=True):
 
 
 
-# =====================================================================
 # 1. USER (CUSTOMER) AUTHENTICATION APIS
-# =====================================================================
 
 @csrf_exempt
 @require_POST
@@ -469,9 +465,7 @@ def user_login_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # 2. VENDOR AUTHENTICATION APIS
-# =====================================================================
 
 @csrf_exempt
 @require_POST
@@ -736,9 +730,7 @@ def vendor_login_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # 3. EXISTING MANAGEMENT APIS (Users, Categories, Nav)
-# =====================================================================
 
 @csrf_exempt
 @require_POST
@@ -940,9 +932,7 @@ def delete_category_api(request):
         return JsonResponse({'success': False, 'error': str(e)})
 
 
-# =====================================================================
 # 4. UNIFIED AUTH & OTP APIS
-# =====================================================================
 
 @csrf_exempt
 @require_POST
@@ -1320,9 +1310,7 @@ def verify_otp_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # 5. USER OTP SIGNUP & LOGIN APIS
-# =====================================================================
 
 @csrf_exempt
 @require_POST
@@ -1508,9 +1496,7 @@ def user_otp_login_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # 6. VENDOR OTP SIGNUP & LOGIN APIS
-# =====================================================================
 
 @csrf_exempt
 @require_POST
@@ -2036,9 +2022,7 @@ def user_post_quick_service_api(request):
     }, status=400)
 
 
-# =====================================================================
 # SERVICE LISTING & IMAGE DATA APIS (for Flutter app)
-# =====================================================================
 
 def _build_absolute_image_url(request, image_field=None, image_url_str=None):
     """
@@ -2985,9 +2969,7 @@ def top_professionals_api(request):
         'professionals': vendors_data
     })
 
-# =====================================================================
 # VENDOR PROFILE & EDIT PROFILE APIS (Bearer Token Protected)
-# =====================================================================
 
 def _serialize_vendor_profile_data(user, request=None):
     """
@@ -3388,9 +3370,7 @@ def vendor_toggle_online_api(request):
     })
 
 
-# =====================================================================
 # 10. VENDOR DASHBOARD & JOBS APIS (Dynamic Mobile App Integration)
-# =====================================================================
 
 from .models import Job, QuickService, Bid, PayoutRequest, VendorKYC, VendorProfile
 
@@ -4795,9 +4775,7 @@ def vendor_booking_status_api(request, booking_id):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # REVIEWS & RATINGS
-# =====================================================================
 
 def _review_service_title(r):
     if r.booking and r.booking.quick_service:
@@ -5831,9 +5809,7 @@ def user_mark_job_complete_api(request, job_id):
     return JsonResponse({'status': 'success', 'message': 'Job marked as completed successfully.'})
 
 
-# =====================================================================
 # CHAT & MESSAGING APIS (BEARER TOKEN PROTECTED)
-# =====================================================================
 
 @csrf_exempt
 def chat_conversations_api(request):
@@ -6147,9 +6123,7 @@ def chat_send_message_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # DYNAMIC BID SYSTEM APIS (DEDICATED ENDPOINTS)
-# =====================================================================
 
 @csrf_exempt
 def bids_create_api(request):
@@ -6592,9 +6566,7 @@ def bid_action_api(request, bid_id):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # DYNAMIC CREDIT SYSTEM APIS (DEDICATED ENDPOINTS)
-# =====================================================================
 
 @csrf_exempt
 def credit_balance_api(request):
@@ -7021,9 +6993,7 @@ def credit_summary_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # DYNAMIC QUICK SERVICE COMPLETION, UPI QR & REVENUE SPLIT APIS
-# =====================================================================
 
 def _generate_upi_qr_base64(upi_string):
     """
@@ -7721,9 +7691,7 @@ def user_update_profile_api(request):
     })
 
 
-# =====================================================================
 # PHASE 1 APIS: USER DASHBOARD, VENDOR SELECTED JOBS, VENDOR KYC
-# =====================================================================
 
 @csrf_exempt
 def user_dashboard_api(request):
@@ -8055,9 +8023,7 @@ def vendor_kyc_status_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # PHASE 2 APIS: VENDOR PAYOUTS, DISPUTES, JOB COMPLETION PROOF
-# =====================================================================
 
 @csrf_exempt
 def vendor_payout_request_api(request):
@@ -8605,9 +8571,7 @@ def user_view_completion_proof_api(request, job_id):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# =====================================================================
 # PHASE 3 APIS: VENDOR EARNINGS SUMMARY & JOB IMAGE GALLERY
-# =====================================================================
 
 @csrf_exempt
 def vendor_earnings_summary_api(request):

@@ -1,8 +1,7 @@
 from django.urls import re_path, path
 from . import views
 from . import Api_views
-from . import super_admin_views
-from . import sindhiga_superadmin_canonical_views as canon_admin
+from . import admin_views
 from . import beauty_views
 from . import sindhiga_ecommerce_views as ecom_api
 from . import sindhiga_delivery_views as delivery_api
@@ -50,63 +49,59 @@ urlpatterns = [
     path('api/detect-location/', views.detect_location_api, name='detect_location_api'),
     path('api/search-locations/', views.search_locations_api, name='search_locations_api'),
 
-    # =====================================================================
-    # SINDHIGA CANONICAL ADMIN PANEL (6 SECTIONS FROM REQUIREMENTS & FLOWCHART)
-    # =====================================================================
-    # 4.A. Dashboard
-    path('super-admin/login/', super_admin_views.super_admin_login_view, name='super_admin_login_slash'),
-    path('super-admin/login', super_admin_views.super_admin_login_view, name='super_admin_login'),
-    path('super-admin/', canon_admin.super_admin_dashboard, name='super_admin_dashboard_slash'),
-    path('super-admin', canon_admin.super_admin_dashboard, name='super_admin_dashboard'),
-    path('super-admin/dashboard/', canon_admin.super_admin_dashboard, name='super_admin_dashboard_alias'),
+    # Admin Panel
+    path('super-admin/login/', admin_views.super_admin_login_view, name='super_admin_login_slash'),
+    path('super-admin/login', admin_views.super_admin_login_view, name='super_admin_login'),
+    path('super-admin/logout/', admin_views.super_admin_logout_view, name='super_admin_logout'),
+    path('super-admin/', admin_views.super_admin_dashboard, name='super_admin_dashboard_slash'),
+    path('super-admin', admin_views.super_admin_dashboard, name='super_admin_dashboard'),
+    path('super-admin/dashboard/', admin_views.super_admin_dashboard, name='super_admin_dashboard_alias'),
 
-    # 4.B. Customer Management
-    path('super-admin/customers/', canon_admin.super_admin_customers, name='super_admin_customers'),
-    path('super-admin/customers/<int:user_id>/', canon_admin.super_admin_customer_detail, name='super_admin_customer_detail'),
-    path('super-admin/customers/<int:user_id>/toggle/', canon_admin.super_admin_customer_toggle, name='super_admin_customer_toggle'),
-    # Legacy aliases
-    path('super-admin/users/', canon_admin.super_admin_customers, name='super_admin_users'),
+    # Customer Management
+    path('super-admin/customers/', admin_views.super_admin_customers, name='super_admin_customers'),
+    path('super-admin/customers/<int:user_id>/', admin_views.super_admin_customer_detail, name='super_admin_customer_detail'),
+    path('super-admin/customers/<int:user_id>/toggle/', admin_views.super_admin_customer_toggle, name='super_admin_customer_toggle'),
+    path('super-admin/users/', admin_views.super_admin_customers, name='super_admin_users'),
 
-    # 4.C. E-Commerce Management
-    path('super-admin/ecom/categories/', canon_admin.super_admin_ecom_categories, name='super_admin_ecom_categories'),
-    path('super-admin/ecom/categories/create/', canon_admin.super_admin_ecom_category_create, name='super_admin_ecom_category_create'),
-    path('super-admin/ecom/categories/<int:cat_id>/edit/', canon_admin.super_admin_ecom_category_edit, name='super_admin_ecom_category_edit'),
-    path('super-admin/ecom/categories/<int:cat_id>/delete/', canon_admin.super_admin_ecom_category_delete, name='super_admin_ecom_category_delete'),
-    path('super-admin/ecom/products/', canon_admin.super_admin_ecom_products, name='super_admin_ecom_products'),
-    path('super-admin/ecom/products/create/', canon_admin.super_admin_ecom_product_create, name='super_admin_ecom_product_create'),
-    path('super-admin/ecom/products/<int:product_id>/edit/', canon_admin.super_admin_ecom_product_edit, name='super_admin_ecom_product_edit'),
-    path('super-admin/ecom/products/<int:product_id>/delete/', canon_admin.super_admin_ecom_product_delete, name='super_admin_ecom_product_delete'),
-    path('super-admin/ecom/orders/', canon_admin.super_admin_ecom_orders, name='super_admin_ecom_orders'),
-    path('super-admin/ecom/orders/<int:order_id>/', canon_admin.super_admin_ecom_order_detail, name='super_admin_ecom_order_detail'),
-    path('super-admin/ecom/orders/<int:order_id>/pack/', canon_admin.super_admin_ecom_order_pack, name='super_admin_ecom_order_pack'),
-    path('super-admin/ecom/coupons/', canon_admin.super_admin_ecom_coupons, name='super_admin_ecom_coupons'),
-    path('super-admin/ecom/coupons/create/', canon_admin.super_admin_ecom_coupon_create, name='super_admin_ecom_coupon_create'),
-    path('super-admin/ecom/returns/', canon_admin.super_admin_ecom_returns, name='super_admin_ecom_returns'),
-    path('super-admin/ecom/returns/<int:return_id>/<str:action>/', canon_admin.super_admin_ecom_return_action, name='super_admin_ecom_return_action'),
+    # E-Commerce Management
+    path('super-admin/ecom/categories/', admin_views.super_admin_ecom_categories, name='super_admin_ecom_categories'),
+    path('super-admin/ecom/categories/create/', admin_views.super_admin_ecom_category_create, name='super_admin_ecom_category_create'),
+    path('super-admin/ecom/categories/<int:cat_id>/edit/', admin_views.super_admin_ecom_category_edit, name='super_admin_ecom_category_edit'),
+    path('super-admin/ecom/categories/<int:cat_id>/delete/', admin_views.super_admin_ecom_category_delete, name='super_admin_ecom_category_delete'),
+    path('super-admin/ecom/products/', admin_views.super_admin_ecom_products, name='super_admin_ecom_products'),
+    path('super-admin/ecom/products/create/', admin_views.super_admin_ecom_product_create, name='super_admin_ecom_product_create'),
+    path('super-admin/ecom/products/<int:product_id>/edit/', admin_views.super_admin_ecom_product_edit, name='super_admin_ecom_product_edit'),
+    path('super-admin/ecom/products/<int:product_id>/delete/', admin_views.super_admin_ecom_product_delete, name='super_admin_ecom_product_delete'),
+    path('super-admin/ecom/orders/', admin_views.super_admin_ecom_orders, name='super_admin_ecom_orders'),
+    path('super-admin/ecom/orders/<int:order_id>/', admin_views.super_admin_ecom_order_detail, name='super_admin_ecom_order_detail'),
+    path('super-admin/ecom/orders/<int:order_id>/pack/', admin_views.super_admin_ecom_order_pack, name='super_admin_ecom_order_pack'),
+    path('super-admin/ecom/coupons/', admin_views.super_admin_ecom_coupons, name='super_admin_ecom_coupons'),
+    path('super-admin/ecom/coupons/create/', admin_views.super_admin_ecom_coupon_create, name='super_admin_ecom_coupon_create'),
+    path('super-admin/ecom/returns/', admin_views.super_admin_ecom_returns, name='super_admin_ecom_returns'),
+    path('super-admin/ecom/returns/<int:return_id>/<str:action>/', admin_views.super_admin_ecom_return_action, name='super_admin_ecom_return_action'),
 
-    # 4.D. Service Management
-    path('super-admin/services/categories/', canon_admin.super_admin_service_categories, name='super_admin_service_categories'),
-    path('super-admin/services/catalog/', canon_admin.super_admin_service_catalog, name='super_admin_service_catalog'),
-    path('super-admin/services/providers/', canon_admin.super_admin_service_providers, name='super_admin_service_providers'),
-    path('super-admin/services/bookings/', canon_admin.super_admin_service_bookings, name='super_admin_service_bookings'),
-    path('super-admin/services/bookings/<int:booking_id>/assign/', canon_admin.super_admin_service_booking_assign, name='super_admin_service_booking_assign'),
-    path('super-admin/services/time-slots/', canon_admin.super_admin_service_time_slots, name='super_admin_service_time_slots'),
-    # Legacy aliases
-    path('super-admin/vendors/', canon_admin.super_admin_service_providers, name='super_admin_vendors'),
-    path('super-admin/quick-services/', canon_admin.super_admin_service_bookings, name='super_admin_quick_services'),
+    # Service Management
+    path('super-admin/services/categories/', admin_views.super_admin_service_categories, name='super_admin_service_categories'),
+    path('super-admin/services/catalog/', admin_views.super_admin_service_catalog, name='super_admin_service_catalog'),
+    path('super-admin/services/providers/', admin_views.super_admin_service_providers, name='super_admin_service_providers'),
+    path('super-admin/services/bookings/', admin_views.super_admin_service_bookings, name='super_admin_service_bookings'),
+    path('super-admin/services/bookings/<int:booking_id>/assign/', admin_views.super_admin_service_booking_assign, name='super_admin_service_booking_assign'),
+    path('super-admin/services/time-slots/', admin_views.super_admin_service_time_slots, name='super_admin_service_time_slots'),
+    path('super-admin/vendors/', admin_views.super_admin_service_providers, name='super_admin_vendors'),
+    path('super-admin/quick-services/', admin_views.super_admin_service_bookings, name='super_admin_quick_services'),
 
-    # 4.E. Delivery Management
-    path('super-admin/delivery/partners/', canon_admin.super_admin_delivery_partners, name='super_admin_delivery_partners'),
-    path('super-admin/delivery/assignments/', canon_admin.super_admin_delivery_assignments, name='super_admin_delivery_assignments'),
-    path('super-admin/delivery/assignments/<int:order_id>/', canon_admin.super_admin_delivery_assign, name='super_admin_delivery_assign'),
-    path('super-admin/delivery/tracking/', canon_admin.super_admin_delivery_tracking, name='super_admin_delivery_tracking'),
+    # Delivery Logistics
+    path('super-admin/delivery/partners/', admin_views.super_admin_delivery_partners, name='super_admin_delivery_partners'),
+    path('super-admin/delivery/assignments/', admin_views.super_admin_delivery_assignments, name='super_admin_delivery_assignments'),
+    path('super-admin/delivery/assignments/<int:order_id>/', admin_views.super_admin_delivery_assign, name='super_admin_delivery_assign'),
+    path('super-admin/delivery/tracking/', admin_views.super_admin_delivery_tracking, name='super_admin_delivery_tracking'),
 
-    # 4.F. Payments & Reports
-    path('super-admin/payments/', canon_admin.super_admin_payments, name='super_admin_payments'),
-    path('super-admin/commissions/', canon_admin.super_admin_commissions, name='super_admin_commissions'),
-    path('super-admin/payouts/', canon_admin.super_admin_payouts, name='super_admin_payouts'),
-    path('super-admin/payouts/<int:payout_id>/<str:action>/', canon_admin.super_admin_payout_action, name='super_admin_payout_action'),
-    path('super-admin/reports/', canon_admin.super_admin_reports, name='super_admin_reports'),
+    # Payments & Reports
+    path('super-admin/payments/', admin_views.super_admin_payments, name='super_admin_payments'),
+    path('super-admin/commissions/', admin_views.super_admin_commissions, name='super_admin_commissions'),
+    path('super-admin/payouts/', admin_views.super_admin_payouts, name='super_admin_payouts'),
+    path('super-admin/payouts/<int:payout_id>/<str:action>/', admin_views.super_admin_payout_action, name='super_admin_payout_action'),
+    path('super-admin/reports/', admin_views.super_admin_reports, name='super_admin_reports'),
 
     # General APIs (from Api_views.py)
     path('api/add-user/', Api_views.add_user_api, name='add_user_api'),
@@ -392,10 +387,8 @@ urlpatterns = [
     path('api/user/jobs/<int:job_id>/images/', Api_views.user_job_images_list_api, name='user_job_images_list_api'),
     path('api/user/jobs/<int:job_id>/images', Api_views.user_job_images_list_api),
 
-    # =====================================================================
-    # SINDHIGA ENTERPRISES: E-COMMERCE CUSTOMER APIS
-    # =====================================================================
-    path('api/ecommerce/categories/', ecom_api.categories_list_api, name='sindhiga_categories_slash'),
+        # SINDHIGA ENTERPRISES: E-COMMERCE CUSTOMER APIS
+        path('api/ecommerce/categories/', ecom_api.categories_list_api, name='sindhiga_categories_slash'),
     path('api/ecommerce/categories', ecom_api.categories_list_api, name='sindhiga_categories'),
     path('api/ecommerce/products/', ecom_api.products_list_api, name='sindhiga_products_slash'),
     path('api/ecommerce/products', ecom_api.products_list_api, name='sindhiga_products'),
@@ -432,10 +425,8 @@ urlpatterns = [
     path('api/ecommerce/orders/<int:order_id>/return/', ecom_api.order_return_api, name='sindhiga_order_return_slash'),
     path('api/ecommerce/orders/<int:order_id>/return', ecom_api.order_return_api, name='sindhiga_order_return'),
 
-    # =====================================================================
-    # SINDHIGA ENTERPRISES: DELIVERY PARTNER APP APIS
-    # =====================================================================
-    path('api/delivery/profile/', delivery_api.delivery_profile_api, name='delivery_profile_slash'),
+        # SINDHIGA ENTERPRISES: DELIVERY PARTNER APP APIS
+        path('api/delivery/profile/', delivery_api.delivery_profile_api, name='delivery_profile_slash'),
     path('api/delivery/profile', delivery_api.delivery_profile_api, name='delivery_profile'),
     path('api/delivery/status/toggle/', delivery_api.delivery_toggle_online_api, name='delivery_toggle_slash'),
     path('api/delivery/status/toggle', delivery_api.delivery_toggle_online_api, name='delivery_toggle'),
@@ -452,10 +443,8 @@ urlpatterns = [
     path('api/delivery/earnings/', delivery_api.delivery_earnings_api, name='delivery_earnings_slash'),
     path('api/delivery/earnings', delivery_api.delivery_earnings_api, name='delivery_earnings'),
 
-    # =====================================================================
-    # SINDHIGA ENTERPRISES: SERVICE PROVIDER APP APIS
-    # =====================================================================
-    path('api/provider/profile/', provider_api.provider_profile_api, name='provider_profile_slash'),
+        # SINDHIGA ENTERPRISES: SERVICE PROVIDER APP APIS
+        path('api/provider/profile/', provider_api.provider_profile_api, name='provider_profile_slash'),
     path('api/provider/profile', provider_api.provider_profile_api, name='provider_profile'),
     path('api/provider/availability/toggle/', provider_api.provider_toggle_availability_api, name='provider_toggle_slash'),
     path('api/provider/availability/toggle', provider_api.provider_toggle_availability_api, name='provider_toggle'),
@@ -470,10 +459,8 @@ urlpatterns = [
     path('api/provider/earnings/', provider_api.provider_earnings_api, name='provider_earnings_slash'),
     path('api/provider/earnings', provider_api.provider_earnings_api, name='provider_earnings'),
 
-    # =====================================================================
-    # SINDHIGA ENTERPRISES: CUSTOMER HOME SERVICES APIS
-    # =====================================================================
-    path('api/services/time-slots/', services_api.service_time_slots_api, name='services_time_slots_slash'),
+        # SINDHIGA ENTERPRISES: CUSTOMER HOME SERVICES APIS
+        path('api/services/time-slots/', services_api.service_time_slots_api, name='services_time_slots_slash'),
     path('api/services/time-slots', services_api.service_time_slots_api, name='services_time_slots'),
     path('api/services/catalog/', services_api.service_catalog_api, name='services_catalog_slash'),
     path('api/services/catalog', services_api.service_catalog_api, name='services_catalog'),
@@ -486,10 +473,8 @@ urlpatterns = [
     path('api/services/my-bookings/<int:booking_id>/cancel/', services_api.customer_booking_cancel_api, name='services_booking_cancel_slash'),
     path('api/services/my-bookings/<int:booking_id>/cancel', services_api.customer_booking_cancel_api, name='services_booking_cancel'),
 
-    # =====================================================================
-    # SINDHIGA ENTERPRISES: ADMIN MANAGEMENT APIS
-    # =====================================================================
-    path('api/admin/kpis/', admin_api.admin_kpis_api, name='admin_kpis_slash'),
+        # SINDHIGA ENTERPRISES: ADMIN MANAGEMENT APIS
+        path('api/admin/kpis/', admin_api.admin_kpis_api, name='admin_kpis_slash'),
     path('api/admin/kpis', admin_api.admin_kpis_api, name='admin_kpis'),
     path('api/admin/orders/', admin_api.admin_orders_list_api, name='admin_orders_slash'),
     path('api/admin/orders', admin_api.admin_orders_list_api, name='admin_orders'),

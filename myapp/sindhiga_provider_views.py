@@ -22,9 +22,7 @@ def _get_provider_profile(request):
     return profile, None
 
 
-# =====================================================================
 # SERVICE PROVIDER PROFILE & AVAILABILITY APIS
-# =====================================================================
 
 @csrf_exempt
 def provider_profile_api(request):
@@ -105,9 +103,7 @@ def provider_toggle_availability_api(request):
     })
 
 
-# =====================================================================
 # SERVICE BOOKINGS FEED & ACTIONS APIS
-# =====================================================================
 
 def provider_bookings_list_api(request):
     """
@@ -284,9 +280,7 @@ def provider_complete_service_api(request, booking_id):
     })
 
 
-# =====================================================================
 # PROVIDER EARNINGS & WALLET SUMMARY
-# =====================================================================
 
 def provider_earnings_api(request):
     """View provider wallet balance, recent credit transactions, and job metrics."""

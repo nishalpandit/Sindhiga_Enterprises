@@ -16,9 +16,7 @@ def _is_admin(user):
     return user and (user.is_superuser or user.is_staff or getattr(user, 'role', '') == 'ADMIN')
 
 
-# =====================================================================
 # ADMIN METRICS & DASHBOARD KPIS
-# =====================================================================
 
 def admin_kpis_api(request):
     """Platform-wide operational KPIs for Admin dashboard."""
@@ -65,9 +63,7 @@ def admin_kpis_api(request):
     })
 
 
-# =====================================================================
 # ADMIN E-COMMERCE ORDER MANAGEMENT & DELIVERY ASSIGNMENT
-# =====================================================================
 
 def admin_orders_list_api(request):
     """Admin view of all customer orders with filtering."""
@@ -172,9 +168,7 @@ def admin_assign_delivery_partner_api(request, order_id):
     })
 
 
-# =====================================================================
 # ADMIN SERVICE BOOKINGS & PROVIDER ASSIGNMENT
-# =====================================================================
 
 def admin_service_bookings_list_api(request):
     """Admin view of all service bookings."""
@@ -243,9 +237,7 @@ def admin_assign_service_provider_api(request, booking_id):
     })
 
 
-# =====================================================================
 # ADMIN RETURN & REFUND MANAGEMENT
-# =====================================================================
 
 def admin_returns_list_api(request):
     """Admin view of all customer return/refund requests."""
@@ -315,9 +307,7 @@ def admin_return_action_api(request, return_id):
     return JsonResponse({'status': 'error', 'message': "Invalid action. Use 'approve', 'reject', or 'refund'."}, status=400)
 
 
-# =====================================================================
 # ADMIN DELIVERY FLEET MANAGEMENT
-# =====================================================================
 
 def admin_delivery_partners_list_api(request):
     """List all delivery partners, verification state, and active metrics."""

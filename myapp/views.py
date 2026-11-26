@@ -4926,9 +4926,7 @@ def search_locations_api(request):
     return JsonResponse({'results': results})
 
 
-# =====================================================================
 # SINDHIGA ENTERPRISES: ITEM DETAIL & SIMILAR RECOMMENDATIONS ENGINE
-# =====================================================================
 
 CATALOG_ITEMS = {
     'ac-service': {

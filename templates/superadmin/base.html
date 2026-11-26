@@ -589,22 +589,22 @@
     </a>
     
     <div class="sidebar-nav">
-      <!-- 4.A DASHBOARD -->
-      <div class="nav-section">4.A. Dashboard</div>
+      <!-- DASHBOARD -->
+      <div class="nav-section">Dashboard</div>
       <a href="{% url 'super_admin_dashboard' %}" class="nav-item {% if request.path == '/super-admin/' %}active{% endif %}">
         <i class="fa-solid fa-chart-pie"></i>
         <span>Overview &amp; KPIs</span>
       </a>
       
-      <!-- 4.B CUSTOMER MANAGEMENT -->
-      <div class="nav-section">4.B. Customer Management</div>
+      <!-- CUSTOMER MANAGEMENT -->
+      <div class="nav-section">Customer Management</div>
       <a href="{% url 'super_admin_customers' %}" class="nav-item {% if '/super-admin/customers' in request.path %}active{% endif %}">
         <i class="fa-solid fa-users"></i>
         <span>Manage Customers</span>
       </a>
 
-      <!-- 4.C E-COMMERCE MANAGEMENT -->
-      <div class="nav-section">4.C. E-Commerce Management</div>
+      <!-- E-COMMERCE MANAGEMENT -->
+      <div class="nav-section">E-Commerce Store</div>
       <a href="{% url 'super_admin_ecom_categories' %}" class="nav-item {% if '/super-admin/ecom/categories' in request.path %}active{% endif %}">
         <i class="fa-solid fa-layer-group"></i>
         <span>Categories &amp; Subs</span>
@@ -626,8 +626,8 @@
         <span>Returns &amp; Refunds</span>
       </a>
 
-      <!-- 4.D SERVICE MANAGEMENT -->
-      <div class="nav-section">4.D. Service Management</div>
+      <!-- SERVICE MANAGEMENT -->
+      <div class="nav-section">Home Services</div>
       <a href="{% url 'super_admin_service_categories' %}" class="nav-item {% if '/super-admin/services/categories' in request.path %}active{% endif %}">
         <i class="fa-solid fa-shapes"></i>
         <span>Service Categories</span>
@@ -649,8 +649,8 @@
         <span>Manage Time Slots</span>
       </a>
 
-      <!-- 4.E DELIVERY MANAGEMENT -->
-      <div class="nav-section">4.E. Delivery Management</div>
+      <!-- DELIVERY MANAGEMENT -->
+      <div class="nav-section">Delivery Logistics</div>
       <a href="{% url 'super_admin_delivery_partners' %}" class="nav-item {% if '/super-admin/delivery/partners' in request.path %}active{% endif %}">
         <i class="fa-solid fa-motorcycle"></i>
         <span>Delivery Partners</span>
@@ -664,8 +664,8 @@
         <span>Track Delivery Status</span>
       </a>
 
-      <!-- 4.F PAYMENT & REPORTS -->
-      <div class="nav-section">4.F. Payments &amp; Reports</div>
+      <!-- PAYMENT & REPORTS -->
+      <div class="nav-section">Payments &amp; Reports</div>
       <a href="{% url 'super_admin_payments' %}" class="nav-item {% if '/super-admin/payments' in request.path %}active{% endif %}">
         <i class="fa-solid fa-receipt"></i>
         <span>Payment Ledgers</span>

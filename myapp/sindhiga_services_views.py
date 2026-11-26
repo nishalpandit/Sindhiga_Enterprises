@@ -13,9 +13,7 @@ from .models import (
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
 
 
-# =====================================================================
 # TIME SLOTS & CATALOG
-# =====================================================================
 
 def service_time_slots_api(request):
     """List available service booking time slots."""
@@ -63,9 +61,7 @@ def service_catalog_api(request):
     return JsonResponse({'status': 'success', 'catalog': cat_list})
 
 
-# =====================================================================
 # SERVICE BOOKING & TRACKING APIS
-# =====================================================================
 
 @csrf_exempt
 @transaction.atomic

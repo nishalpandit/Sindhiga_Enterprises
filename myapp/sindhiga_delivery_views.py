@@ -22,9 +22,7 @@ def _get_delivery_partner(request):
     return profile, None
 
 
-# =====================================================================
 # DELIVERY PARTNER PROFILE & STATUS APIS
-# =====================================================================
 
 @csrf_exempt
 def delivery_profile_api(request):
@@ -121,9 +119,7 @@ def delivery_toggle_online_api(request):
     })
 
 
-# =====================================================================
 # ASSIGNED DELIVERIES MANAGEMENT APIS
-# =====================================================================
 
 def delivery_orders_list_api(request):
     """
@@ -321,9 +317,7 @@ def delivery_verify_and_complete_api(request, order_id):
     })
 
 
-# =====================================================================
 # EARNINGS & PAYOUT SUMMARY APIS
-# =====================================================================
 
 def delivery_earnings_api(request):
     """View earnings breakdown, delivery stats, and recent payout records."""

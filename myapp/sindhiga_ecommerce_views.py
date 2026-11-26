@@ -60,9 +60,7 @@ def _get_payload(request):
     return data
 
 
-# =====================================================================
 # PRODUCT CATALOG APIS
-# =====================================================================
 
 def categories_list_api(request):
     """List all active product categories and subcategories with product counts."""
@@ -249,9 +247,7 @@ def product_detail_api(request, product_id):
     })
 
 
-# =====================================================================
 # CART & WISHLIST APIS
-# =====================================================================
 
 @csrf_exempt
 def cart_get_api(request):
@@ -468,9 +464,7 @@ def wishlist_list_api(request):
     return JsonResponse({'status': 'success', 'wishlist': results})
 
 
-# =====================================================================
 # COUPONS & OFFERS
-# =====================================================================
 
 def coupons_list_api(request):
     """List all available active promotional coupons."""
@@ -528,9 +522,7 @@ def coupon_apply_api(request):
     })
 
 
-# =====================================================================
 # CHECKOUT & ORDER MANAGEMENT APIS
-# =====================================================================
 
 @csrf_exempt
 @transaction.atomic
