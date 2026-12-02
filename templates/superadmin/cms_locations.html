@@ -61,7 +61,7 @@
               <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; display: flex; justify-content: space-between; align-items: center;">
                 <div>
                   <strong style="font-size: 13px; color: #1e293b;">{{ loc.city }}</strong>
-                  <div style="font-size: 11px; color: {% if loc.status == 'active' %}#10b981{% else %}#ef4444{% endif %};">{{ loc.get_status_display }}</div>
+                  <div style="font-size: 11px; color: {% if loc.status == 'active' %}#8cd04c{% else %}#ef4444{% endif %};">{{ loc.get_status_display }}</div>
                 </div>
                 <div style="display: flex; gap: 6px;">
                   <a href="{% url 'super_admin_location_edit' loc.id %}" style="color: #64748b;"><i class="fa-solid fa-pen-to-square"></i></a>

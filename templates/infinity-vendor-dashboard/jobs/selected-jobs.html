@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu Vendor Portal - Selected Jobs">
-  <title>Selected Jobs · Sugu Vendor</title>
+  <meta name="description" content="Elec Mart Vendor Portal - Selected Jobs">
+  <title>Selected Jobs · Elec Mart Vendor</title>
   <link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css">
   <script defer src="/infinity-vendor-dashboard/assets/app.js"></script>
   <style>
@@ -68,7 +68,7 @@
                   <td>{{ b.estimated_time|default:"As agreed" }}</td>
                   <td>
                     {% if b.status == 'completed' %}
-                    <span class="badge" style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; font-weight:600;">
+                    <span class="badge" style="background:#fef2f2; color:#065f46; border:1px solid #a7f3d0; font-weight:600;">
                       <span data-icon="check"></span> Completed
                     </span>
                     {% else %}
@@ -84,7 +84,7 @@
                         data-title="{% if b.job %}{{ b.job.title }}{% else %}{{ b.quick_service.title }}{% endif %}"
                         data-user="{% if b.job %}{{ b.job.user.get_full_name|default:b.job.user.username }}{% else %}{{ b.quick_service.user.get_full_name|default:b.quick_service.user.username }}{% endif %}"
                         onclick="openSubmitProofModal(this.dataset.jobId, this.dataset.qsId, this.dataset.title, this.dataset.user)" 
-                        style="background:#059669; border-color:#059669;">
+                        style="background:#b83040; border-color:#b83040;">
                         <span data-icon="check"></span> Complete &amp; Proof
                       </button>
                       {% elif b.status == 'completed' %}
@@ -190,7 +190,7 @@
 
         <div style="display:flex; justify-content:flex-end; gap:10px;">
           <button type="button" class="btn btn-secondary" onclick="closeSubmitProofModal()">Cancel</button>
-          <button type="submit" class="btn btn-primary" style="background:#059669; border-color:#059669;">
+          <button type="submit" class="btn btn-primary" style="background:#b83040; border-color:#b83040;">
             <span data-icon="check"></span> Complete &amp; Settle
           </button>
         </div>

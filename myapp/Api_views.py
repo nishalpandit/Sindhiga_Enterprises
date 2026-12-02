@@ -4528,14 +4528,14 @@ def vendor_service_suggestions_api(request):
             'Complete wiring inspection and safety diagnostic',
             'Certified electrician with verified background',
             'Post-service cleanup and debris removal',
-            '30 days Sugu protection warranty on workmanship',
+            '30 days Elec Mart protection warranty on workmanship',
             'All basic components and consumables included',
         ],
         'Plumbing': [
             'Full pipe and joint inspection before work',
             'Licensed plumber with verified credentials',
             'Leak-proof guarantee on all joints and fittings',
-            '30 days Sugu protection warranty on workmanship',
+            '30 days Elec Mart protection warranty on workmanship',
             'Basic sealants, tape and washers included',
         ],
         'Cleaning': [
@@ -4549,21 +4549,21 @@ def vendor_service_suggestions_api(request):
             'Complete AC diagnostic and performance check',
             'Certified AC technician with brand training',
             'Gas pressure test and cooling efficiency report',
-            '30 days Sugu protection warranty on service',
+            '30 days Elec Mart protection warranty on service',
             'Filter cleaning and drain pipe flush included',
         ],
         'Painting': [
             'Surface preparation, putty and primer included',
             'Trained painters with 3+ years experience',
             'Furniture and floor protection during work',
-            '30 days Sugu protection warranty on finish',
+            '30 days Elec Mart protection warranty on finish',
             'Final touch-up and cleanup after completion',
         ],
         'Carpentry': [
             'Precision measurement and material assessment',
             'Experienced carpenter with verified portfolio',
             'Hardware, screws and basic fittings included',
-            '30 days Sugu protection warranty on work',
+            '30 days Elec Mart protection warranty on work',
             'Post-work cleanup and debris removal',
         ],
         'Beauty': [
@@ -4577,7 +4577,7 @@ def vendor_service_suggestions_api(request):
             'Complete diagnostic inspection of existing fittings and components',
             'Execution by certified, background-checked professional',
             'Post-service sanitization and thorough debris cleanup',
-            '30 days Sugu protection warranty on all workmanship',
+            '30 days Elec Mart protection warranty on all workmanship',
         ],
     }
 
@@ -7083,7 +7083,7 @@ def generate_booking_bill_api(request, booking_id):
         # Generate unique transaction reference
         txn_ref = f"TXN_QS_{booking.id}_{random.randint(10000, 99999)}"
         admin_vpa = getattr(gs, 'admin_upi_id', None) or "sugu.platform@okaxis"
-        payee_name = "Sugu Platform"
+        payee_name = "Elec Mart"
 
         # Standard UPI URI scheme
         upi_intent = (
@@ -7174,7 +7174,7 @@ def booking_payment_qr_api(request, booking_id):
 
         txn_ref = booking.transaction_reference or f"TXN_QS_{booking.id}_{random.randint(10000, 99999)}"
         admin_vpa = getattr(gs, 'admin_upi_id', None) or "sugu.platform@okaxis"
-        payee_name = "Sugu Platform"
+        payee_name = "Elec Mart"
 
         upi_intent = (
             f"upi://pay?pa={admin_vpa}"

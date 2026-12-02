@@ -1,6 +1,6 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}{% if mode == 'create' %}Add Product{% else %}Edit Product{% endif %} - Sindhiga Admin{% endblock %}
+{% block title %}{% if mode == 'create' %}Add Product{% else %}Edit Product{% endif %} - Elec Mart Admin{% endblock %}
 {% block header_title %}{% if mode == 'create' %}Add New Store Product{% else %}Edit: {{ product.title|truncatechars:35 }}{% endif %}{% endblock %}
 
 {% block content %}
@@ -19,7 +19,7 @@
       <input type="text" name="title" required value="{{ product.title|default:'' }}" placeholder="e.g. Silicone Waterproof Gap Sealant (280ml)" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
     </div>
 
-    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;">
       <div>
         <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Department Category *</label>
         <select name="category" required style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
@@ -31,20 +31,30 @@
       </div>
 
       <div>
+        <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Subcategory (Optional)</label>
+        <select name="subcategory" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
+          <option value="">None</option>
+          {% for sub in subcategories %}
+            <option value="{{ sub.id }}" {% if product.subcategory_id == sub.id %}selected{% endif %}>{{ sub.category.name }} &rarr; {{ sub.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
         <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Brand</label>
-        <input type="text" name="brand" value="{{ product.brand|default:'Sindhiga' }}" placeholder="Sindhiga, Bosch, Pidilite..." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
+        <input type="text" name="brand" value="{{ product.brand|default:'Elec Mart' }}" placeholder="Elec Mart, Havells, Anchor..." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
       </div>
     </div>
 
     <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;">
       <div>
         <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Selling Price (₹) *</label>
-        <input type="number" step="0.01" name="price" required value="{{ product.price|default:'' }}" placeholder="e.g. 215.00" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
+        <input type="number" step="0.01" name="price" required value="{{ product.sale_price|default:'' }}" placeholder="e.g. 215.00" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
       </div>
 
       <div>
         <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">MRP (₹)</label>
-        <input type="number" step="0.01" name="mrp" value="{{ product.mrp|default:'' }}" placeholder="e.g. 320.00" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
+        <input type="number" step="0.01" name="mrp" value="{{ product.mrp_price|default:'' }}" placeholder="e.g. 320.00" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
       </div>
 
       <div>
@@ -53,24 +63,25 @@
       </div>
     </div>
 
-    <div>
-      <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Stock Keeping Unit (SKU)</label>
-      <input type="text" name="sku" value="{{ product.sku|default:'' }}" placeholder="e.g. SIN-SEAL-280" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+      <div>
+        <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Stock Keeping Unit (SKU)</label>
+        <input type="text" name="sku" value="{{ product.sku|default:'' }}" placeholder="e.g. ELEC-MCB-32A" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
+      </div>
+      <div>
+        <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Unit / Pack Size</label>
+        <input type="text" name="unit" value="{{ product.unit|default:'1 Unit' }}" placeholder="e.g. 1 Unit, 280ml, Set of 4" style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
+      </div>
     </div>
 
     <div>
       <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Main Product Image</label>
-      {% if product.main_image %}
+      {% if product.image %}
         <div style="margin-bottom: 8px;">
-          <img src="{{ product.main_image.url }}" alt="Preview" style="height: 70px; border-radius: 6px; border: 1px solid var(--border);">
+          <img src="{{ product.image.url }}" alt="Preview" style="height: 70px; border-radius: 6px; border: 1px solid var(--border);">
         </div>
       {% endif %}
       <input type="file" name="main_image" accept="image/*" style="font-size: 12px;">
-    </div>
-
-    <div>
-      <label style="display: block; font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">Short Highlight Description</label>
-      <input type="text" name="short_description" value="{{ product.short_description|default:'' }}" placeholder="Waterproof silicone sealant to seal sink edges, tiles, and bathroom joints." style="width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 13px; outline: none;">
     </div>
 
     <div>
@@ -79,8 +90,8 @@
     </div>
 
     <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
-      <input type="checkbox" name="is_available" id="id_is_available" {% if product.is_available or mode == 'create' %}checked{% endif %}>
-      <label for="id_is_available" style="font-size: 13px; font-weight: 600; color: var(--text-main); cursor: pointer;">Available for purchase on Sindhiga Store</label>
+      <input type="checkbox" name="is_available" id="id_is_available" {% if product.status == 'active' or mode == 'create' %}checked{% endif %}>
+      <label for="id_is_available" style="font-size: 13px; font-weight: 600; color: var(--text-main); cursor: pointer;">Available for purchase on Elec Mart Store</label>
     </div>
 
     <div style="display: flex; gap: 10px; margin-top: 12px;">

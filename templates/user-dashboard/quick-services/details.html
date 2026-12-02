@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu User Portal - Quick Service Details">
-  <title>Quick Service Details · Sugu User</title>
+  <meta name="description" content="Elec Mart User Portal - Quick Service Details">
+  <title>Quick Service Details · Elec Mart User</title>
   <link rel="stylesheet" href="../assets/styles.css">
   <script defer src="../assets/app.js"></script>
 </head>
@@ -88,7 +88,7 @@
                       <h3>
                         {{ b.vendor_name }}
                         {% if b.bid.vendor.kyc_document and b.bid.vendor.kyc_document.status == 'approved' %}
-                        <span class="badge" style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; font-size:9px; padding:2px 6px;" title="KYC Verified Pro">
+                        <span class="badge" style="background:#fef2f2; color:#065f46; border:1px solid #a7f3d0; font-size:9px; padding:2px 6px;" title="KYC Verified Pro">
                           <span data-icon="award"></span> Verified Pro
                         </span>
                         {% endif %}
@@ -130,12 +130,12 @@
                       {% csrf_token %}
                       <input type="hidden" name="action" value="complete_and_settle">
                       <input type="hidden" name="quick_service_id" value="{{ qs.id }}">
-                      <button class="btn btn-primary" type="submit" style="background:#059669; border-color:#059669; color:#fff;" title="Release settlement to vendor wallet">
+                      <button class="btn btn-primary" type="submit" style="background:#b83040; border-color:#b83040; color:#fff;" title="Release settlement to vendor wallet">
                         <span data-icon="check"></span> Complete &amp; Settle
                       </button>
                     </form>
                     {% elif b.status == 'completed' %}
-                    <span class="badge badge-completed" style="color:#059669; font-weight:600; padding:6px 10px;"><span data-icon="check"></span> Settled</span>
+                    <span class="badge badge-completed" style="color:#b83040; font-weight:600; padding:6px 10px;"><span data-icon="check"></span> Settled</span>
                     {% else %}
                     <form method="POST" style="display:inline;">
                       {% csrf_token %}
@@ -159,11 +159,11 @@
               <div class="card-head">
                 <div>
                   <h2 style="display:flex; align-items:center; gap:8px;">
-                    <span data-icon="check" style="color:#059669;"></span> Work Completion Proof &amp; Deliverables
+                    <span data-icon="check" style="color:#b83040;"></span> Work Completion Proof &amp; Deliverables
                   </h2>
                   <p>Verified documentation and photos submitted by the technician upon task completion</p>
                 </div>
-                <span class="badge" style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; font-weight:600;">
+                <span class="badge" style="background:#fef2f2; color:#065f46; border:1px solid #a7f3d0; font-weight:600;">
                   Verified Completion
                 </span>
               </div>

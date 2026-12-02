@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu Vendor Portal - Send Quotation">
-  <title>Send Quotation · Sugu Vendor</title>
+  <meta name="description" content="Elec Mart Vendor Portal - Send Quotation">
+  <title>Send Quotation · Elec Mart Vendor</title>
   <link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <script defer src="/infinity-vendor-dashboard/assets/app.js"></script>
@@ -48,7 +48,7 @@
                   <div class="small muted" style="margin-top:4px;">Enter the exact amount you wish to receive. Customer Budget: ₹{{ job.budget }} ({{ job.get_budget_type_display|default:'Fixed' }})</div>
 
                   <!-- Live Dynamic Breakdown Card -->
-                  <div id="live-pricing-box" style="margin-top:14px; background:#f0fdf4; border:1.5px solid #86efac; border-radius:14px; padding:16px 20px; display:none; box-shadow:0 4px 15px rgba(16,185,129,0.06);">
+                  <div id="live-pricing-box" style="margin-top:14px; background:#f0fdf4; border:1.5px solid #86efac; border-radius:14px; padding:16px 20px; display:none; box-shadow:0 4px 15px rgba(140,208,76,0.06);">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                       <span style="font-size:12px; font-weight:800; text-transform:uppercase; color:#15803d; letter-spacing:0.5px;">
                         <i class="fa-solid fa-calculator"></i> Transparent Pricing Breakdown
@@ -76,7 +76,7 @@
 
                       <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span>Taxes (CGST {{ cgst_percent|default:9 }}% + SGST {{ sgst_percent|default:9 }}%):</span>
-                        <span id="live-taxes" style="color:#059669; font-weight:700;">+ ₹0.00</span>
+                        <span id="live-taxes" style="color:#b83040; font-weight:700;">+ ₹0.00</span>
                       </div>
 
                       <div style="border-top:1.5px dashed #bbf7d0; margin-top:4px; padding-top:10px; display:flex; justify-content:space-between; align-items:baseline;">

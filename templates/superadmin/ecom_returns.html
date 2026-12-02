@@ -1,6 +1,6 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}Return &amp; Refund Management - Sindhiga Admin{% endblock %}
+{% block title %}Return &amp; Refund Management - Elec Mart Admin{% endblock %}
 {% block header_title %}Return &amp; Refund Requests Management{% endblock %}
 
 {% block content %}
@@ -46,9 +46,9 @@
             {% if r.status == 'PENDING' %}
               <span class="badge" style="background: rgba(245,158,11,0.12); color: #d97706; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Pending Approval</span>
             {% elif r.status == 'APPROVED' %}
-              <span class="badge" style="background: rgba(2,132,199,0.12); color: #0284c7; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Approved</span>
+              <span class="badge" style="background: rgba(2,132,199,0.12); color: #b83040; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Approved</span>
             {% elif r.status == 'REFUNDED' %}
-              <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Refunded</span>
+              <span class="badge" style="background: rgba(140,208,76,0.12); color: #b83040; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Refunded</span>
             {% else %}
               <span class="badge" style="background: rgba(239,68,68,0.12); color: #dc2626; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Rejected</span>
             {% endif %}
@@ -56,7 +56,7 @@
           <td style="padding: 12px 14px; text-align: right;">
             {% if r.status == 'PENDING' %}
               <div style="display: inline-flex; gap: 6px;">
-                <a href="{% url 'super_admin_ecom_return_action' r.id 'approve' %}" class="btn btn-sm" style="padding: 4px 10px; background: #0284c7; color: white; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: 700;">
+                <a href="{% url 'super_admin_ecom_return_action' r.id 'approve' %}" class="btn btn-sm" style="padding: 4px 10px; background: #b83040; color: white; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: 700;">
                   Approve
                 </a>
                 <a href="{% url 'super_admin_ecom_return_action' r.id 'reject' %}" class="btn btn-sm" style="padding: 4px 10px; background: #fee2e2; color: #dc2626; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: 700;">
@@ -64,7 +64,7 @@
                 </a>
               </div>
             {% elif r.status == 'APPROVED' %}
-              <a href="{% url 'super_admin_ecom_return_action' r.id 'refund' %}" class="btn btn-sm" style="padding: 4px 10px; background: #059669; color: white; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: 700;">
+              <a href="{% url 'super_admin_ecom_return_action' r.id 'refund' %}" class="btn btn-sm" style="padding: 4px 10px; background: #b83040; color: white; border-radius: 6px; text-decoration: none; font-size: 11px; font-weight: 700;">
                 Process Refund
               </a>
             {% else %}

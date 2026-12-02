@@ -58,7 +58,7 @@
           <td>
             {% with bcount=job.bids.count %}
             <a href="{% url 'super_admin_job_bids' job.id %}" style="text-decoration: none;">
-              <span class="badge" style="background: rgba(79, 70, 229, 0.1); color: var(--accent); font-size: 12px; font-weight: 700;">
+              <span class="badge" style="background: rgba(184, 48, 64, 0.1); color: var(--accent); font-size: 12px; font-weight: 700;">
                 <i class="fa-solid fa-gavel"></i> {{ bcount }}{% if job.max_bids %} / {{ job.max_bids }}{% endif %} bids
               </span>
             </a>

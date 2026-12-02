@@ -1,6 +1,6 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}Service Bookings - Sindhiga Admin{% endblock %}
+{% block title %}Service Bookings - Elec Mart Admin{% endblock %}
 {% block header_title %}Service Bookings &amp; Provider Assignment{% endblock %}
 
 {% block content %}
@@ -14,8 +14,11 @@
     <form method="GET" style="display: flex; gap: 10px;">
       <select name="status" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12.5px; outline: none;">
         <option value="">All Booking Statuses</option>
-        <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Unassigned (Pending)</option>
-        <option value="confirmed" {% if status_filter == 'confirmed' %}selected{% endif %}>Confirmed / Assigned</option>
+        <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending Assignment</option>
+        <option value="assigned" {% if status_filter == 'assigned' %}selected{% endif %}>Provider Assigned</option>
+        <option value="accepted" {% if status_filter == 'accepted' %}selected{% endif %}>Accepted by Provider</option>
+        <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>Rejected (Needs Reassignment)</option>
+        <option value="heading" {% if status_filter == 'heading' %}selected{% endif %}>Heading to Location</option>
         <option value="in_progress" {% if status_filter == 'in_progress' %}selected{% endif %}>In Progress</option>
         <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completed</option>
         <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
@@ -38,7 +41,7 @@
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Schedule Slot</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Amount &amp; OTP</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Status</th>
-          <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Assigned Provider</th>
+          <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Assigned Provider &amp; Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -50,45 +53,55 @@
           </td>
           <td style="padding: 12px 14px;">
             <div style="font-weight: 700; color: var(--text-main);">{{ b.customer.get_full_name|default:b.customer.username }}</div>
-            <div style="font-size: 11.5px; color: var(--text-muted);"><i class="fa-solid fa-phone" style="font-size: 10px;"></i> {{ b.customer_phone }}</div>
             <div style="font-size: 11px; color: var(--text-muted);">{{ b.service_address|truncatechars:45 }}</div>
           </td>
           <td style="padding: 12px 14px;">
             <div style="font-weight: 700; color: var(--text-main);">{{ b.booking_date|date:"d M Y" }}</div>
-            <span style="font-size: 11px; color: var(--text-muted);"><i class="fa-solid fa-clock" style="color: #10b981;"></i> {{ b.booking_time_slot }}</span>
+            <span style="font-size: 11px; color: var(--text-muted);"><i class="fa-solid fa-clock" style="color: #8cd04c;"></i> {{ b.booking_time_slot|default:"Standard Slot" }}</span>
           </td>
           <td style="padding: 12px 14px;">
-            <div style="font-weight: 850; font-size: 14px; color: #059669;">₹{{ b.total_amount }}</div>
-            <span style="font-size: 10.5px; color: var(--text-muted);">OTP: <strong style="letter-spacing: 1px; color: #0284c7;">{{ b.service_otp }}</strong></span>
+            <div style="font-weight: 850; font-size: 14px; color: #b83040;">₹{{ b.total_amount }}</div>
+            <span style="font-size: 10.5px; color: var(--text-muted);">OTP: <strong style="letter-spacing: 1px; color: #b83040;">{{ b.otp_code|default:"------" }}</strong></span>
           </td>
           <td style="padding: 12px 14px;">
             {% if b.status == 'completed' %}
-              <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Completed</span>
-            {% elif b.status == 'confirmed' or b.status == 'in_progress' %}
-              <span class="badge" style="background: rgba(2,132,199,0.12); color: #0284c7; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">{{ b.status|title }}</span>
+              <span class="badge active">Completed</span>
+            {% elif b.status == 'cancelled' or b.status == 'rejected' %}
+              <span class="badge inactive">{{ b.get_status_display }}</span>
+            {% elif b.status == 'assigned' or b.status == 'accepted' or b.status == 'heading' or b.status == 'in_progress' %}
+              <span class="badge info">{{ b.get_status_display }}</span>
             {% else %}
-              <span class="badge" style="background: rgba(245,158,11,0.12); color: #d97706; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">Pending Assignment</span>
+              <span class="badge warn">Pending Assignment</span>
             {% endif %}
           </td>
           <td style="padding: 12px 14px;">
-            {% if b.vendor %}
-              <div style="font-weight: 700; color: var(--text-main); font-size: 12.5px;">{{ b.vendor.get_full_name|default:b.vendor.username }}</div>
-              <span style="font-size: 11px; color: #059669;"><i class="fa-solid fa-circle-check"></i> Assigned</span>
-            {% else %}
-              <!-- Quick Assign Form -->
-              <form method="POST" action="{% url 'super_admin_service_booking_assign' b.id %}" style="display: flex; gap: 4px;">
-                {% csrf_token %}
-                <select name="provider_id" required style="padding: 4px 8px; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; outline: none; width: 130px;">
-                  <option value="">Select Pro...</option>
-                  {% for p in available_providers %}
-                    <option value="{{ p.id }}">{{ p.get_full_name|default:p.username }} ({{ p.vendor_profile.category|default:"Pro" }})</option>
-                  {% endfor %}
-                </select>
-                <button type="submit" style="background: #0284c7; color: white; border: none; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer;">
-                  Assign
-                </button>
-              </form>
-            {% endif %}
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              {% if b.vendor and b.status != 'rejected' %}
+                <div style="font-weight: 700; color: var(--text-main); font-size: 12.5px;">{{ b.vendor.get_full_name|default:b.vendor.username }}</div>
+              {% elif b.status != 'cancelled' and b.status != 'completed' %}
+                <form method="POST" action="{% url 'super_admin_service_booking_assign' b.id %}" style="display: flex; gap: 4px;">
+                  {% csrf_token %}
+                  <select name="provider_id" required style="padding: 4px 8px; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; outline: none; width: 130px;">
+                    <option value="">Select Pro...</option>
+                    {% for p in available_providers %}
+                      <option value="{{ p.id }}">{{ p.get_full_name|default:p.username }} ({{ p.vendor_profile.category|default:"Pro" }})</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" style="background: #b83040; color: white; border: none; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                    Assign
+                  </button>
+                </form>
+              {% else %}
+                <span style="font-size: 11.5px; color: var(--text-muted);">—</span>
+              {% endif %}
+
+              {% if b.status != 'completed' and b.status != 'cancelled' %}
+                <form method="POST" action="{% url 'super_admin_service_booking_cancel' b.id %}" onsubmit="return confirm('Cancel booking #{{ b.booking_number }}?');">
+                  {% csrf_token %}
+                  <button type="submit" style="background: transparent; border: none; color: #dc2626; font-size: 11px; font-weight: 600; cursor: pointer; padding: 0;">Cancel Booking</button>
+                </form>
+              {% endif %}
+            </div>
           </td>
         </tr>
         {% empty %}
@@ -99,5 +112,19 @@
       </tbody>
     </table>
   </div>
+
+  {% if bookings.has_other_pages %}
+  <div class="pagination-wrap">
+    <span>Page {{ bookings.number }} of {{ bookings.paginator.num_pages }}</span>
+    <div class="pagination-nav">
+      {% if bookings.has_previous %}
+        <a href="?page={{ bookings.previous_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}" class="page-link">Previous</a>
+      {% endif %}
+      {% if bookings.has_next %}
+        <a href="?page={{ bookings.next_page_number }}{% if status_filter %}&status={{ status_filter }}{% endif %}" class="page-link">Next</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

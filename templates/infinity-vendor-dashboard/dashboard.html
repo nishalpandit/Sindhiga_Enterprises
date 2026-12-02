@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu Vendor Portal - Dashboard">
-  <title>Dashboard · Sugu Vendor</title>
+  <meta name="description" content="Elec Mart Vendor Portal - Dashboard">
+  <title>Dashboard · Elec Mart Vendor</title>
   <link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css">
   <script>
     window.VENDOR_INITIALS = "{{ vendor_initials|escapejs }}";
@@ -36,7 +36,7 @@
               <div class="eyebrow">{{ current_date }}</div>
               <h1 style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
                 Welcome back, {{ vendor_name }}!
-                <span class="badge" style="background:#ecfdf5; color:#065f46; font-size:12px; font-weight:700; padding:4px 10px; border-radius:16px; border:1px solid #a7f3d0; display:inline-flex; align-items:center; gap:5px;" title="Document and business identity verified">
+                <span class="badge" style="background:#fef2f2; color:#065f46; font-size:12px; font-weight:700; padding:4px 10px; border-radius:16px; border:1px solid #a7f3d0; display:inline-flex; align-items:center; gap:5px;" title="Document and business identity verified">
                   <span data-icon="award"></span> Verified Pro
                 </span>
               </h1>
@@ -75,9 +75,9 @@
             <article class="card stat-card">
               <div class="stat-top">
                 <span class="stat-icon green"><span data-icon="award"></span></span>
-                <span class="trend" style="background:#ecfdf5; color:#059669;">Net settled</span>
+                <span class="trend" style="background:#fef2f2; color:#b83040;">Net settled</span>
               </div>
-              <div class="stat-value" style="color:#059669;">₹{{ total_earned|floatformat:2 }}</div>
+              <div class="stat-value" style="color:#b83040;">₹{{ total_earned|floatformat:2 }}</div>
               <div class="stat-label">Lifetime Net Earnings</div>
               <div class="small muted" style="margin-top:8px;">From completed jobs &amp; services</div>
             </article>
@@ -86,7 +86,7 @@
               <div class="stat-top">
                 <span class="stat-icon purple"><span data-icon="rupee"></span></span>
               </div>
-              <div class="stat-value" style="color:#4f46e5;">₹{{ total_withdrawn|floatformat:2 }}</div>
+              <div class="stat-value" style="color:#b83040;">₹{{ total_withdrawn|floatformat:2 }}</div>
               <div class="stat-label">Total Withdrawn</div>
               <div class="small muted" style="margin-top:8px;">Disbursed to bank account</div>
             </article>
@@ -185,7 +185,7 @@
                       </td>
                       <td>
                         {% if tx.transaction_type == 'credit' %}
-                          <strong style="color:#059669; font-size:14px;">+₹{{ tx.amount|floatformat:2 }}</strong>
+                          <strong style="color:#b83040; font-size:14px;">+₹{{ tx.amount|floatformat:2 }}</strong>
                         {% else %}
                           <strong style="color:#dc2626; font-size:14px;">-₹{{ tx.amount|floatformat:2 }}</strong>
                         {% endif %}
@@ -263,7 +263,7 @@
               </div>
               <div class="card-body">
                 <div style="text-align:center; padding: 12px 0 16px;">
-                  <div style="width:54px; height:54px; border-radius:50%; background:#ecfdf5; color:#059669; display:grid; place-items:center; margin: 0 auto 12px; border:2px solid #a7f3d0;">
+                  <div style="width:54px; height:54px; border-radius:50%; background:#fef2f2; color:#b83040; display:grid; place-items:center; margin: 0 auto 12px; border:2px solid #a7f3d0;">
                     <span data-icon="award" style="width:28px; height:28px;"></span>
                   </div>
                   <h4 style="margin:0 0 4px; font-size:16px; color:#065f46;">Verified Pro Partner</h4>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu User Portal - Complaint Details">
-  <title>Complaint {{ ticket.ticket_id }} · Sugu User</title>
+  <meta name="description" content="Elec Mart User Portal - Complaint Details">
+  <title>Complaint {{ ticket.ticket_id }} · Elec Mart User</title>
   <link rel="stylesheet" href="../assets/styles.css">
   <script defer src="../assets/app.js"></script>
 </head>
@@ -120,11 +120,11 @@
                 {% endif %}
 
                 {% if ticket.resolution_notes %}
-                <div style="margin-top:20px; padding:16px; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px;">
+                <div style="margin-top:20px; padding:16px; background:#fef2f2; border:1px solid #a7f3d0; border-radius:8px;">
                   <strong style="color:#065f46; display:block; margin-bottom:6px;">Official Support Resolution:</strong>
                   <p style="color:#047857; margin:0; line-height:1.5; white-space:pre-line;">{{ ticket.resolution_notes }}</p>
                   {% if ticket.resolved_at %}
-                  <small style="color:#059669; display:block; margin-top:8px;">
+                  <small style="color:#b83040; display:block; margin-top:8px;">
                     Resolved on {{ ticket.resolved_at|date:"d M Y, h:i A" }}
                   </small>
                   {% endif %}
@@ -138,7 +138,7 @@
               <div class="card-head">
                 <div>
                   <h2>Conversation History</h2>
-                  <p>Direct communication between you, the assigned vendor, and Sugu Support.</p>
+                  <p>Direct communication between you, the assigned vendor, and Elec Mart Support.</p>
                 </div>
               </div>
               <div class="card-body">
@@ -153,7 +153,7 @@
                         {% if m.sender == request.user %}
                           You
                         {% elif m.sender.is_superuser %}
-                          Support Team ({{ m.sender.get_full_name|default:"Sugu" }})
+                          Support Team ({{ m.sender.get_full_name|default:"Elec Mart" }})
                         {% else %}
                           {{ m.sender.vendor_profile.company_name|default:m.sender.username }} (Vendor)
                         {% endif %}
@@ -234,7 +234,7 @@
               </div>
               <div class="card-body">
                 {% if ticket.status == 'resolved' or ticket.status == 'closed' %}
-                <div style="background:#ecfdf5; color:#065f46; padding:14px; border-radius:8px; text-align:center; font-weight:600;">
+                <div style="background:#fef2f2; color:#065f46; padding:14px; border-radius:8px; text-align:center; font-weight:600;">
                   <span data-icon="check"></span> This dispute has been marked as resolved.
                 </div>
                 {% else %}

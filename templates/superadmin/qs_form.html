@@ -203,14 +203,14 @@
     box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.2);
   }
   .exp-card.men-card.active {
-    border-color: #0284c7;
-    background: #f0f9ff;
-    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+    border-color: #b83040;
+    background: #fff1f2;
+    box-shadow: 0 0 0 2px rgba(184, 48, 64, 0.2);
   }
   .exp-card.home-mode.active {
-    border-color: #059669;
-    background: #ecfdf5;
-    box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2);
+    border-color: #b83040;
+    background: #fef2f2;
+    box-shadow: 0 0 0 2px rgba(184, 48, 64, 0.2);
   }
   .exp-card.parlour-mode.active {
     border-color: #8b5cf6;
@@ -231,7 +231,7 @@
     transition: all 0.2s;
   }
   .exp-card.women-card.active .exp-icon-box { background: #fce7f3; }
-  .exp-card.men-card.active .exp-icon-box { background: #e0f2fe; }
+  .exp-card.men-card.active .exp-icon-box { background: #ffe4e6; }
   .exp-card.home-mode.active .exp-icon-box { background: #d1fae5; }
   .exp-card.parlour-mode.active .exp-icon-box { background: #ede9fe; }
 
@@ -271,8 +271,8 @@
     box-shadow: 0 2px 6px rgba(0,0,0,0.1);
   }
   .exp-card.women-card.active .exp-check-tag { background: #ec4899; color: #fff; }
-  .exp-card.men-card.active .exp-check-tag { background: #0284c7; color: #fff; }
-  .exp-card.home-mode.active .exp-check-tag { background: #059669; color: #fff; }
+  .exp-card.men-card.active .exp-check-tag { background: #b83040; color: #fff; }
+  .exp-card.home-mode.active .exp-check-tag { background: #b83040; color: #fff; }
   .exp-card.parlour-mode.active .exp-check-tag { background: #8b5cf6; color: #fff; }
 
   /* Subcategory Clickable Chips */
@@ -411,10 +411,10 @@
     transition: all 0.2s;
   }
   .status-radio-label input { display: none; }
-  .status-radio-label.active-pill { color: #10b981; }
+  .status-radio-label.active-pill { color: #8cd04c; }
   .status-radio-label.active-pill.checked {
-    background: rgba(16, 185, 129, 0.12);
-    border-color: #10b981;
+    background: rgba(140, 208, 76, 0.12);
+    border-color: #8cd04c;
   }
   .status-radio-label.paused-pill { color: #f59e0b; }
   .status-radio-label.paused-pill.checked {
@@ -674,7 +674,7 @@
               <strong id="saSummaryModeText" style="font-size:13.5px; color:#0f172a;">🏠 1. Salon at Home</strong>
             </div>
             <div style="font-size:11.5px; color:#047857; font-weight:700; display:flex; align-items:center; gap:5px;">
-              <i class="fa-solid fa-circle-check" style="color:#059669;"></i>
+              <i class="fa-solid fa-circle-check" style="color:#b83040;"></i>
               <span>Filtering Step 2 Subcategories</span>
             </div>
           </div>
@@ -692,7 +692,7 @@
             <span style="background:#0f8a7c; color:#fff; font-size:12px; font-weight:800; padding:2px 8px; border-radius:6px;">STEP 2</span>
             <span>Choose Specific Subcategory</span>
           </div>
-          <span id="subcatCountBadge" style="font-size:11.5px; font-weight:700; color:#0f8a7c; background:#ecfdf5; border:1px solid #a7f3d0; padding:3px 10px; border-radius:12px;"></span>
+          <span id="subcatCountBadge" style="font-size:11.5px; font-weight:700; color:#0f8a7c; background:#fef2f2; border:1px solid #a7f3d0; padding:3px 10px; border-radius:12px;"></span>
         </div>
         <div class="qs-form-card-sub">Click a trade subcategory chip below to automatically load recommended titles, brands &amp; presets</div>
 
@@ -772,7 +772,7 @@
           <!-- Mono Pack Guarantee (Active for Salon at Home) -->
           <div id="monoPackWrap" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
             <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:800; color:#166534; cursor:pointer;">
-              <input type="checkbox" name="is_mono_pack" id="saIsMonoPack" value="1" {% if qs.is_mono_pack or mode == 'create' %}checked{% endif %} onchange="updateLivePreview()" style="width:18px; height:18px; accent-color:#059669;">
+              <input type="checkbox" name="is_mono_pack" id="saIsMonoPack" value="1" {% if qs.is_mono_pack or mode == 'create' %}checked{% endif %} onchange="updateLivePreview()" style="width:18px; height:18px; accent-color:#b83040;">
               <span>✓ 100% Sealed Single-Dose Mono-Pack Hygiene Guarantee</span>
             </label>
             <span style="font-size:11px; color:#15803d; background:#dcfce7; padding:2px 8px; border-radius:8px;">Unsealed in front of customer</span>
@@ -861,7 +861,7 @@
             <span style="font-size:11px; color:var(--text-light);">Lowest tier price automatically displayed on card badges</span>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
-            <strong style="font-size:22px; color:#059669;" id="summaryStartingPrice">₹{{ qs.base_price|default:199|floatformat:"0" }}</strong>
+            <strong style="font-size:22px; color:#b83040;" id="summaryStartingPrice">₹{{ qs.base_price|default:199|floatformat:"0" }}</strong>
             <input type="hidden" name="base_price" id="hiddenBasePrice" value="{{ qs.base_price|default:199 }}">
           </div>
         </div>
@@ -871,25 +871,25 @@
       <div class="qs-form-card">
         <div class="qs-form-card-title" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
           <div style="display:flex; align-items:center; gap:10px;">
-            <i class="fa-solid fa-circle-check" style="color:#059669;"></i>
+            <i class="fa-solid fa-circle-check" style="color:#b83040;"></i>
             <span>Included in Service (Quality &amp; Warranty Checklist)</span>
           </div>
-          <span style="background:#e0f2fe; color:#0284c7; font-size:11px; font-weight:800; padding:3px 10px; border-radius:12px; border:1px solid #bae6fd;">
+          <span style="background:#ffe4e6; color:#b83040; font-size:11px; font-weight:800; padding:3px 10px; border-radius:12px; border:1px solid #fecdd3;">
             🌐 Universal (Card &amp; Modal Checklist)
           </span>
         </div>
         <div class="qs-form-card-sub">Verified trust &amp; workmanship guarantees displayed to customers across all packages of this service</div>
 
         <!-- Explainer Callout Box -->
-        <div style="margin-bottom:16px; padding:12px 16px; background:#f0f9ff; border:1.5px solid #bae6fd; border-radius:10px; font-size:12px; color:#0369a1; line-height:1.5;">
+        <div style="margin-bottom:16px; padding:12px 16px; background:#fff1f2; border:1.5px solid #fecdd3; border-radius:10px; font-size:12px; color:#991b2b; line-height:1.5;">
           <div style="font-weight:800; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
-            <i class="fa-solid fa-circle-info" style="color:#0284c7;"></i>
+            <i class="fa-solid fa-circle-info" style="color:#b83040;"></i>
             <span>How this displays to customers:</span>
           </div>
           <div>
             These checklist points appear directly on the <strong>Customer Listing Card</strong> and inside the <strong>Service Detail &amp; Booking Modal</strong> under <em>"What's included in this service"</em>. They apply to <strong>ALL package tiers</strong> as platform quality &amp; safety assurances.
           </div>
-          <div style="margin-top:8px; padding-top:6px; border-top:1px dashed #7dd3fc; font-size:11.5px; color:#0284c7;">
+          <div style="margin-top:8px; padding-top:6px; border-top:1px dashed #7dd3fc; font-size:11.5px; color:#b83040;">
             👉 <strong>Looking to set package-specific differences?</strong> Use the <strong>"Tier Specific Scope"</strong> column in the <strong>Package Tiers table (STEP 4)</strong> above (e.g. <em>Basic: Face only</em> vs <em>Premium: Full Body + De-Tan Pack</em>).
           </div>
         </div>
@@ -990,7 +990,7 @@
       <!-- CARD 8: VENDOR & LOCATION ASSIGNMENT -->
       <div class="qs-form-card">
         <div class="qs-form-card-title">
-          <i class="fa-solid fa-user-gear" style="color:#0ea5e9;"></i>
+          <i class="fa-solid fa-user-gear" style="color:#d03848;"></i>
           <span>Vendor &amp; Territory</span>
         </div>
         <div class="qs-form-card-sub">Assign service provider and specify delivery radius</div>
@@ -1007,13 +1007,13 @@
             {% endfor %}
           </select>
           <!-- Vendor live details badge -->
-          <div id="vendorLiveBadge" style="display:none; margin-top:10px; padding:10px 14px; background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; font-size:12px;">
+          <div id="vendorLiveBadge" style="display:none; margin-top:10px; padding:10px 14px; background:#fff1f2; border:1px solid #fecdd3; border-radius:10px; font-size:12px;">
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
-              <div style="font-weight:700; color:#0369a1; display:flex; align-items:center; gap:6px;">
-                <i class="fa-solid fa-circle-check" style="color:#0284c7;"></i>
+              <div style="font-weight:700; color:#991b2b; display:flex; align-items:center; gap:6px;">
+                <i class="fa-solid fa-circle-check" style="color:#b83040;"></i>
                 <span id="vBadgeName"></span>
               </div>
-              <span id="vBadgeCategory" style="background:#e0f2fe; color:#0284c7; padding:2px 8px; border-radius:12px; font-weight:700; font-size:11px;"></span>
+              <span id="vBadgeCategory" style="background:#ffe4e6; color:#b83040; padding:2px 8px; border-radius:12px; font-weight:700; font-size:11px;"></span>
             </div>
             <div style="color:#475569; font-size:11.5px; line-height:1.4;" id="vBadgeDetails"></div>
           </div>
@@ -1130,7 +1130,7 @@
       "Complete diagnostic inspection of fittings & components",
       "Execution by certified, background-checked professional",
       "Post-service sanitization & debris cleanup",
-      "30 days Sugu protection warranty on workmanship"
+      "30 days Elec Mart protection warranty on workmanship"
     ];
   }
 
@@ -1278,7 +1278,7 @@
         'Ayurvedic Potli Stress Relief Therapy',
         'Shoulder & Back Acupressure Therapy (30m)'
       ],
-      brands: ['Kama Ayurveda', 'Forest Essentials', 'Biotique Aromatherapy', 'Sugu Pure Extracts'],
+      brands: ['Kama Ayurveda', 'Forest Essentials', 'Biotique Aromatherapy', 'Elec Mart Pure Extracts'],
       durations: ['45 mins', '60 mins', '75 mins', '90 mins'],
       defaultDesc: 'Certified therapist using warm therapeutic aroma oils to release muscle tension, increase circulation, and induce deep relaxation.',
       image: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=800&q=80',
@@ -1690,7 +1690,7 @@
           </div>
         </td>
         <td>
-          <strong style="color:#059669; font-size:15px;" id="custPriceDisplay_${idx}">₹${custPrice}</strong>
+          <strong style="color:#b83040; font-size:15px;" id="custPriceDisplay_${idx}">₹${custPrice}</strong>
           <span style="font-size:11px; color:var(--text-muted); display:block;">(+₹${custPrice - payoutVal} cut & GST)</span>
         </td>
         <td>
@@ -1767,7 +1767,7 @@
       const div = document.createElement('div');
       div.className = 'chip-item';
       div.innerHTML = `
-        <i class="fa-solid fa-check" style="color:#059669; font-size:12px;"></i>
+        <i class="fa-solid fa-check" style="color:#b83040; font-size:12px;"></i>
         <input type="text" name="inclusions[]" value="${escapeHtml(text)}" placeholder="Inclusion detail..." oninput="currentInclusions[${idx}]=this.value">
         <button type="button" class="chip-del-btn" onclick="removeInclusion(${idx})"><i class="fa-solid fa-xmark"></i></button>
       `;
@@ -1894,9 +1894,9 @@
   function highlightField(el) {
     if (!el) return;
     el.style.transition = 'background-color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease';
-    el.style.backgroundColor = '#ecfdf5';
-    el.style.borderColor = '#10b981';
-    el.style.boxShadow = '0 0 0 3px rgba(16, 185, 129, 0.2)';
+    el.style.backgroundColor = '#fef2f2';
+    el.style.borderColor = '#8cd04c';
+    el.style.boxShadow = '0 0 0 3px rgba(140, 208, 76, 0.2)';
     setTimeout(() => {
       el.style.backgroundColor = '';
       el.style.borderColor = '';
@@ -1922,8 +1922,8 @@
     }
     if (detailsEl) {
       const parts = [];
-      if (v.locality) parts.push(`<i class="fa-solid fa-location-dot" style="color:#0284c7;"></i> ${escapeHtml(v.locality)}`);
-      if (v.mobile) parts.push(`<i class="fa-solid fa-phone" style="color:#0284c7;"></i> ${escapeHtml(v.mobile)}`);
+      if (v.locality) parts.push(`<i class="fa-solid fa-location-dot" style="color:#b83040;"></i> ${escapeHtml(v.locality)}`);
+      if (v.mobile) parts.push(`<i class="fa-solid fa-phone" style="color:#b83040;"></i> ${escapeHtml(v.mobile)}`);
       if (v.latitude && v.longitude) parts.push(`📍 GPS: ${parseFloat(v.latitude).toFixed(4)}, ${parseFloat(v.longitude).toFixed(4)}`);
       detailsEl.innerHTML = parts.join(' &nbsp;•&nbsp; ');
     }

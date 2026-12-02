@@ -90,7 +90,7 @@
       <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 18px;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
           <label class="form-label" style="margin-bottom: 0;">Single Bid Cost (₹)</label>
-          <div style="width: 28px; height: 28px; border-radius: 6px; background: rgba(16, 185, 129, 0.12); color: #10b981; display: flex; align-items: center; justify-content: center; font-size: 12px;">
+          <div style="width: 28px; height: 28px; border-radius: 6px; background: rgba(140, 208, 76, 0.12); color: #8cd04c; display: flex; align-items: center; justify-content: center; font-size: 12px;">
             <i class="fa-solid fa-tag"></i>
           </div>
         </div>
@@ -108,7 +108,7 @@
       <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 18px;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
           <label class="form-label" style="margin-bottom: 0;">Free Starter Bids</label>
-          <div style="width: 28px; height: 28px; border-radius: 6px; background: rgba(79, 70, 229, 0.12); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 12px;">
+          <div style="width: 28px; height: 28px; border-radius: 6px; background: rgba(184, 48, 64, 0.12); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 12px;">
             <i class="fa-solid fa-gift"></i>
           </div>
         </div>
@@ -201,7 +201,7 @@
             {% endif %}
           </td>
           <td>
-            <span class="badge info" style="background: rgba(79, 70, 229, 0.08); color: var(--accent); border: 1px solid rgba(79, 70, 229, 0.2); font-weight: 700; font-size: 12.5px; padding: 5px 12px;">
+            <span class="badge info" style="background: rgba(184, 48, 64, 0.08); color: var(--accent); border: 1px solid rgba(184, 48, 64, 0.2); font-weight: 700; font-size: 12.5px; padding: 5px 12px;">
               <i class="fa-solid fa-bolt"></i> {{ plan.credits }} Bids
             </span>
           </td>
@@ -310,7 +310,7 @@
         <tr>
           <td>
             <div style="display: flex; align-items: center; gap: 10px;">
-              <div style="width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #7c3aed); color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0;">
+              <div style="width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #b83040, #7c3aed); color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0;">
                 {{ sub.vendor.username|make_list|first|upper }}
               </div>
               <div>
@@ -560,7 +560,7 @@
   <div class="card" style="width:100%; max-width:480px; margin:20px; box-shadow:0 24px 48px rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: 16px; padding: 26px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:14px;">
       <h3 style="margin:0; font-size:17px; font-weight:800; color:var(--text-main); display: flex; align-items: center; gap: 8px;">
-        <i class="fa-solid fa-gift" style="color:#10b981;"></i> Grant Bid Credits to Vendor
+        <i class="fa-solid fa-gift" style="color:#8cd04c;"></i> Grant Bid Credits to Vendor
       </h3>
       <button type="button" onclick="closeGrantModal()" style="background:none; border:none; font-size:20px; color:var(--text-muted); cursor:pointer; line-height: 1;">&times;</button>
     </div>
@@ -597,7 +597,7 @@
 
       <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:22px; border-top:1px solid var(--border); padding-top:16px;">
         <button type="button" class="btn btn-outline" onclick="closeGrantModal()">Cancel</button>
-        <button type="submit" class="btn btn-primary" style="font-weight:700; background:#10b981; border-color:#10b981;">Grant Credits</button>
+        <button type="submit" class="btn btn-primary" style="font-weight:700; background:#8cd04c; border-color:#8cd04c;">Grant Credits</button>
       </div>
     </form>
   </div>

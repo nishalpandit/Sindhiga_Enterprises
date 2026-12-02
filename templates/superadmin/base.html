@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}Super Admin{% endblock %} - Sindhiga Enterprises</title>
+  <title>{% block title %}Super Admin{% endblock %} - Elec Mart</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
@@ -17,26 +17,26 @@
       --bg-main: #f8fafc;
       --bg-surface: #ffffff;
       --bg-surface-hover: #f1f5f9;
-      --accent: #0284c7;
-      --accent-hover: #0369a1;
-      --accent-light: rgba(2, 132, 199, 0.08);
-      --accent-glow: rgba(2, 132, 199, 0.25);
+      --accent: #b83040;
+      --accent-hover: #991b2b;
+      --accent-light: rgba(184, 48, 64, 0.08);
+      --accent-glow: rgba(184, 48, 64, 0.25);
       
       --text-main: #0f172a;
       --text-muted: #64748b;
       --text-light: #94a3b8;
       
       --border: #e2e8f0;
-      --border-focus: #38bdf8;
+      --border-focus: #d03848;
       
-      --success: #059669;
-      --success-light: #ecfdf5;
+      --success: #b83040;
+      --success-light: #fef2f2;
       --danger: #e11d48;
       --danger-light: #fff1f2;
       --warning: #d97706;
       --warning-light: #fffbeb;
-      --info: #0284c7;
-      --info-light: #f0f9ff;
+      --info: #b83040;
+      --info-light: #fff1f2;
       
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
@@ -101,14 +101,14 @@
     .sidebar-brand-icon { 
       width: 36px;
       height: 36px;
-      background: linear-gradient(135deg, #4f46e5, #7c3aed);
+      background: linear-gradient(135deg, #b83040, #7c3aed);
       color: white;
       border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 16px;
-      box-shadow: 0 4px 10px rgba(79, 70, 229, 0.35);
+      box-shadow: 0 4px 10px rgba(184, 48, 64, 0.35);
     }
     
     .sidebar-nav {
@@ -415,10 +415,10 @@
       font-size: 12px;
       font-weight: 700;
     }
-    .badge.active { background: var(--success-light); color: var(--success); border: 1px solid rgba(5, 150, 105, 0.2); }
+    .badge.active { background: var(--success-light); color: var(--success); border: 1px solid rgba(184, 48, 64, 0.2); }
     .badge.inactive { background: var(--danger-light); color: var(--danger); border: 1px solid rgba(225, 29, 72, 0.2); }
     .badge.warn { background: var(--warning-light); color: var(--warning); border: 1px solid rgba(217, 119, 6, 0.2); }
-    .badge.info { background: var(--info-light); color: var(--info); border: 1px solid rgba(2, 132, 199, 0.2); }
+    .badge.info { background: var(--info-light); color: var(--info); border: 1px solid rgba(184, 48, 64, 0.2); }
     
     /* ─────────────────────────────────────────────────────────────
        BUTTONS
@@ -442,11 +442,11 @@
     .btn-primary { 
       background-color: var(--accent); 
       color: white; 
-      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.3); 
+      box-shadow: 0 2px 6px rgba(184, 48, 64, 0.3); 
     }
     .btn-primary:hover { 
       background-color: var(--accent-hover); 
-      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4); 
+      box-shadow: 0 4px 12px rgba(184, 48, 64, 0.4); 
       transform: translateY(-1px);
     }
     .btn-outline { 
@@ -492,7 +492,7 @@
     .form-control:focus { 
       outline: none; 
       border-color: var(--accent); 
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); 
+      box-shadow: 0 0 0 3px rgba(184, 48, 64, 0.12); 
     }
     .form-control::placeholder { color: var(--text-light); }
     textarea.form-control { min-height: 90px; resize: vertical; line-height: 1.5; }
@@ -515,7 +515,7 @@
     }
     .dropzone-box:hover, .dropzone-box.dragover {
       border-color: var(--accent);
-      background: rgba(79, 70, 229, 0.03);
+      background: rgba(184, 48, 64, 0.03);
     }
     .dropzone-box input[type="file"] {
       position: absolute;
@@ -571,7 +571,7 @@
        ───────────────────────────────────────────────────────────── */
     .toast-container { position: fixed; top: 24px; right: 28px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
     .toast { padding: 14px 20px; border-radius: var(--r-sm); font-size: 14px; font-weight: 600; box-shadow: var(--shadow-lg); animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1); min-width: 320px; display: flex; align-items: center; gap: 12px; }
-    .toast.success { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .toast.success { background: #fef2f2; color: #065f46; border: 1px solid #a7f3d0; }
     .toast.error { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
     @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
     
@@ -583,9 +583,9 @@
   <aside class="sidebar">
     <a href="{% url 'super_admin_dashboard' %}" class="sidebar-brand">
       <div class="sidebar-brand-icon" style="background:transparent;padding:0;overflow:hidden;display:flex;align-items:center;justify-content:center;">
-        <img src="{% static 'images/logo.png' %}" alt="Sindhiga" style="height:36px;width:auto;object-fit:contain;">
+        <img src="{% static 'img/logo.png' %}" alt="Elec Mart" style="height:36px;width:auto;object-fit:contain;">
       </div>
-      <span>Sindhiga</span>
+      <span>Elec Mart</span>
     </a>
     
     <div class="sidebar-nav">

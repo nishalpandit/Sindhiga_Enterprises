@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu User Portal - Chat with Vendor">
-  <title>Chat with Vendor · Sugu User</title>
+  <meta name="description" content="Elec Mart User Portal - Chat with Vendor">
+  <title>Chat with Vendor · Elec Mart User</title>
   <link rel="stylesheet" href="../assets/styles.css">
   <script defer src="../assets/app.js"></script>
 </head>
@@ -53,7 +53,7 @@
             {% endfor %}
           </div>
 
-          <div class="payment-note">Chat is for negotiation and coordination. Actual service payment is not processed through Sugu-pay the vendor directly.</div>
+          <div class="payment-note">Chat is for negotiation and coordination. Actual service payment is not processed through Elec Mart-pay the vendor directly.</div>
 
           <form class="chat-compose" method="POST" action="chat.html?vendor_id={{ chat_vendor.id }}" enctype="multipart/form-data">
             {% csrf_token %}

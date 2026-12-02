@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu Vendor Portal - Wallet & Payouts">
-  <title>Wallet & Payouts · Sugu Vendor</title>
+  <meta name="description" content="Elec Mart Vendor Portal - Wallet & Payouts">
+  <title>Wallet & Payouts · Elec Mart Vendor</title>
   <link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <script>
@@ -69,7 +69,7 @@
         <article class="card stat-card">
           <div class="stat-top">
             <span class="stat-icon teal"><span data-icon="chart"></span></span>
-            <span class="trend" style="background: #ecfdf5; color: #059669;">Lifetime</span>
+            <span class="trend" style="background: #fef2f2; color: #b83040;">Lifetime</span>
           </div>
           <div class="stat-value" style="color: #0f172a;">₹{{ wallet.total_earned|floatformat:2 }}</div>
           <div class="stat-label">Total Net Earnings</div>
@@ -79,7 +79,7 @@
         <article class="card stat-card">
           <div class="stat-top">
             <span class="stat-icon blue"><span data-icon="award"></span></span>
-            <span class="trend" style="background: #eff8ff; color: #0284c7;">Settled</span>
+            <span class="trend" style="background: #eff8ff; color: #b83040;">Settled</span>
           </div>
           <div class="stat-value" style="color: #0f172a;">₹{{ wallet.total_withdrawn|floatformat:2 }}</div>
           <div class="stat-label">Total Payouts Completed</div>
@@ -152,7 +152,7 @@
                 </td>
                 <td style="text-align: right;">
                   {% if t.transaction_type == 'credit' or t.transaction_type == 'refund' %}
-                    <span style="font-weight: 800; font-size: 15px; color: #059669;">+₹{{ t.amount|floatformat:2 }}</span>
+                    <span style="font-weight: 800; font-size: 15px; color: #b83040;">+₹{{ t.amount|floatformat:2 }}</span>
                   {% else %}
                     <span style="font-weight: 800; font-size: 15px; color: #dc2626;">-₹{{ t.amount|floatformat:2 }}</span>
                   {% endif %}
@@ -200,7 +200,7 @@
                     <div style="font-size: 12.5px; font-weight: 600; color: #1e293b;"><i class="fa-solid fa-building-columns" style="color: var(--primary);"></i> {{ p.bank_name|default:"Bank Account" }}</div>
                     <div class="tiny muted" style="font-family: monospace;">A/C: {{ p.account_number }} &bull; IFSC: {{ p.ifsc_code }}</div>
                   {% else %}
-                    <div style="font-size: 12.5px; font-weight: 600; color: #0284c7;"><i class="fa-solid fa-mobile-screen-button"></i> UPI Transfer</div>
+                    <div style="font-size: 12.5px; font-weight: 600; color: #b83040;"><i class="fa-solid fa-mobile-screen-button"></i> UPI Transfer</div>
                     <div class="tiny muted" style="font-family: monospace;">{{ p.upi_id }}</div>
                   {% endif %}
                 </td>

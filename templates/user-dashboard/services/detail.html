@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu User Portal - {{ service.title }}">
-  <title>{{ service.title }} · Sugu</title>
+  <meta name="description" content="Elec Mart User Portal - {{ service.title }}">
+  <title>{{ service.title }} · Elec Mart</title>
   <link rel="stylesheet" href="/user-dashboard/assets/styles.css">
   <script defer src="/user-dashboard/assets/app.js"></script>
   <style>
@@ -135,8 +135,8 @@
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background: #ecfdf5;
-      color: #059669;
+      background: #fef2f2;
+      color: #b83040;
       display: grid;
       place-items: center;
       font-size: 11px;
@@ -277,12 +277,12 @@
               <!-- Provider Profile Banner -->
               <div class="provider-strip">
                 <div class="provider-avatar">
-                  <i class="fa-solid fa-shield-halved" style="color:#10b981; font-size: 24px;"></i>
+                  <i class="fa-solid fa-shield-halved" style="color:#8cd04c; font-size: 24px;"></i>
                 </div>
                 <div style="flex:1; min-width:0;">
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <strong style="font-size:15px; color:#0f172a;">
-                      Sugu Verified Partner
+                      Elec Mart Verified Partner
                     </strong>
                     <span class="badge badge-info" style="font-size:10.5px; padding:3px 8px;">
                       ✓ Verified Service Partner
@@ -293,7 +293,7 @@
                     {% if service.locality %}
                     <span>📍 {{ service.locality }}</span>
                     {% endif %}
-                    <span>🛡️ Sugu Certified</span>
+                    <span>🛡️ Elec Mart Certified</span>
                   </div>
                 </div>
               </div>
@@ -327,7 +327,7 @@
                     </p>
                   </div>
                   <div>
-                    <div style="font-size:20px; font-weight:800; color:#059669; margin-bottom:12px;">
+                    <div style="font-size:20px; font-weight:800; color:#b83040; margin-bottom:12px;">
                       ₹{{ service.base_price|floatformat:"0" }}
                     </div>
                     {% if service.vendor.vendor_profile.is_online %}
@@ -354,7 +354,7 @@
                       </p>
                     </div>
                     <div>
-                      <div style="font-size:20px; font-weight:800; color:#059669; margin-bottom:12px;">
+                      <div style="font-size:20px; font-weight:800; color:#b83040; margin-bottom:12px;">
                         ₹{{ pkg.price }}
                       </div>
                       {% if service.vendor.vendor_profile.is_online %}
@@ -377,7 +377,7 @@
             <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:20px;">
               <!-- Inclusions -->
               <section class="card" style="padding:22px;">
-                <h3 style="font-size:16px; font-weight:750; margin:0 0 14px; color:#059669; display:flex; align-items:center; gap:8px;">
+                <h3 style="font-size:16px; font-weight:750; margin:0 0 14px; color:#b83040; display:flex; align-items:center; gap:8px;">
                   <span style="font-size:18px;">✓</span> What's Included
                 </h3>
                 {% if service.inclusions %}
@@ -402,7 +402,7 @@
                   </div>
                   <div class="check-list-item">
                     <div class="check-icon">✓</div>
-                    <div>30-day Sugu service guarantee protection</div>
+                    <div>30-day Elec Mart service guarantee protection</div>
                   </div>
                 {% endif %}
               </section>
@@ -438,7 +438,7 @@
 
             <!-- Trust & Safety Guarantees -->
             <section class="card" style="padding:24px;">
-              <h3 style="font-size:16px; font-weight:750; margin:0 0 14px; color:#0f172a;">The Sugu Trust & Safety Promise</h3>
+              <h3 style="font-size:16px; font-weight:750; margin:0 0 14px; color:#0f172a;">The Elec Mart Trust & Safety Promise</h3>
               <div class="guarantee-box">
                 <div class="guarantee-item">
                   <div class="guarantee-icon">🛡️</div>
@@ -475,7 +475,7 @@
             <section class="card" style="padding:24px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
                 <h3 style="font-size:16px; font-weight:750; margin:0; color:#0f172a;">Verified Customer Feedback</h3>
-                <div style="font-size:13px; font-weight:700; color:#059669;">
+                <div style="font-size:13px; font-weight:700; color:#b83040;">
                   ★ {{ avg_rating|default:"4.9" }} Rating Overall
                 </div>
               </div>
@@ -517,7 +517,7 @@
               <div class="sticky-booking-head">
                 <div style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:#94a3b8; font-weight:700;">Starting from</div>
                 <div style="display:flex; align-items:baseline; gap:8px; margin-top:2px;">
-                  <strong style="font-size:32px; font-weight:800; color:#10b981;" id="sidebar-display-price">₹{{ service.base_price|floatformat:"0" }}</strong>
+                  <strong style="font-size:32px; font-weight:800; color:#8cd04c;" id="sidebar-display-price">₹{{ service.base_price|floatformat:"0" }}</strong>
                   <span style="font-size:12px; color:#cbd5e1;">all taxes included</span>
                 </div>
                 <div style="font-size:12px; color:#94a3b8; margin-top:4px;">
@@ -549,11 +549,11 @@
                   </div>
                   <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;">
                     <span class="muted">Inspection Fee</span>
-                    <span style="color:#059669; font-weight:700;">Included FREE</span>
+                    <span style="color:#b83040; font-weight:700;">Included FREE</span>
                   </div>
                   <div style="display:flex; justify-content:space-between; font-size:13px; padding-top:6px; border-top:1px dashed var(--line); font-weight:750;">
                     <span>Total Estimated</span>
-                    <span id="sidebar-summary-price" style="color:#059669; font-size:15px;">₹{{ service.base_price|floatformat:"0" }}</span>
+                    <span id="sidebar-summary-price" style="color:#b83040; font-size:15px;">₹{{ service.base_price|floatformat:"0" }}</span>
                   </div>
                 </div>
 
@@ -572,7 +572,7 @@
 
                 <div style="margin-top:20px; display:flex; flex-direction:column; gap:10px; font-size:12px; color:var(--muted);">
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <span style="color:#10b981;">⚡</span> Doorstep arrival within 60–90 minutes
+                    <span style="color:#8cd04c;">⚡</span> Doorstep arrival within 60–90 minutes
                   </div>
                   <div style="display:flex; align-items:center; gap:8px;">
                     <span style="color:#3b82f6;">💵</span> Pay after service via UPI, Card, or Cash
@@ -581,7 +581,7 @@
                     <span style="color:#8b5cf6;">🔄</span> Free cancellation before vendor departure
                   </div>
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <span style="color:#10b981;">🛡️</span> Covered under Sugu 30-Day Guarantee
+                    <span style="color:#8cd04c;">🛡️</span> Covered under Elec Mart 30-Day Guarantee
                   </div>
                 </div>
 

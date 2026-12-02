@@ -622,45 +622,45 @@ class Category(models.Model):
     @property
     def icon_class(self):
         n = (self.name or '').strip().lower()
-        if any(k in n for k in ['appliance', 'tv', 'electronic', 'fridge', 'refrigerator', 'washing', 'microwave', 'oven']):
-            return 'bi-tv'
-        if any(k in n for k in ['beauty', 'spa', 'salon', 'makeup', 'massage', 'hair', 'grooming', 'facial']):
-            return 'bi-flower1'
-        if any(k in n for k in ['carpent', 'wood', 'furniture', 'door', 'bed', 'sofa', 'cabinet', 'hinge']):
-            return 'bi-hammer'
-        if any(k in n for k in ['clean', 'pest', 'wash', 'sanitize', 'housekeep', 'maid', 'disinfect']):
-            return 'bi-stars'
-        if any(k in n for k in ['electr', 'light', 'wire', 'power', 'switch', 'fuse', 'solar']):
-            return 'bi-lightning-charge-fill'
-        if any(k in n for k in ['paint', 'wall', 'polish', 'color', 'whitewash']):
-            return 'bi-paint-bucket'
-        if any(k in n for k in ['plumb', 'pipe', 'water', 'leak', 'drain', 'tap', 'faucet', 'toilet', 'bath', 'basin', 'sink']):
-            return 'bi-droplet-fill'
         if any(k in n for k in ['ac', 'air condition', 'cool', 'hvac']):
-            return 'bi-fan'
+            return 'fa-snowflake'
+        if any(k in n for k in ['appliance', 'tv', 'electronic', 'fridge', 'refrigerator', 'washing', 'microwave', 'oven']):
+            return 'fa-tv'
+        if any(k in n for k in ['carpent', 'wood', 'furniture', 'door', 'bed', 'sofa', 'cabinet', 'hinge']):
+            return 'fa-hammer'
+        if any(k in n for k in ['pest', 'termite', 'cockroach', 'mosquito']):
+            return 'fa-bug'
+        if any(k in n for k in ['clean', 'wash', 'sanitize', 'housekeep', 'maid', 'disinfect']):
+            return 'fa-broom'
+        if any(k in n for k in ['electr', 'light', 'wire', 'power', 'switch', 'fuse', 'solar']):
+            return 'fa-bolt'
+        if any(k in n for k in ['paint', 'wall', 'polish', 'color', 'whitewash']):
+            return 'fa-paint-roller'
+        if any(k in n for k in ['plumb', 'pipe', 'water', 'leak', 'drain', 'tap', 'faucet', 'toilet', 'bath', 'basin', 'sink']):
+            return 'fa-droplet'
         if any(k in n for k in ['cctv', 'security', 'camera']):
-            return 'bi-camera-video-fill'
+            return 'fa-video'
         if any(k in n for k in ['renov', 'construct', 'build', 'masonry']):
-            return 'bi-building'
+            return 'fa-trowel-bricks'
         if any(k in n for k in ['garden', 'landscape', 'plant', 'lawn']):
-            return 'bi-tree-fill'
+            return 'fa-leaf'
         if any(k in n for k in ['pack', 'move', 'shift']):
-            return 'bi-truck'
+            return 'fa-truck-fast'
         if any(k in n for k in ['waterproof', 'roof', 'terrace', 'damp']):
-            return 'bi-shield-check'
-        return 'bi-tools'
+            return 'fa-shield-halved'
+        return 'fa-screwdriver-wrench'
 
     @property
     def icon_color(self):
         n = (self.name or '').strip().lower()
         if 'plumb' in n:
-            return '#0284c7'
+            return '#b83040'
         if 'electr' in n:
             return '#d97706'
         if 'appliance' in n:
             return '#3b82f6'
         if 'clean' in n:
-            return '#059669'
+            return '#8cd04c'
         if 'beauty' in n or 'spa' in n:
             return '#db2777'
         if 'paint' in n:

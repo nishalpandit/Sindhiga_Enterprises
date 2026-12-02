@@ -1,4 +1,4 @@
-/* Sugu User — shared Vanilla JS interactions */
+/* Elec Mart User — shared Vanilla JS interactions */
 (() => {
   'use strict';
   const $ = (s, c=document) => c.querySelector(s);
@@ -55,7 +55,7 @@
       return `<div class="nav-parent ${navActive(k)?'open':''}">${link}<button class="submenu-toggle" type="button" aria-label="Toggle quotation links">${icon('down')}</button></div><div class="nav-submenu"><a href="${route('quick-services/quotations.html')}">Quotations</a><a href="${route('jobs/compare.html')}">Compare Quotations</a></div>`;
     }).join('');
     sidebarRoot.outerHTML = `<aside class="sidebar" id="sidebar" aria-label="user navigation">
-      <a class="brand" href="/" title="Back to Website"><span class="brand-mark" style="background:transparent;box-shadow:none;padding:0;display:flex;align-items:center;justify-content:center;"><img src="/static/images/logo.png" alt="Sugu" style="height:36px;width:auto;object-fit:contain;"></span><span class="brand-copy"><strong>Sugu</strong><span>User Portal</span></span></a>
+      <a class="brand" href="/" title="Back to Website"><span class="brand-mark" style="background:transparent;box-shadow:none;padding:0;display:flex;align-items:center;justify-content:center;"><img src="/static/img/logo.png" alt="Elec Mart" style="height:36px;width:auto;object-fit:contain;"></span><span class="brand-copy"><strong>Elec Mart</strong><span>User Portal</span></span></a>
       <nav class="nav-scroll"><div class="nav-label">Workspace</div>${links}<div class="nav-label">Session</div><a class="nav-link" href="${route('dashboard.html')}" data-confirm="logout" data-tooltip="Logout">${icon('logout')}<span class="nav-text">Logout</span></a></nav>
       <div class="sidebar-bottom"><div class="side-user"><span class="avatar sm dyn-avatar"></span><span class="side-user-copy"><strong class="dyn-name"></strong><span>user account</span></span></div></div>
     </aside>`;
@@ -174,7 +174,7 @@
   $$('[data-modal-open]').forEach(b=>b.addEventListener('click',()=>$('#'+b.dataset.modalOpen)?.classList.add('open')));
   $$('[data-confirm]').forEach(el=>el.addEventListener('click',e=>{
     e.preventDefault(); const type=el.dataset.confirm; const map={
-      logout:['Log out of Sugu?','You will need to sign in again to manage your services and jobs.','Log out','You have been logged out.'],
+      logout:['Log out of Elec Mart?','You will need to sign in again to manage your services and jobs.','Log out','You have been logged out.'],
       cancel:['Cancel this item?','This action will stop new vendor responses. A Quick Service may still be cancelled after a vendor is accepted.','Cancel item','Request cancelled'],
       close:['Close this item?','Closed requests no longer accept quotations. You can review the history at any time.','Close item','Request closed'],
       delete:['Delete this item?','This action cannot be undone.','Delete','Item deleted'],
@@ -190,7 +190,7 @@
   // Accept / select vendors. Quick Service permits one vendor; Long Job permits many.
   $$('[data-accept-quick]').forEach(btn=>btn.addEventListener('click',()=>{
     const name=btn.dataset.acceptQuick;
-    openGlobalModal('Accept vendor for this Quick Service?',`<div class="callout neutral">${icon('info')}<div><strong>${name}</strong>Are you sure you want to accept this vendor for this Quick Service? Other vendor responses will remain available.</div></div><p class="small muted">You can still cancel the Quick Service after accepting a vendor. Service payment is made directly to the vendor, not through Sugu.</p>`,'Accept vendor',()=>{ localStorage.setItem('sugu-quick-vendor',name); $$('[data-accept-quick]').forEach(b=>{b.textContent=b.dataset.acceptQuick===name?'Vendor accepted':'Accept vendor';b.disabled=b.dataset.acceptQuick!==name;}); showToast(`${name} selected`,'The vendor has been notified. Other quotations were not rejected.'); });
+    openGlobalModal('Accept vendor for this Quick Service?',`<div class="callout neutral">${icon('info')}<div><strong>${name}</strong>Are you sure you want to accept this vendor for this Quick Service? Other vendor responses will remain available.</div></div><p class="small muted">You can still cancel the Quick Service after accepting a vendor. Service payment is made directly to the vendor, not through Elec Mart.</p>`,'Accept vendor',()=>{ localStorage.setItem('sugu-quick-vendor',name); $$('[data-accept-quick]').forEach(b=>{b.textContent=b.dataset.acceptQuick===name?'Vendor accepted':'Accept vendor';b.disabled=b.dataset.acceptQuick!==name;}); showToast(`${name} selected`,'The vendor has been notified. Other quotations were not rejected.'); });
   }));
   $$('[data-select-job]').forEach(btn=>btn.addEventListener('click',()=>{
     const name=btn.dataset.selectJob; let selected=JSON.parse(localStorage.getItem('sugu-job-vendors')||'[]'); const has=selected.includes(name);
@@ -270,5 +270,5 @@
   if(selectedQuick) $$('[data-accept-quick]').forEach(b=>{if(b.dataset.acceptQuick===selectedQuick)b.innerHTML=`${icon('check')} Vendor accepted`;});
 
   // Expose helpers for small page scripts.
-  window.SugguServices=window.SuguServices={icon,openModal:openGlobalModal,closeModal,showToast};
+  window.SugguServices=window.Elec MartServices={icon,openModal:openGlobalModal,closeModal,showToast};
 })();

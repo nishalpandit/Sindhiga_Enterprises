@@ -55,7 +55,7 @@
               </div>
             </div>
           </td>
-          <td><span class="badge" style="background: rgba(14,165,233,0.12); color: #0284c7;">{{ kyc.get_id_type_display }}</span></td>
+          <td><span class="badge" style="background: rgba(14,165,233,0.12); color: #b83040;">{{ kyc.get_id_type_display }}</span></td>
           <td>{{ kyc.id_number }}</td>
           <td>
             <small style="display: block; font-size: 11.5px; color: var(--text-muted);"><strong style="color: var(--text-main);">DOB:</strong> {{ kyc.vendor.vendor_profile.dob|date:"Y-m-d"|default:"--" }}</small>
@@ -82,7 +82,7 @@
             {% if kyc.status == 'pending' %}
               <span class="badge" style="background: rgba(245,158,11,0.12); color: #d97706;">Pending</span>
             {% elif kyc.status == 'approved' %}
-              <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669;">Approved</span>
+              <span class="badge" style="background: rgba(140,208,76,0.12); color: #b83040;">Approved</span>
             {% else %}
               <span class="badge" style="background: rgba(239,68,68,0.12); color: #dc2626;">Rejected</span>
             {% endif %}

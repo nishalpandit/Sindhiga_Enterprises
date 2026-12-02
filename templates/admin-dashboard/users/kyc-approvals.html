@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vendor KYC Approvals - Sugu Admin</title>
+  <title>Vendor KYC Approvals - Elec Mart Admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -36,9 +36,9 @@
       color: #1e293b;
     }
     .kyc-tab-btn.active {
-      background: #4f46e5;
+      background: #b83040;
       color: #fff;
-      border-color: #4f46e5;
+      border-color: #b83040;
     }
     .kyc-tab-btn .badge {
       font-size: 11px;
@@ -74,7 +74,7 @@
           <div class="d-flex align-items-center gap-2">
             <h4 class="m-0 fw-bold text-dark">Vendor KYC Approvals</h4>
             {% if admin_state %}
-              <span class="badge" style="background: rgba(79,70,229,0.1); color: #4f46e5; border: 1px solid rgba(79,70,229,0.25); font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 16px;">
+              <span class="badge" style="background: rgba(79,70,229,0.1); color: #b83040; border: 1px solid rgba(79,70,229,0.25); font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 16px;">
                 <i class="fa-solid fa-map-pin me-1"></i> Territory: {{ admin_state }}
               </span>
             {% endif %}
@@ -143,7 +143,7 @@
                     <div class="fw-semibold text-dark">{{ kyc.vendor.get_full_name|default:kyc.vendor.username }}</div>
                     <small class="text-muted d-block"><i class="fa-solid fa-building me-1"></i>{{ kyc.vendor.vendor_profile.company_name|default:"Independent Vendor" }}</small>
                     <div class="mt-1">
-                      <span class="badge" style="background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe; font-size:11px; font-weight:600;">
+                      <span class="badge" style="background:#eef2ff; color:#991b2b; border:1px solid #c7d2fe; font-size:11px; font-weight:600;">
                         <i class="fa-solid fa-location-dot me-1"></i>{{ kyc.vendor.vendor_profile.location|default:kyc.vendor.assigned_state|default:admin_state }}
                       </span>
                     </div>

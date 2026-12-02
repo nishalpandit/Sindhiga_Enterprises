@@ -4,18 +4,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Create Customer Account - Sindhiga Enterprises</title>
+  <title>Create Customer Account - Elec Mart</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <style>
     :root {
-      --primary: #0284c7;
-      --primary-hover: #0369a1;
-      --primary-light: #f0f9ff;
-      --primary-border: #bae6fd;
-      --emerald: #10b981;
+      --primary: #b83040;
+      --primary-hover: #991b2b;
+      --primary-light: #fff1f2;
+      --primary-border: #fecdd3;
+      --emerald: #8cd04c;
 
       --ink: #0f172a;
       --slate: #334155;
@@ -150,7 +150,7 @@
       color: #b91c1c;
     }
     .alert-success {
-      background: #ecfdf5;
+      background: #fef2f2;
       border: 1px solid #a7f3d0;
       color: #047857;
     }
@@ -192,7 +192,7 @@
     }
     .form-control:focus {
       border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+      box-shadow: 0 0 0 3px rgba(184, 48, 64, 0.1);
     }
     .form-control::placeholder {
       color: #94a3b8;
@@ -297,14 +297,14 @@
       <a href="/" class="back-btn">
         <i class="fa-solid fa-arrow-left"></i> Back to Home
       </a>
-      <span class="brand-mark">Sindhiga</span>
+      <span class="brand-mark">Elec Mart</span>
     </div>
 
     <!-- Header & Logo -->
     <div class="header-area">
-      <img src="{% static 'images/logo.png' %}" alt="Sindhiga Logo" class="logo-img" style="height:64px; width:auto; object-fit:contain; border-radius:0; box-shadow:none; background:transparent;">
+      <img src="{% static 'img/logo.png' %}" alt="Elec Mart Logo" class="logo-img" style="height:64px; width:auto; object-fit:contain; border-radius:0; box-shadow:none; background:transparent;">
       <h1>Create Customer Account</h1>
-      <p>Join Sindhiga Enterprises to book services &amp; order essentials</p>
+      <p>Join Elec Mart to book services &amp; order essentials</p>
     </div>
 
     <!-- Account Type Switcher Tabs -->
@@ -320,7 +320,7 @@
     <!-- Vendor Prompt Callout -->
     <div style="background: #f8fafc; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
       <div style="display: flex; align-items: center; gap: 10px;">
-        <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(5, 150, 105, 0.1); color: #059669; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0;">
+        <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(184, 48, 64, 0.1); color: #b83040; display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0;">
           <i class="fa-solid fa-briefcase"></i>
         </div>
         <div>
@@ -328,7 +328,7 @@
           <div style="font-size: 12px; color: var(--muted);">Register as a partner to bid on client jobs &amp; grow your business.</div>
         </div>
       </div>
-      <a href="{% url 'register_vendor' %}" style="font-size: 12.5px; font-weight: 700; color: #059669; text-decoration: none; padding: 6px 12px; border-radius: 6px; background: #ffffff; border: 1px solid #a7f3d0; white-space: nowrap;">
+      <a href="{% url 'register_vendor' %}" style="font-size: 12.5px; font-weight: 700; color: #b83040; text-decoration: none; padding: 6px 12px; border-radius: 6px; background: #ffffff; border: 1px solid #a7f3d0; white-space: nowrap;">
         Register as Vendor &rarr;
       </a>
     </div>
@@ -421,7 +421,7 @@
     <div class="footer-area">
       Already have an account? <a href="{% url 'login' %}">Sign in here</a>
       <span style="margin: 0 8px; color: #cbd5e1;">•</span>
-      <a href="{% url 'register_vendor' %}" style="color: #059669; font-weight: 700;">Register as Vendor / Partner</a>
+      <a href="{% url 'register_vendor' %}" style="color: #b83040; font-weight: 700;">Register as Vendor / Partner</a>
     </div>
 
   </div>

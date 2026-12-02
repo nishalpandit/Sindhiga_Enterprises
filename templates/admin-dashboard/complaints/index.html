@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Disputes &amp; Complaints - Sugu Admin</title>
+  <title>Disputes &amp; Complaints - Elec Mart Admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -33,7 +33,7 @@
       border-bottom: 1px solid #f3f4f6; vertical-align: middle;
     }
     .badge-open { background: #fef3c7; color: #b45309; font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 11px; }
-    .badge-investigating { background: #e0f2fe; color: #0369a1; font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 11px; }
+    .badge-investigating { background: #ffe4e6; color: #991b2b; font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 11px; }
     .badge-resolved { background: #dcfce7; color: #15803d; font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 11px; }
     .badge-closed { background: #f3f4f6; color: #4b5563; font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 11px; }
     .badge-urgent { background: #fee2e2; color: #b91c1c; font-weight: 700; padding: 4px 10px; border-radius: 20px; font-size: 11px; }
@@ -77,13 +77,13 @@
         <div class="col-6 col-md-3">
           <div class="kpi-card">
             <div class="kpi-title">In Review</div>
-            <div class="kpi-val" style="color: #0284c7;">{{ review_count|default:0 }}</div>
+            <div class="kpi-val" style="color: #b83040;">{{ review_count|default:0 }}</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="kpi-card">
             <div class="kpi-title">Resolved</div>
-            <div class="kpi-val" style="color: #059669;">{{ resolved_count|default:0 }}</div>
+            <div class="kpi-val" style="color: #b83040;">{{ resolved_count|default:0 }}</div>
           </div>
         </div>
       </div>
@@ -178,7 +178,7 @@
                   {% elif d.priority == 'high' %}
                     <span class="badge-urgent" style="background:#ffedd5; color:#c2410c;">High</span>
                   {% elif d.priority == 'medium' %}
-                    <span class="badge" style="background:#e0f2fe; color:#0369a1;">Medium</span>
+                    <span class="badge" style="background:#ffe4e6; color:#991b2b;">Medium</span>
                   {% else %}
                     <span class="badge bg-light text-secondary border">Low</span>
                   {% endif %}

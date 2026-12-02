@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu User Portal - Selected Vendors">
-  <title>Selected Vendors · Sugu User</title>
+  <meta name="description" content="Elec Mart User Portal - Selected Vendors">
+  <title>Selected Vendors · Elec Mart User</title>
   <link rel="stylesheet" href="../assets/styles.css">
   <script defer src="../assets/app.js"></script>
 </head>
@@ -52,7 +52,7 @@
                 <h3 style="display:flex;align-items:center;gap:8px;">
                   {{ bid.vendor.vendor_profile.company_name|default:bid.vendor.get_full_name|default:bid.vendor.username }}
                   {% if bid.vendor.kyc_document and bid.vendor.kyc_document.status == 'approved' %}
-                  <span class="badge" style="background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; font-size:10px; padding:2px 7px;" title="KYC Verified Pro Vendor">
+                  <span class="badge" style="background:#fef2f2; color:#065f46; border:1px solid #a7f3d0; font-size:10px; padding:2px 7px;" title="KYC Verified Pro Vendor">
                     <span data-icon="award"></span> Verified Pro
                   </span>
                   {% endif %}
@@ -88,12 +88,12 @@
                 <input type="hidden" name="action" value="complete_and_settle">
                 {% if bid.job %}<input type="hidden" name="job_id" value="{{ bid.job.id }}">{% endif %}
                 {% if bid.quick_service %}<input type="hidden" name="quick_service_id" value="{{ bid.quick_service.id }}">{% endif %}
-                <button type="submit" class="btn btn-primary" style="background:#059669; border-color:#059669; color:#fff;">
+                <button type="submit" class="btn btn-primary" style="background:#b83040; border-color:#b83040; color:#fff;">
                   <span data-icon="check"></span> Mark as Completed &amp; Settle Payment
                 </button>
               </form>
               {% elif bid.status == 'completed' %}
-              <span class="badge badge-completed" style="background:rgba(16,185,129,0.12); color:#059669; border:1px solid rgba(16,185,129,0.3); padding:7px 14px; border-radius:8px; font-weight:650; display:inline-flex; align-items:center; gap:6px;">
+              <span class="badge badge-completed" style="background:rgba(140,208,76,0.12); color:#b83040; border:1px solid rgba(140,208,76,0.3); padding:7px 14px; border-radius:8px; font-weight:650; display:inline-flex; align-items:center; gap:6px;">
                 <span data-icon="check"></span> Payment Settled via Wallet
               </span>
               {% endif %}

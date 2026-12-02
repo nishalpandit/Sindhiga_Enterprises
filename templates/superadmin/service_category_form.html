@@ -1,0 +1,53 @@
+{% extends 'superadmin/base.html' %}
+
+{% block title %}{% if mode == 'edit' %}Edit{% else %}Add{% endif %} Service Category - Elec Mart Admin{% endblock %}
+{% block header_title %}{% if mode == 'edit' %}Edit Service Category{% else %}Add Service Category{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card" style="padding: 24px; max-width: 640px;">
+  <form method="POST" enctype="multipart/form-data">
+    {% csrf_token %}
+
+    <div class="form-group">
+      <label class="form-label">Category Name *</label>
+      <input type="text" name="name" class="form-control" required value="{{ category.name|default:'' }}" placeholder="e.g. AC Repair & Servicing">
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Service Type</label>
+        <select name="service_type" class="form-control">
+          <option value="quick_service" {% if category.service_type == 'quick_service' or not category %}selected{% endif %}>Quick Service (Fixed Price)</option>
+          <option value="both" {% if category.service_type == 'both' %}selected{% endif %}>Both</option>
+          <option value="job" {% if category.service_type == 'job' %}selected{% endif %}>Custom Job</option>
+        </select>
+      </div>
+
+      <div class="form-group" style="display: flex; align-items: center; gap: 10px; padding-top: 28px;">
+        <label class="toggle-switch">
+          <input type="checkbox" name="is_active" {% if mode == 'create' or category.status == 'active' %}checked{% endif %}>
+          <span class="toggle-slider"></span>
+        </label>
+        <span style="font-size: 13.5px; font-weight: 600; color: var(--text-main);">Active Category</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">Category Image (Optional)</label>
+      {% if category.image %}
+      <div style="margin-bottom: 10px;">
+        <img src="{{ category.image.url }}" alt="{{ category.name }}" style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border);">
+      </div>
+      {% endif %}
+      <input type="file" name="image" accept="image/*" class="form-control">
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-top: 24px;">
+      <button type="submit" class="btn btn-primary">
+        <i class="fa-solid fa-check"></i> {% if mode == 'edit' %}Save Changes{% else %}Create Category{% endif %}
+      </button>
+      <a href="{% url 'super_admin_service_categories' %}" class="btn btn-outline" style="border: 1px solid var(--border); color: var(--text-muted);">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

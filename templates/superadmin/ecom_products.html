@@ -1,6 +1,6 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}Product Catalog &amp; Inventory - Sindhiga Admin{% endblock %}
+{% block title %}Product Catalog &amp; Inventory - Elec Mart Admin{% endblock %}
 {% block header_title %}Product Catalog &amp; Inventory Management{% endblock %}
 
 {% block header_actions %}
@@ -63,8 +63,10 @@
           <td style="padding: 12px 14px;">
             <div style="display: flex; align-items: center; gap: 12px;">
               <div style="width: 44px; height: 44px; border-radius: 8px; background: #f8fafc; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0;">
-                {% if p.main_image %}
-                  <img src="{{ p.main_image.url }}" alt="{{ p.title }}" style="width: 100%; height: 100%; object-fit: contain;">
+                {% if p.image %}
+                  <img src="{{ p.image.url }}" alt="{{ p.title }}" style="width: 100%; height: 100%; object-fit: contain;">
+                {% elif p.image_url %}
+                  <img src="{{ p.image_url }}" alt="{{ p.title }}" style="width: 100%; height: 100%; object-fit: contain;">
                 {% else %}
                   <i class="fa-solid fa-image" style="color: #cbd5e1; font-size: 18px;"></i>
                 {% endif %}
@@ -73,39 +75,37 @@
                 <a href="{% url 'super_admin_ecom_product_edit' p.id %}" style="font-weight: 750; color: var(--text-main); text-decoration: none; display: block; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                   {{ p.title }}
                 </a>
-                <span style="font-size: 11px; color: var(--text-muted);">SKU: {{ p.sku }} &bull; Brand: {{ p.brand|default:"Sindhiga" }}</span>
+                <span style="font-size: 11px; color: var(--text-muted);">SKU: {{ p.sku }} &bull; Brand: {{ p.brand|default:"Elec Mart" }}</span>
               </div>
             </div>
           </td>
           <td style="padding: 12px 14px; font-weight: 600; color: var(--text-muted); font-size: 12.5px;">
             {{ p.category.name|default:"Unassigned" }}
+            {% if p.subcategory %}<div style="font-size: 11px; color: #94a3b8;">{{ p.subcategory.name }}</div>{% endif %}
           </td>
           <td style="padding: 12px 14px;">
-            <div style="font-weight: 800; color: var(--text-main); font-size: 13.5px;">₹{{ p.price|floatformat:0 }}</div>
-            {% if p.mrp > p.price %}
-              <div style="font-size: 11px; color: var(--text-muted); text-decoration: line-through;">₹{{ p.mrp|floatformat:0 }}</div>
+            <div style="font-weight: 800; color: var(--text-main); font-size: 13.5px;">₹{{ p.sale_price|floatformat:0 }}</div>
+            {% if p.mrp_price > p.sale_price %}
+              <div style="font-size: 11px; color: var(--text-muted); text-decoration: line-through;">₹{{ p.mrp_price|floatformat:0 }}</div>
             {% endif %}
           </td>
           <td style="padding: 12px 14px;">
-            {% if p.stock_quantity <= 0 %}
-              <span class="badge" style="background: rgba(239,68,68,0.12); color: #dc2626; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">
-                Out of Stock (0)
-              </span>
-            {% elif p.stock_quantity <= 10 %}
-              <span class="badge" style="background: rgba(245,158,11,0.12); color: #d97706; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">
-                Low Stock ({{ p.stock_quantity }})
-              </span>
-            {% else %}
-              <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 800; font-size: 11px;">
-                {{ p.stock_quantity }} units
-              </span>
-            {% endif %}
+            <form method="POST" action="{% url 'super_admin_ecom_product_stock' p.id %}" style="display: flex; align-items: center; gap: 6px;">
+              {% csrf_token %}
+              <input type="number" min="0" name="stock_quantity" value="{{ p.stock_quantity }}" style="width: 68px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; font-weight: 700;">
+              <button type="submit" style="padding: 4px 8px; border-radius: 5px; border: 1px solid var(--border); background: #fff; font-size: 11px; font-weight: 700; cursor: pointer; color: var(--accent);">Save</button>
+              {% if p.stock_quantity <= 0 %}
+                <span class="badge inactive" style="font-size: 10px;">Out</span>
+              {% elif p.stock_quantity <= 10 %}
+                <span class="badge warn" style="font-size: 10px;">Low</span>
+              {% endif %}
+            </form>
           </td>
           <td style="padding: 12px 14px;">
-            {% if p.is_available %}
-              <span style="font-size: 11.5px; font-weight: 700; color: #059669;"><i class="fa-solid fa-circle" style="font-size: 8px; margin-right: 4px;"></i> Live</span>
+            {% if p.status == 'active' %}
+              <span class="badge active">Live</span>
             {% else %}
-              <span style="font-size: 11.5px; font-weight: 700; color: #94a3b8;"><i class="fa-solid fa-circle" style="font-size: 8px; margin-right: 4px;"></i> Hidden</span>
+              <span class="badge inactive">Hidden</span>
             {% endif %}
           </td>
           <td style="padding: 12px 14px; text-align: right;">

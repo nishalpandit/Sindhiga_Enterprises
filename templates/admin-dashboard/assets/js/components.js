@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Sugu Admin DASHBOARD — components.js
+   Elec Mart Admin DASHBOARD — components.js
    Shared layout: injects the SAME sidebar + header into every page,
    detects active menu, renders breadcrumbs, header dropdowns.
    ========================================================================== */
@@ -143,8 +143,8 @@
     html += '<aside class="app-sidebar" id="appSidebar">';
     html += '  <div class="sidebar-logo">';
     html += '    <a href="/admin-dashboard" style="display:flex;align-items:center;gap:12px;text-decoration:none;">';
-    html += '      <span class="logo-mark" style="background:transparent;padding:0;display:flex;align-items:center;justify-content:center;"><img src="/static/images/logo.png" alt="Sugu" style="height:36px;width:auto;object-fit:contain;" /></span>';
-    html += '      <div><span class="logo-text">Sugu</span>' + stateLabel + '</div>';
+    html += '      <span class="logo-mark" style="background:transparent;padding:0;display:flex;align-items:center;justify-content:center;"><img src="/static/img/logo.png" alt="Elec Mart" style="height:36px;width:auto;object-fit:contain;" /></span>';
+    html += '      <div><span class="logo-text">Elec Mart</span>' + stateLabel + '</div>';
     html += '    </a>';
     html += '  </div>';
     html += '  <nav class="sidebar-nav" id="sidebarNav">';

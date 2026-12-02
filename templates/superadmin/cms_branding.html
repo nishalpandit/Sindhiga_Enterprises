@@ -65,7 +65,7 @@
             {% if form.contact_email.errors %}<div style="color:var(--danger); font-size:12px; margin-top:4px;">{{ form.contact_email.errors|striptags }}</div>{% endif %}
           </div>
           <div class="form-group">
-            <label class="form-label" for="id_support_phone"><i class="fa-solid fa-phone" style="color: #10b981;"></i> Support Phone Number</label>
+            <label class="form-label" for="id_support_phone"><i class="fa-solid fa-phone" style="color: #8cd04c;"></i> Support Phone Number</label>
             {{ form.support_phone }}
             {% if form.support_phone.errors %}<div style="color:var(--danger); font-size:12px; margin-top:4px;">{{ form.support_phone.errors|striptags }}</div>{% endif %}
           </div>
@@ -204,21 +204,21 @@
               {% if branding.logo %}
                 <img src="{{ branding.logo.url }}" id="mockupLogo" style="height: 28px; width: auto; object-fit: contain; border-radius: 4px;" alt="Logo">
               {% else %}
-                <img src="/static/images/logo.png" id="mockupLogo" style="height: 36px; width: auto; object-fit: contain; border-radius: 4px;" alt="Logo">
+                <img src="/static/img/logo.png" id="mockupLogo" style="height: 36px; width: auto; object-fit: contain; border-radius: 4px;" alt="Logo">
               {% endif %}
             </div>
             <div>
-              <div id="mockupTitle" style="font-weight: 800; font-size: 14.5px; color: white;">{{ branding.site_title|default:"Sugu" }}</div>
+              <div id="mockupTitle" style="font-weight: 800; font-size: 14.5px; color: white;">{{ branding.site_title|default:"Elec Mart" }}</div>
               <div id="mockupTagline" style="font-size: 11px; color: #94a3b8;">{{ branding.tagline|default:"Services & Bidding" }}</div>
             </div>
           </div>
-          <span style="font-size: 11px; padding: 3px 8px; border-radius: 20px; background: rgba(16,185,129,0.2); color: #34d399; font-weight: 700;">Verified</span>
+          <span style="font-size: 11px; padding: 3px 8px; border-radius: 20px; background: rgba(140,208,76,0.2); color: #34d399; font-weight: 700;">Verified</span>
         </div>
       </div>
 
       <!-- Save Actions Card -->
       <div class="card" style="margin-bottom: 0; background: #f8fafc;">
-        <button type="submit" class="btn btn-primary btn-lg" style="width: 100%; font-size: 15px; font-weight: 700; box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);">
+        <button type="submit" class="btn btn-primary btn-lg" style="width: 100%; font-size: 15px; font-weight: 700; box-shadow: 0 4px 14px rgba(184, 48, 64, 0.35);">
           <i class="fa-solid fa-floppy-disk"></i> Save &amp; Publish Branding
         </button>
         <div style="text-align: center; margin-top: 10px;">
@@ -287,7 +287,7 @@
 
   if (titleInp && mockupTitle) {
     titleInp.addEventListener('input', function() {
-      mockupTitle.textContent = titleInp.value || 'Sugu';
+      mockupTitle.textContent = titleInp.value || 'Elec Mart';
     });
   }
   if (taglineInp && mockupTagline) {

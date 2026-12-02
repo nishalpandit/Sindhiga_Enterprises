@@ -1,4 +1,4 @@
-/* Sugu Customer — shared Vanilla JS interactions */
+/* Elec Mart Customer — shared Vanilla JS interactions */
 (() => {
   'use strict';
   const $ = (s, c=document) => c.querySelector(s);
@@ -114,7 +114,7 @@
       `<span class="avatar vendor">${initials}</span>`;
 
     sidebarRoot.outerHTML = `<aside class="sidebar" id="sidebar" aria-label="Vendor navigation">
-      <a class="brand" href="${route('dashboard.html')}"><span class="brand-mark" style="background:transparent;box-shadow:none;padding:0;display:flex;align-items:center;justify-content:center;"><img src="/static/images/logo.png" alt="Sugu" style="height:36px;width:auto;object-fit:contain;"></span><span class="brand-copy"><strong>Sugu</strong><span>Vendor Portal</span></span></a>
+      <a class="brand" href="${route('dashboard.html')}"><span class="brand-mark" style="background:transparent;box-shadow:none;padding:0;display:flex;align-items:center;justify-content:center;"><img src="/static/img/logo.png" alt="Elec Mart" style="height:36px;width:auto;object-fit:contain;"></span><span class="brand-copy"><strong>Elec Mart</strong><span>Vendor Portal</span></span></a>
       <nav class="nav-scroll"><div class="nav-label">Workspace</div>${links}<div class="nav-label">Session</div><a class="nav-link" href="${route('dashboard.html')}" data-confirm="logout" data-tooltip="Logout">${icon('logout')}<span class="nav-text">Logout</span></a></nav>
       <div class="sidebar-bottom"><div class="side-user">${avatarHtml}<span class="side-user-copy"><strong>${name}</strong><span>${type} • ${loc}</span></span></div></div>
     </aside>`;
@@ -133,7 +133,7 @@
 
     const walletBal = window.VENDOR_WALLET_BALANCE || cachedVendor.wallet_balance || '0.00';
     const creditsCount = window.VENDOR_CREDITS !== undefined ? window.VENDOR_CREDITS : (cachedVendor.credits !== undefined ? cachedVendor.credits : 0);
-    topbarRoot.outerHTML = `<header class="topbar"><div class="topbar-left"><button class="icon-btn hamburger" id="mobile-menu" aria-label="Open menu">${icon('menu')}</button><button class="icon-btn desktop-collapse" id="collapse-menu" aria-label="Collapse sidebar">${icon('panel')}</button><div><div class="topbar-title">${pageTitle}</div><div class="breadcrumbs"><a href="${route('dashboard.html')}">Vendor</a> &nbsp;/&nbsp; ${pageTitle}</div></div></div><div class="topbar-actions"><a class="vendor-credit-pill" href="${route('wallet/index.html')}" style="background:#eef2ff; color:#4338ca; border-color:#c7d2fe;">${icon('rupee')} ₹${walletBal}</a><a class="vendor-credit-pill" href="${route('bid-credits/packages.html')}">${icon('bolt')} ${creditsCount} credits</a><a class="icon-btn" href="${route('messages/index.html')}" aria-label="Messages">${icon('chat')}</a><div class="profile-menu"><button class="top-user profile-trigger" id="profile-trigger">${avatarTopHtml}<span class="top-user-copy"><strong>${name}</strong><span>${type}</span></span>${icon('down')}</button><div class="profile-dropdown" id="profile-dropdown"><a href="${route('profile/index.html')}">${icon('user')} View Profile</a><a href="${route('settings/index.html')}">${icon('settings')} Settings</a><a href="${route('wallet/index.html')}">${icon('wallet')} Wallet &amp; Payouts</a><a href="${route('bid-credits/packages.html')}">${icon('bolt')} Buy Bid Credits</a><button data-confirm="logout">${icon('logout')} Logout</button></div></div></div></header>`
+    topbarRoot.outerHTML = `<header class="topbar"><div class="topbar-left"><button class="icon-btn hamburger" id="mobile-menu" aria-label="Open menu">${icon('menu')}</button><button class="icon-btn desktop-collapse" id="collapse-menu" aria-label="Collapse sidebar">${icon('panel')}</button><div><div class="topbar-title">${pageTitle}</div><div class="breadcrumbs"><a href="${route('dashboard.html')}">Vendor</a> &nbsp;/&nbsp; ${pageTitle}</div></div></div><div class="topbar-actions"><a class="vendor-credit-pill" href="${route('wallet/index.html')}" style="background:#eef2ff; color:#991b2b; border-color:#c7d2fe;">${icon('rupee')} ₹${walletBal}</a><a class="vendor-credit-pill" href="${route('bid-credits/packages.html')}">${icon('bolt')} ${creditsCount} credits</a><a class="icon-btn" href="${route('messages/index.html')}" aria-label="Messages">${icon('chat')}</a><div class="profile-menu"><button class="top-user profile-trigger" id="profile-trigger">${avatarTopHtml}<span class="top-user-copy"><strong>${name}</strong><span>${type}</span></span>${icon('down')}</button><div class="profile-dropdown" id="profile-dropdown"><a href="${route('profile/index.html')}">${icon('user')} View Profile</a><a href="${route('settings/index.html')}">${icon('settings')} Settings</a><a href="${route('wallet/index.html')}">${icon('wallet')} Wallet &amp; Payouts</a><a href="${route('bid-credits/packages.html')}">${icon('bolt')} Buy Bid Credits</a><button data-confirm="logout">${icon('logout')} Logout</button></div></div></div></header>`
   }
   if(!$('.mobile-overlay')) body.insertAdjacentHTML('beforeend','<div class="mobile-overlay" id="mobile-overlay"></div><div class="toast-container" id="toast-container" aria-live="polite"></div>');
   if(!$('#global-modal')) body.insertAdjacentHTML('beforeend',`<div class="modal-backdrop" id="global-modal" role="dialog" aria-modal="true"><div class="modal"><div class="modal-head"><h3 id="global-modal-title">Please confirm</h3><button class="modal-close" data-modal-close>${icon('x')}</button></div><div class="modal-body" id="global-modal-body"></div><div class="modal-actions"><button class="btn btn-secondary" data-modal-close>Cancel</button><button class="btn btn-primary" id="global-modal-confirm">Confirm</button></div></div></div>`);
@@ -192,7 +192,7 @@
   $$('[data-modal-open]').forEach(b=>b.addEventListener('click',()=>$('#'+b.dataset.modalOpen)?.classList.add('open')));
   $$('[data-confirm]').forEach(el=>el.addEventListener('click',e=>{
     e.preventDefault(); const type=el.dataset.confirm; const map={
-      logout:['Log out of Sugu?','You will need to sign in again to manage your services and jobs.','Log out','You have been logged out.'],
+      logout:['Log out of Elec Mart?','You will need to sign in again to manage your services and jobs.','Log out','You have been logged out.'],
       cancel:['Cancel this item?','This action will stop new vendor responses. A Quick Service may still be cancelled after a vendor is accepted.','Cancel item','Request cancelled'],
       close:['Close this item?','Closed requests no longer accept quotations. You can review the history at any time.','Close item','Request closed'],
       delete:['Delete this item?','This action cannot be undone.','Delete','Item deleted'],
@@ -223,7 +223,7 @@
   // Shared marketplace selection handlers.
   $$('[data-accept-quick]').forEach(btn=>btn.addEventListener('click',()=>{
     const name=btn.dataset.acceptQuick;
-    openGlobalModal('Accept vendor for this Quick Service?',`<div class="callout neutral">${icon('info')}<div><strong>${name}</strong>Are you sure you want to accept this vendor for this Quick Service? Other vendor responses will remain available.</div></div><p class="small muted">You can still cancel the Quick Service after accepting a vendor. Service payment is made directly to the vendor, not through Sugu.</p>`,'Accept vendor',()=>{ localStorage.setItem('sugu-quick-vendor',name); $$('[data-accept-quick]').forEach(b=>{b.textContent=b.dataset.acceptQuick===name?'Vendor accepted':'Accept vendor';b.disabled=b.dataset.acceptQuick!==name;}); showToast(`${name} selected`,'The vendor has been notified. Other quotations were not rejected.'); });
+    openGlobalModal('Accept vendor for this Quick Service?',`<div class="callout neutral">${icon('info')}<div><strong>${name}</strong>Are you sure you want to accept this vendor for this Quick Service? Other vendor responses will remain available.</div></div><p class="small muted">You can still cancel the Quick Service after accepting a vendor. Service payment is made directly to the vendor, not through Elec Mart.</p>`,'Accept vendor',()=>{ localStorage.setItem('sugu-quick-vendor',name); $$('[data-accept-quick]').forEach(b=>{b.textContent=b.dataset.acceptQuick===name?'Vendor accepted':'Accept vendor';b.disabled=b.dataset.acceptQuick!==name;}); showToast(`${name} selected`,'The vendor has been notified. Other quotations were not rejected.'); });
   }));
   $$('[data-select-job]').forEach(btn=>btn.addEventListener('click',()=>{
     const name=btn.dataset.selectJob; let selected=JSON.parse(localStorage.getItem('sugu-job-vendors')||'[]'); const has=selected.includes(name);
@@ -303,5 +303,5 @@
   if(selectedQuick) $$('[data-accept-quick]').forEach(b=>{if(b.dataset.acceptQuick===selectedQuick)b.innerHTML=`${icon('check')} Vendor accepted`;});
 
   // Expose helpers for small page scripts.
-  window.SugguServices=window.SuguServices={icon,openModal:openGlobalModal,closeModal,showToast};
+  window.SugguServices=window.Elec MartServices={icon,openModal:openGlobalModal,closeModal,showToast};
 })();

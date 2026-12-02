@@ -1,7 +1,13 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}Service Categories - Sindhiga Admin{% endblock %}
+{% block title %}Service Categories - Elec Mart Admin{% endblock %}
 {% block header_title %}Home Service Categories{% endblock %}
+
+{% block header_actions %}
+<a href="{% url 'super_admin_service_category_create' %}" class="btn btn-primary btn-sm" style="background: var(--accent); color: white; padding: 8px 16px; border-radius: var(--r-sm); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+  <i class="fa-solid fa-plus"></i> Add Service Category
+</a>
+{% endblock %}
 
 {% block content %}
 <div class="card" style="padding: 20px;">
@@ -19,6 +25,7 @@
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Service Trade Category</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Active Services</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Status</th>
+          <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted); text-align: right;">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -26,10 +33,17 @@
         <tr style="border-bottom: 1px solid var(--border);">
           <td style="padding: 12px 14px;">
             <div style="display: flex; align-items: center; gap: 12px;">
-              <div style="width: 36px; height: 36px; border-radius: 8px; background: #f0fdf4; color: #10b981; border: 1px solid #bbf7d0; display: flex; align-items: center; justify-content: center; font-size: 16px;">
-                <i class="fa-solid fa-screwdriver-wrench"></i>
+              <div style="width: 38px; height: 38px; border-radius: 8px; background: #fff1f2; color: #b83040; border: 1px solid #fecdd3; display: flex; align-items: center; justify-content: center; font-size: 16px; overflow: hidden;">
+                {% if cat.image %}
+                  <img src="{{ cat.image.url }}" alt="{{ cat.name }}" style="width: 100%; height: 100%; object-fit: cover;">
+                {% else %}
+                  <i class="fa-solid fa-screwdriver-wrench"></i>
+                {% endif %}
               </div>
-              <strong style="font-size: 13.5px; color: var(--text-main);">{{ cat.name }}</strong>
+              <div>
+                <strong style="font-size: 13.5px; color: var(--text-main); display: block;">{{ cat.name }}</strong>
+                <span style="font-size: 11px; color: var(--text-muted);">{{ cat.get_service_type_display }}</span>
+              </div>
             </div>
           </td>
           <td style="padding: 12px 14px;">
@@ -37,15 +51,28 @@
           </td>
           <td style="padding: 12px 14px;">
             {% if cat.status == 'active' %}
-              <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Active</span>
+              <span class="badge active">Active</span>
             {% else %}
-              <span class="badge" style="background: rgba(100,116,139,0.12); color: #64748b; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Inactive</span>
+              <span class="badge inactive">Inactive</span>
             {% endif %}
+          </td>
+          <td style="padding: 12px 14px; text-align: right;">
+            <div style="display: inline-flex; gap: 6px;">
+              <a href="{% url 'super_admin_service_category_toggle' cat.id %}" class="btn btn-sm" style="padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-main); background: #fff;">
+                {% if cat.status == 'active' %}Disable{% else %}Enable{% endif %}
+              </a>
+              <a href="{% url 'super_admin_service_category_edit' cat.id %}" class="btn btn-sm" style="padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-main); background: #fff;">
+                <i class="fa-solid fa-pen-to-square"></i> Edit
+              </a>
+              <a href="{% url 'super_admin_service_category_delete' cat.id %}" onclick="return confirm('Delete service category {{ cat.name }}?');" class="btn btn-sm" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: #fee2e2; color: #dc2626; border: 1px solid #fecaca;">
+                <i class="fa-solid fa-trash"></i>
+              </a>
+            </div>
           </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="3" style="text-align: center; padding: 32px; color: var(--text-muted);">No service categories registered.</td>
+          <td colspan="4" style="text-align: center; padding: 32px; color: var(--text-muted);">No service categories registered.</td>
         </tr>
         {% endfor %}
       </tbody>

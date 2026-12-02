@@ -67,7 +67,7 @@ BEAUTY_EXPERIENCES = [
                 "badge": "ALL SERVICES AVAILABLE",
                 "description": "Certified male stylist visits your home • Single-use sterilized tools & vacuum",
                 "icon": "home",
-                "accent_color": "#0284c7"
+                "accent_color": "#b83040"
             },
             {
                 "id": "parlour",

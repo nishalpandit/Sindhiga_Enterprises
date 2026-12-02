@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Profile - Sugu Admin</title>
+  <title>Admin Profile - Elec Mart Admin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -29,7 +29,7 @@
               <span class="badge badge-indigo">{% if request.user.is_superuser %}Super Admin{% else %}Area Admin (State Admin){% endif %}</span>
               {% if admin_state %}
               <div style="margin-top: 8px;">
-                <span class="badge" style="background:#e0e7ff; color:#4338ca; font-size:12px;">
+                <span class="badge" style="background:#e0e7ff; color:#991b2b; font-size:12px;">
                   <i class="fa-solid fa-map-pin" style="margin-right:4px;"></i>Territory: {{ admin_state }}
                 </span>
               </div>

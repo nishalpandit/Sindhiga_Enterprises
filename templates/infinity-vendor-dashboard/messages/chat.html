@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Sugu Vendor Portal - Chat with Customer"><title>Chat with Customer · Sugu Vendor</title><link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css"><script defer src="/infinity-vendor-dashboard/assets/app.js"></script></head><body data-page="message-chat" data-title="Chat with Customer" data-root="../"><div class="app-shell"><div id="sidebar-root"></div><div class="workspace"><div id="topbar-root"></div><main class="page">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Elec Mart Vendor Portal - Chat with Customer"><title>Chat with Customer · Elec Mart Vendor</title><link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css"><script defer src="/infinity-vendor-dashboard/assets/app.js"></script></head><body data-page="message-chat" data-title="Chat with Customer" data-root="../"><div class="app-shell"><div id="sidebar-root"></div><div class="workspace"><div id="topbar-root"></div><main class="page">
 <section class="card chat-panel" style="height:calc(100vh - 150px);min-height:590px">
 {% if chat_user %}
 <div class="chat-header"><span class="avatar md teal">{{ chat_user.initials }}</span><div class="vendor-meta"><h3>{{ chat_user.name }}</h3><span>Customer</span></div></div><div class="chat-messages">
@@ -8,7 +8,7 @@
 {% empty %}
 <p style="text-align:center; color:var(--text-muted); margin-top:20px;">No messages yet. Send a message to start chatting.</p>
 {% endfor %}
-</div><div class="payment-note">Use chat for negotiation and coordination. Sugu does not process service payments; the customer pays you directly.</div>
+</div><div class="payment-note">Use chat for negotiation and coordination. Elec Mart does not process service payments; the customer pays you directly.</div>
 <form class="chat-compose" method="POST" action="chat.html?user_id={{ chat_user.id }}" enctype="multipart/form-data">
 {% csrf_token %}
 <input type="file" name="attachment" id="chat-attach" style="display:none;" onchange="alert('File selected! Click Send when ready.')">

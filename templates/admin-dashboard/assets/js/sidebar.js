@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Sugu Admin DASHBOARD — sidebar.js
+   Elec Mart Admin DASHBOARD — sidebar.js
    Collapse/expand with localStorage persistence, submenu accordion,
    mobile off-canvas drawer.
    ========================================================================== */

@@ -5,21 +5,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In - Sindhiga Enterprises</title>
+  <title>Sign In - Elec Mart</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <style>
     :root {
-      --primary: #0284c7;
-      --primary-hover: #0369a1;
-      --primary-light: #f0f9ff;
-      --primary-border: #bae6fd;
-      --primary-glow: rgba(2, 132, 199, 0.25);
+      --primary: #b83040;
+      --primary-hover: #991b2b;
+      --primary-light: #fff1f2;
+      --primary-border: #fecdd3;
+      --primary-glow: rgba(184, 48, 64, 0.25);
 
-      --emerald: #10b981;
-      --emerald-light: #ecfdf5;
+      --emerald: #8cd04c;
+      --emerald-light: #fef2f2;
       --emerald-border: #a7f3d0;
 
       --ink: #0f172a;
@@ -259,7 +259,7 @@
 
     .form-control:focus {
       border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+      box-shadow: 0 0 0 3px rgba(184, 48, 64, 0.12);
     }
 
     .form-control:focus ~ i.input-icon {
@@ -319,12 +319,12 @@
       gap: 8px;
       transition: all 0.18s ease;
       margin-top: 10px;
-      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+      box-shadow: 0 2px 6px rgba(184, 48, 64, 0.25);
     }
 
     .btn-submit:hover {
       background: var(--primary-hover);
-      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.35);
+      box-shadow: 0 4px 12px rgba(184, 48, 64, 0.35);
       transform: translateY(-1px);
     }
 
@@ -386,7 +386,7 @@
 
     .otp-digit:focus {
       border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+      box-shadow: 0 0 0 3px rgba(184, 48, 64, 0.12);
     }
 
     /* Alert Box */
@@ -408,7 +408,7 @@
     }
 
     .alert-box.success {
-      background: #ecfdf5;
+      background: #fef2f2;
       border: 1px solid #a7f3d0;
       color: #047857;
     }
@@ -537,7 +537,7 @@
 
     .role-option-card:hover {
       border-color: var(--primary);
-      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.08);
+      box-shadow: 0 4px 12px rgba(184, 48, 64, 0.08);
       transform: translateY(-1px);
     }
 
@@ -592,15 +592,15 @@
       <a href="/" class="back-btn">
         <i class="fa-solid fa-arrow-left"></i> Back to Home
       </a>
-      <span class="brand-mark">Sindhiga</span>
+      <span class="brand-mark">Elec Mart</span>
     </div>
 
     <!-- Brand Header -->
     <div class="brand-header">
       <div class="brand-icon" style="background:transparent; box-shadow:none; width:auto; height:auto; display:flex; align-items:center; justify-content:center; margin:0 auto 12px;">
-        <img src="{% static 'images/logo.png' %}" alt="Sindhiga Logo" style="height:64px; width:auto; object-fit:contain;">
+        <img src="{% static 'img/logo.png' %}" alt="Elec Mart Logo" style="height:64px; width:auto; object-fit:contain;">
       </div>
-      <h1>Welcome to Sindhiga</h1>
+      <h1>Welcome to Elec Mart</h1>
       <p>Sign in to access your services and orders</p>
       <span class="unified-badge">
         <i class="fa-solid fa-shield-halved"></i> Unified Login for Customers &amp; Partners
@@ -721,7 +721,7 @@
   <div id="createAccountModal" class="modal-overlay">
     <div class="modal-content">
       <button class="close-btn" onclick="closeCreateAccountModal()"><i class="fa-solid fa-xmark"></i></button>
-      <h2 style="font-size: 20px; font-weight: 800; color: var(--ink); margin-bottom: 6px; text-align: center;">Join Sindhiga Enterprises</h2>
+      <h2 style="font-size: 20px; font-weight: 800; color: var(--ink); margin-bottom: 6px; text-align: center;">Join Elec Mart</h2>
       <p style="color: var(--muted); font-size: 13.5px; text-align: center; margin-bottom: 22px;">Choose how you want to get started:</p>
 
       <a href="{% url 'register_user' %}" class="role-option-card user-opt">

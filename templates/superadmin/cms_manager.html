@@ -131,7 +131,7 @@
           <td style="color: var(--text-muted);">{{ st.created_at|date:"M d, Y" }}</td>
           <td>
             <div style="display: flex; gap: 8px;">
-              <a href="{% url 'super_admin_location_create' %}?state={{ st.name|urlencode }}" class="btn btn-outline btn-sm" title="Add city under this state" style="color: #059669; border-color: rgba(16,185,129,0.3);">
+              <a href="{% url 'super_admin_location_create' %}?state={{ st.name|urlencode }}" class="btn btn-outline btn-sm" title="Add city under this state" style="color: #b83040; border-color: rgba(140,208,76,0.3);">
                 <i class="fa-solid fa-plus"></i> Add City
               </a>
               <a href="{% url 'super_admin_state_edit' st.id %}" class="btn btn-outline btn-sm">

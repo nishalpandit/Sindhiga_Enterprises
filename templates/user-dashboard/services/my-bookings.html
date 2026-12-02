@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu User Portal - My Bookings">
-  <title>My Bookings · Sugu</title>
+  <meta name="description" content="Elec Mart User Portal - My Bookings">
+  <title>My Bookings · Elec Mart</title>
   <link rel="stylesheet" href="/user-dashboard/assets/styles.css">
   <script defer src="/user-dashboard/assets/app.js"></script>
   <style>
@@ -164,7 +164,7 @@
                       {{ booking.scheduled_date|date:"d M Y" }}<br>
                       <span class="tiny muted">{{ booking.scheduled_time|default:"Flexible time slot" }}</span>
                     </td>
-                    <td><strong style="color:#059669; font-size:14.5px;">₹{{ booking.total_amount }}</strong></td>
+                    <td><strong style="color:#b83040; font-size:14.5px;">₹{{ booking.total_amount }}</strong></td>
                     <td><span class="badge badge-{{ booking.status }}">{{ booking.get_status_display }}</span></td>
                     <td style="text-align:center;">
                       <button type="button" class="btn btn-secondary btn-sm" onclick="openBookingDetailsModal(this)"
@@ -240,7 +240,7 @@
                 </div>
                 <div style="text-align:right;">
                   <span style="font-size:11px; text-transform:uppercase; color:var(--muted); font-weight:700; display:block;">Total Amount</span>
-                  <strong id="modal-total-amount" style="font-size:20px; font-weight:800; color:#059669;"></strong>
+                  <strong id="modal-total-amount" style="font-size:20px; font-weight:800; color:#b83040;"></strong>
                 </div>
               </div>
 

@@ -75,11 +75,11 @@
                       {% if subcat.gender == 'women' %}
                         <span style="font-size: 9.5px; font-weight: 800; background: #fdf2f8; color: #db2777; border: 1px solid #fbcfe8; padding: 1px 5px; border-radius: 4px;">♀ Women</span>
                       {% elif subcat.gender == 'men' %}
-                        <span style="font-size: 9.5px; font-weight: 800; background: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; padding: 1px 5px; border-radius: 4px;">♂ Men</span>
+                        <span style="font-size: 9.5px; font-weight: 800; background: #fff1f2; color: #b83040; border: 1px solid #fecdd3; padding: 1px 5px; border-radius: 4px;">♂ Men</span>
                       {% endif %}
                     {% endif %}
                   </div>
-                  <div style="font-size: 11px; color: {% if subcat.status == 'active' %}#10b981{% else %}#ef4444{% endif %}; margin-top: 2px;">{{ subcat.get_status_display }}</div>
+                  <div style="font-size: 11px; color: {% if subcat.status == 'active' %}#8cd04c{% else %}#ef4444{% endif %}; margin-top: 2px;">{{ subcat.get_status_display }}</div>
                 </div>
                 <div style="display: flex; gap: 6px;">
                   <a href="{% url 'super_admin_subcategory_edit' subcat.id %}" style="color: #64748b;" title="Edit"><i class="fa-solid fa-pen-to-square"></i></a>

@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Manage your Sugu vendor account settings, business profile, service categories, and contact information.">
-  <title>Settings · Sugu Vendor Portal</title>
+  <meta name="description" content="Manage your Elec Mart vendor account settings, business profile, service categories, and contact information.">
+  <title>Settings · Elec Mart Vendor Portal</title>
   <link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css">
   <script>
     window.VENDOR_INITIALS = "{{ vendor_initials|default:'VN'|escapejs }}";
@@ -263,7 +263,7 @@
                   <div class="form-grid">
                     <div class="field">
                       <label for="company_name">Business / Trade / Shop Name</label>
-                      <input class="input" type="text" id="company_name" name="company_name" value="{% if vendor_profile.company_name and vendor_profile.company_name != user.first_name %}{{ vendor_profile.company_name }}{% endif %}" placeholder="e.g. Sugu Electrical Services (optional for individuals)">
+                      <input class="input" type="text" id="company_name" name="company_name" value="{% if vendor_profile.company_name and vendor_profile.company_name != user.first_name %}{{ vendor_profile.company_name }}{% endif %}" placeholder="e.g. Elec Mart Electrical Services (optional for individuals)">
                       <div class="field-hint">Leave blank if operating under your individual name ({{ user.first_name|default:user.username }}).</div>
                     </div>
 
@@ -406,7 +406,7 @@
                   <div class="setting-row">
                     <div>
                       <h4>End Session</h4>
-                      <p>Safely log out of your Sugu vendor portal session on this device.</p>
+                      <p>Safely log out of your Elec Mart vendor portal session on this device.</p>
                     </div>
                     <button type="button" class="btn btn-secondary btn-sm" data-confirm="logout">
                       <span data-icon="logout"></span> Log Out

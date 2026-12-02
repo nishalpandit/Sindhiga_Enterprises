@@ -4,7 +4,7 @@
 {% block header_title %}Dashboard Overview{% endblock %}
 
 {% block content %}
-<!-- Primary Sindhiga Platform KPIs (PDF 4. Admin Panel -> A. Dashboard) -->
+<!-- Primary Elec Mart Platform KPIs (PDF 4. Admin Panel -> A. Dashboard) -->
 <div class="grid-4">
   <div class="stat-card">
     <div class="stat-icon blue"><i class="fa-solid fa-users"></i></div>
@@ -46,7 +46,7 @@
     </div>
   </div>
   <div class="stat-card">
-    <div class="stat-icon" style="background: rgba(14,165,233,0.12); color: #0ea5e9;"><i class="fa-solid fa-truck-fast"></i></div>
+    <div class="stat-icon" style="background: rgba(14,165,233,0.12); color: #d03848;"><i class="fa-solid fa-truck-fast"></i></div>
     <div class="stat-info">
       <div class="label">Delivery Partners</div>
       <div class="value">{{ total_delivery_partners }}</div>
@@ -104,7 +104,7 @@
           <div style="font-size: 11.5px; color: var(--text-muted);">{{ o.customer_name }} · {{ o.delivery_city|default:'Doorstep' }}</div>
         </div>
         <div style="text-align: right;">
-          <div style="font-weight: 750; font-size: 13px; color: #059669;">₹{{ o.total_amount }}</div>
+          <div style="font-weight: 750; font-size: 13px; color: #b83040;">₹{{ o.total_amount }}</div>
           <span class="badge" style="font-size: 10.5px; background: rgba(59,130,246,0.12); color: #1d4ed8;">{{ o.order_status }}</span>
         </div>
       </div>
@@ -118,9 +118,9 @@
   <div class="card" style="padding: 24px; margin-bottom: 0;">
     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border);">
       <h3 style="font-size: 15px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px;">
-        <i class="fa-solid fa-calendar-check" style="color: #10b981;"></i> Recent Service Bookings
+        <i class="fa-solid fa-calendar-check" style="color: #8cd04c;"></i> Recent Service Bookings
       </h3>
-      <span style="font-size: 12.5px; font-weight: 600; color: #10b981;">Total: {{ total_service_bookings }}</span>
+      <span style="font-size: 12.5px; font-weight: 600; color: #8cd04c;">Total: {{ total_service_bookings }}</span>
     </div>
     <div style="display: flex; flex-direction: column; gap: 12px;">
       {% for b in recent_bookings %}
@@ -130,8 +130,8 @@
           <div style="font-size: 11.5px; color: var(--text-muted);">{{ b.booking_date|date:"d M Y" }} ({{ b.booking_time_slot|default:"Scheduled" }})</div>
         </div>
         <div style="text-align: right;">
-          <div style="font-weight: 750; font-size: 13px; color: #059669;">₹{{ b.total_amount }}</div>
-          <span class="badge" style="font-size: 10.5px; background: {% if b.status == 'completed' %}rgba(16,185,129,0.12); color: #059669;{% else %}rgba(245,158,11,0.12); color: #d97706;{% endif %}">{{ b.status|title }}</span>
+          <div style="font-weight: 750; font-size: 13px; color: #b83040;">₹{{ b.total_amount }}</div>
+          <span class="badge" style="font-size: 10.5px; background: {% if b.status == 'completed' %}rgba(140,208,76,0.12); color: #b83040;{% else %}rgba(245,158,11,0.12); color: #d97706;{% endif %}">{{ b.status|title }}</span>
         </div>
       </div>
       {% empty %}
@@ -159,8 +159,8 @@
 
   const growthCtx = document.getElementById('growthChart').getContext('2d');
   let gradient = growthCtx.createLinearGradient(0, 0, 0, 350);
-  gradient.addColorStop(0, 'rgba(79, 70, 229, 0.45)');
-  gradient.addColorStop(1, 'rgba(79, 70, 229, 0.02)');
+  gradient.addColorStop(0, 'rgba(184, 48, 64, 0.45)');
+  gradient.addColorStop(1, 'rgba(184, 48, 64, 0.02)');
   
   new Chart(growthCtx, {
     type: 'bar',
@@ -169,8 +169,8 @@
       datasets: [{
         label: 'Active Count',
         data: growthData,
-        backgroundColor: ['rgba(59, 130, 246, 0.85)', 'rgba(147, 51, 234, 0.85)', 'rgba(79, 70, 229, 0.85)', 'rgba(16, 185, 129, 0.85)'],
-        borderColor: ['#3b82f6', '#9333ea', '#4f46e5', '#10b981'],
+        backgroundColor: ['rgba(59, 130, 246, 0.85)', 'rgba(147, 51, 234, 0.85)', 'rgba(184, 48, 64, 0.85)', 'rgba(140, 208, 76, 0.85)'],
+        borderColor: ['#3b82f6', '#9333ea', '#b83040', '#8cd04c'],
         borderWidth: 1.5,
         borderRadius: 8
       }]
@@ -209,7 +209,7 @@
       labels: categoryLabels,
       datasets: [{
         data: categoryData,
-        backgroundColor: ['#4f46e5', '#3b82f6', '#0ea5e9', '#ec4899', '#10b981', '#f59e0b'],
+        backgroundColor: ['#b83040', '#3b82f6', '#d03848', '#ec4899', '#8cd04c', '#f59e0b'],
         borderWidth: 2,
         borderColor: '#ffffff',
         hoverOffset: 8

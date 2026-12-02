@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Sugu Vendor Portal - Vendor Profile"><title>Vendor Profile · Sugu Vendor</title><link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css"><script>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Elec Mart Vendor Portal - Vendor Profile"><title>Vendor Profile · Elec Mart Vendor</title><link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css"><script>
   window.VENDOR_INITIALS = "{{ vendor_initials|default:'VN'|escapejs }}";
   window.VENDOR_NAME = "{{ vendor_name|default:'Vendor'|escapejs }}";
   window.VENDOR_TYPE = "{{ vendor_type|default:'Vendor'|escapejs }}";
@@ -16,7 +16,7 @@
     {% endif %}
     <div class="profile-main" style="min-width:240px;">
       <div class="eyebrow" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; color:#2563eb; margin-bottom:4px;">
-        <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981;"></span>
+        <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#8cd04c;"></span>
         Verified {{ vendor_type }} Partner
       </div>
       <h1 style="margin:2px 0 6px; font-size:24px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px;">
@@ -26,7 +26,7 @@
         <span><span data-icon="user"></span> {{ user.first_name }} · Contact Person</span>
         <span><span data-icon="map"></span> {{ vendor_profile.location|default:vendor_location|default:"Ranchi" }}</span>
         {% if vendor_profile.latitude and vendor_profile.longitude %}
-          <span style="color:#059669; font-weight:500;">
+          <span style="color:#b83040; font-weight:500;">
             📍 GPS: {{ vendor_profile.latitude|floatformat:4 }}, {{ vendor_profile.longitude|floatformat:4 }}
             <a href="https://maps.google.com/?q={{ vendor_profile.latitude }},{{ vendor_profile.longitude }}" target="_blank" rel="noopener" style="color:#2563eb; text-decoration:underline; margin-left:4px;">Map ↗</a>
           </span>
@@ -38,7 +38,7 @@
         <span><span data-icon="calendar"></span> Member since {{ vendor_profile.registered_date|date:"M Y" }}</span>
       </div>
       <div class="rating" style="margin-top:8px; font-size:13px; font-weight:600; color:#0f172a; display:flex; align-items:center; gap:6px;">
-        <span class="star" style="color:#f59e0b;">★</span>{{ vendor_profile.rating|default:"0.0" }} <span class="small muted" style="color:#64748b; font-weight:400;">· Active Sugu Provider</span>
+        <span class="star" style="color:#f59e0b;">★</span>{{ vendor_profile.rating|default:"0.0" }} <span class="small muted" style="color:#64748b; font-weight:400;">· Active Elec Mart Provider</span>
       </div>
     </div>
   </div>
@@ -86,7 +86,7 @@
           <div class="info-label" style="font-size:12px; color:#64748b; font-weight:500;">Current GPS Coordinates</div>
           <div class="info-value" style="font-size:14px; font-weight:600; color:#0f172a; margin-top:3px;">
             {% if vendor_profile.latitude and vendor_profile.longitude %}
-              <span style="color:#059669;">📍 Lat: {{ vendor_profile.latitude }}, Lon: {{ vendor_profile.longitude }}</span>
+              <span style="color:#b83040;">📍 Lat: {{ vendor_profile.latitude }}, Lon: {{ vendor_profile.longitude }}</span>
               <a href="https://maps.google.com/?q={{ vendor_profile.latitude }},{{ vendor_profile.longitude }}" target="_blank" rel="noopener" style="font-size:12px; color:#2563eb; text-decoration:underline; margin-left:8px;">Google Maps ↗</a>
             {% else %}
               <span style="color:#d97706;">Not set yet</span> · <a href="/vendor/settings/index.html#profile" style="font-size:12px; color:#2563eb; text-decoration:underline;">Click to set live GPS</a>

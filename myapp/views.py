@@ -1121,7 +1121,7 @@ def dashboard_view(request, path=''):
                     "Complete diagnostic inspection of existing fittings & components",
                     "Execution by certified, background-checked professional",
                     "Post-service sanitization and thorough debris cleanup",
-                    "30 days Sugu protection warranty on all workmanship"
+                    "30 days Elec Mart protection warranty on all workmanship"
                 ]
 
             # Parse Exclusions
@@ -3645,7 +3645,7 @@ def public_browse_services(request):
             "Complete diagnostic inspection of existing fittings & components",
             "Execution by certified, background-checked professional",
             "Post-service sanitization and thorough debris cleanup",
-            "30 days Sugu protection warranty on all workmanship"
+            "30 days Elec Mart protection warranty on all workmanship"
         ]
         exclusions = s.exclusions if (s.exclusions and len(s.exclusions) > 0) else [
             "Major civil masonry, pipe embedding or wall tearing excluded",
@@ -4005,7 +4005,7 @@ def home_view(request):
                 'avatar': avatar_url or f"https://api.dicebear.com/7.x/initials/svg?seed={contractor_name}&backgroundColor=1b75d0,f59e0b",
                 'bidAmount': float(b.amount),
                 'timeline': b.estimated_time or "3-5 Working Days",
-                'included': b.proposal or b.message or "Complete labor, materials, cleanup, and Sugu 30-day warranty guarantee.",
+                'included': b.proposal or b.message or "Complete labor, materials, cleanup, and Elec Mart 30-day warranty guarantee.",
                 'verified': kyc.status == 'approved' if kyc else True,
                 'isRecommended': False,
                 'status': b.status,
@@ -4050,8 +4050,43 @@ def home_view(request):
     happy_customers_tier = max(1, math.ceil(max(customer_count, 1) / 1000.0)) * 1000
     happy_customers_display = f"{happy_customers_tier}+"
 
+    from .models import ProductCategory, Product, ServiceTimeSlot
+    service_categories = Category.objects.filter(status='active').exclude(
+        name__icontains='beauty'
+    ).exclude(
+        name__icontains='salon'
+    ).order_by('name')
+    all_active_services = list(QuickService.objects.filter(status='active').select_related('category', 'vendor').exclude(
+        category__name__icontains='beauty'
+    ).exclude(
+        category__name__icontains='salon'
+    ).order_by('id'))
+    home_services = []
+    seen_svc_cats = set()
+    for svc in all_active_services:
+        if svc.category_id not in seen_svc_cats:
+            home_services.append(svc)
+            seen_svc_cats.add(svc.category_id)
+        if len(home_services) >= 4:
+            break
+    if len(home_services) < 4:
+        picked_ids = {s.id for s in home_services}
+        for svc in all_active_services:
+            if svc.id not in picked_ids:
+                home_services.append(svc)
+                if len(home_services) >= 4:
+                    break
+    product_categories = ProductCategory.objects.filter(status='active').order_by('order', 'name')
+    store_products = Product.objects.filter(status='active').select_related('category').order_by('-is_featured', '-created_at')[:4]
+    service_time_slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'id')
+
     context = {
         'error': error,
+        'service_categories': service_categories,
+        'home_services': home_services,
+        'product_categories': product_categories,
+        'store_products': store_products,
+        'service_time_slots': service_time_slots,
         'branding': branding,
         'hero': hero,
         'cms_quick_services': cms_quick_services,
@@ -4291,8 +4326,43 @@ def register_vendor_view(request):
     if not selected_categories and request.POST.get('category'):
         selected_categories = [c.strip() for c in request.POST.get('category').split(',') if c.strip()]
 
+    from .models import ProductCategory, Product, ServiceTimeSlot
+    service_categories = Category.objects.filter(status='active').exclude(
+        name__icontains='beauty'
+    ).exclude(
+        name__icontains='salon'
+    ).order_by('name')
+    all_active_services = list(QuickService.objects.filter(status='active').select_related('category', 'vendor').exclude(
+        category__name__icontains='beauty'
+    ).exclude(
+        category__name__icontains='salon'
+    ).order_by('id'))
+    home_services = []
+    seen_svc_cats = set()
+    for svc in all_active_services:
+        if svc.category_id not in seen_svc_cats:
+            home_services.append(svc)
+            seen_svc_cats.add(svc.category_id)
+        if len(home_services) >= 4:
+            break
+    if len(home_services) < 4:
+        picked_ids = {s.id for s in home_services}
+        for svc in all_active_services:
+            if svc.id not in picked_ids:
+                home_services.append(svc)
+                if len(home_services) >= 4:
+                    break
+    product_categories = ProductCategory.objects.filter(status='active').order_by('order', 'name')
+    store_products = Product.objects.filter(status='active').select_related('category').order_by('-is_featured', '-created_at')[:4]
+    service_time_slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'id')
+
     context = {
         'error': error,
+        'service_categories': service_categories,
+        'home_services': home_services,
+        'product_categories': product_categories,
+        'store_products': store_products,
+        'service_time_slots': service_time_slots,
         'categories': Category.objects.filter(status='active').order_by('name'),
         'locations_json': json.dumps(locations_dict),
         'states': sorted(locations_dict.keys()),
@@ -4926,7 +4996,7 @@ def search_locations_api(request):
     return JsonResponse({'results': results})
 
 
-# SINDHIGA ENTERPRISES: ITEM DETAIL & SIMILAR RECOMMENDATIONS ENGINE
+# ELEC MART: ITEM DETAIL & SIMILAR RECOMMENDATIONS ENGINE
 
 CATALOG_ITEMS = {
     'ac-service': {
@@ -4950,7 +5020,7 @@ CATALOG_ITEMS = {
             'Anti-bacterial foam treatment & air filter sanitization',
             'Full refrigerant gas pressure & cooling coil check',
             'Free drain pipe flush to eliminate water dripping',
-            '30-day Sindhiga post-service rework guarantee'
+            '30-day Elec Mart post-service rework guarantee'
         ],
         'inclusions': [
             'Deep cleaning of cooling coil, blower wheel, and air louvers',
@@ -4965,7 +5035,7 @@ CATALOG_ITEMS = {
         ],
         'specifications': {
             'Service Duration': '45–60 minutes',
-            'Technician Profile': 'Sindhiga Verified & Background-Checked HVAC Specialist',
+            'Technician Profile': 'Elec Mart Verified & Background-Checked HVAC Specialist',
             'Equipment Used': 'Industrial Powerjet Pump, Antimicrobial Disinfectant',
             'Guarantee': '30-Day Hassle-Free Rework Protection'
         },
@@ -5045,7 +5115,7 @@ CATALOG_ITEMS = {
         ],
         'specifications': {
             'Service Duration': '45 minutes',
-            'Plumber Profile': 'Certified Sindhiga master plumber',
+            'Plumber Profile': 'Certified Elec Mart master plumber',
             'Warranty': '30-Day leak-free guarantee'
         },
         'similar_ids': ['sealant', 'drain-gel', 'toolkit', 'deep-clean']
@@ -5086,44 +5156,7 @@ CATALOG_ITEMS = {
             'Chemicals': 'Biodegradable, acid-free disinfectants',
             'Equipment': 'Single-disc rotary scrubbers, microfiber pads'
         },
-        'similar_ids': ['sealant', 'drain-gel', 'tap-pipe', 'grooming']
-    },
-    'grooming': {
-        'id': 'grooming',
-        'type': 'service',
-        'category': 'salon',
-        'category_name': 'Salon & Grooming at Home',
-        'title': 'Men\'s & Women\'s At-Home Grooming',
-        'price': 349,
-        'mrp': 599,
-        'discount': '42% off',
-        'duration': '40 mins',
-        'rating': 4.93,
-        'reviews_count': '3,800',
-        'image': 'images/cat-salon.jpg',
-        'gallery': ['images/cat-salon.jpg'],
-        'short_desc': 'Haircut, styling, or facial using 100% sealed single-use hygiene kits.',
-        'full_desc': 'Enjoy a salon experience in the privacy and comfort of your home. Premium haircuts, beard grooming, detan, or facials performed with sealed, sterilized single-use tools, disposable sheets, and zero mess left behind.',
-        'highlights': [
-            'Precision haircut and beard styling by senior stylists',
-            '100% single-use disposable capes, towels and blades',
-            'Soothing head massage & de-tan face pack',
-            'Post-service mess-free cleanup guaranteed'
-        ],
-        'inclusions': [
-            'Consultation & precision hair styling',
-            'Disposable cape, neck strip, and fresh razor blade',
-            'Post-cut hair vacuum & cleanup'
-        ],
-        'exclusions': [
-            'Hair spa or advanced color treatments (optional add-on)'
-        ],
-        'specifications': {
-            'Duration': '40 mins',
-            'Hygiene': '100% single-use kits opened in front of you',
-            'Stylist': 'Certified salon professional'
-        },
-        'similar_ids': ['deep-clean', 'ac-service', 'sealant', 'toolkit']
+        'similar_ids': ['sealant', 'drain-gel', 'tap-pipe', 'ac-service']
     },
     'sealant': {
         'id': 'sealant',
@@ -5313,6 +5346,7 @@ def get_catalog_item(item_type, item_id):
                 return {
                     'id': str(prod.id),
                     'type': 'product',
+                    'category_id': prod.category_id,
                     'category': getattr(prod.category, 'slug', 'hardware') if prod.category else 'hardware',
                     'category_name': cat_name,
                     'title': prod.title,
@@ -5327,7 +5361,7 @@ def get_catalog_item(item_type, item_id):
                     'short_desc': prod.description[:140] if prod.description else prod.title,
                     'full_desc': prod.description or f"High quality {prod.title} verified for home durability and performance.",
                     'highlights': [
-                        f"Brand: {prod.brand or 'Sindhiga Verified'}",
+                        f"Brand: {prod.brand or 'Elec Mart Verified'}",
                         f"Packaging: {prod.unit or '1 Unit'}",
                         "Cash on Delivery & Instant UPI Available",
                         "Same-day doorstep delivery within 45 mins",
@@ -5335,8 +5369,8 @@ def get_catalog_item(item_type, item_id):
                     ],
                     'inclusions': [f"1x {prod.title}", "Manufacturer warranty & GST invoice"],
                     'exclusions': ["Installation labor (book separately under Services)"],
-                    'specifications': prod.specifications or {'Unit': prod.unit or '1 Unit', 'Brand': prod.brand or 'Sindhiga Verified'},
-                    'similar_ids': ['sealant', 'toolkit', 'led-bulb', 'drain-gel']
+                    'specifications': prod.specifications or {'Unit': prod.unit or '1 Unit', 'Brand': prod.brand or 'Elec Mart Verified'},
+                    'similar_ids': []
                 }
 
         if item_type == 'service' or not item_type:
@@ -5349,7 +5383,8 @@ def get_catalog_item(item_type, item_id):
                 return {
                     'id': str(svc.id),
                     'type': 'service',
-                    'category': getattr(svc.category, 'slug', 'services') if svc.category else 'services',
+                    'category_id': svc.category_id,
+                    'category': str(svc.category_id or 'services'),
                     'category_name': cat_name,
                     'title': svc.title,
                     'price': base_val,
@@ -5366,12 +5401,12 @@ def get_catalog_item(item_type, item_id):
                         "Certified & background-checked service professional",
                         "Safety compliant with sanitized toolkits",
                         "Transparent fixed pricing with no hidden charges",
-                        "30-day Sindhiga rework guarantee"
+                        "30-day Elec Mart rework guarantee"
                     ],
                     'inclusions': svc.inclusions or ["Inspection, diagnosis, and standard service execution"],
                     'exclusions': svc.exclusions or ["Cost of major replacement spare parts"],
                     'specifications': {'Duration': svc.duration or '45 mins', 'Warranty': '30 Days Protection'},
-                    'similar_ids': ['ac-service', 'switchboard', 'tap-pipe', 'deep-clean']
+                    'similar_ids': []
                 }
 
     # 3. Fallback default item
@@ -5379,17 +5414,71 @@ def get_catalog_item(item_type, item_id):
 
 
 def get_similar_items(target_item):
-    sim_ids = target_item.get('similar_ids', [])
+    from .models import Product, QuickService
     result = []
-    seen = {target_item['id']}
+    seen = {str(target_item['id'])}
+    cat_id = target_item.get('category_id')
 
-    # Add explicitly specified similar items first
+    if target_item.get('type') == 'product':
+        qs = Product.objects.filter(status='active').select_related('category')
+        same_cat = qs.filter(category_id=cat_id).exclude(id=target_item['id'])[:4] if cat_id else []
+        candidates = list(same_cat)
+        if len(candidates) < 4:
+            exclude_ids = [target_item['id']] + [p.id for p in candidates if str(p.id).isdigit()]
+            candidates += list(qs.exclude(id__in=[int(x) for x in exclude_ids if str(x).isdigit()])[:4 - len(candidates)])
+        for p in candidates:
+            img = p.image.url if p.image else (p.image_url or 'images/cat-sealant.jpg')
+            mrp_val = float(p.mrp_price) if p.mrp_price else float(p.sale_price * Decimal('1.35'))
+            sale_val = float(p.sale_price)
+            disc_pct = int(((mrp_val - sale_val) / mrp_val) * 100) if mrp_val > sale_val else 15
+            result.append({
+                'id': str(p.id),
+                'type': 'product',
+                'category_name': p.category.name if p.category else 'Store',
+                'title': p.title,
+                'price': sale_val,
+                'mrp': mrp_val,
+                'discount': f"{disc_pct}% off",
+                'rating': float(p.rating or 4.8),
+                'reviews_count': f"{p.reviews_count or 180:,}",
+                'image': img,
+            })
+        return result
+
+    if target_item.get('type') == 'service' and str(target_item['id']).isdigit():
+        qs = QuickService.objects.filter(status='active').select_related('category').exclude(
+            category__name__icontains='beauty'
+        ).exclude(category__name__icontains='salon')
+        same_cat = qs.filter(category_id=cat_id).exclude(id=int(target_item['id']))[:4] if cat_id else []
+        candidates = list(same_cat)
+        if len(candidates) < 4:
+            exclude_ids = [int(target_item['id'])] + [s.id for s in candidates]
+            candidates += list(qs.exclude(id__in=exclude_ids)[:4 - len(candidates)])
+        for s in candidates:
+            img = s.image.url if s.image else (s.image_url or 'images/cat-plumber.jpg')
+            base_val = float(s.base_price)
+            mrp_val = float(s.base_price * Decimal('1.35'))
+            result.append({
+                'id': str(s.id),
+                'type': 'service',
+                'category_name': s.category.name if s.category else 'Home Services',
+                'title': s.title,
+                'price': base_val,
+                'mrp': mrp_val,
+                'discount': '30% off',
+                'duration': s.duration or '45 mins',
+                'rating': 4.88,
+                'reviews_count': '1,200',
+                'image': img,
+            })
+        return result
+
+    sim_ids = target_item.get('similar_ids', [])
     for sid in sim_ids:
         if sid in CATALOG_ITEMS and sid not in seen:
             result.append(CATALOG_ITEMS[sid])
             seen.add(sid)
 
-    # Fill up to 4 items with other catalog entries
     for k, v in CATALOG_ITEMS.items():
         if len(result) >= 4:
             break
@@ -5419,6 +5508,123 @@ def service_detail_view(request, item_id):
 
 def product_detail_view(request, item_id):
     return item_detail_view(request, item_type='product', item_id=item_id)
+
+
+def all_services_view(request):
+    from .models import ServiceTimeSlot
+    cat_id = request.GET.get('category', '').strip()
+    q = request.GET.get('q', '').strip()
+    sort = request.GET.get('sort', 'latest').strip()
+
+    categories = Category.objects.filter(status='active').exclude(
+        name__icontains='beauty'
+    ).exclude(name__icontains='salon').order_by('name')
+
+    services_qs = QuickService.objects.filter(status='active').select_related('category', 'vendor').exclude(
+        category__name__icontains='beauty'
+    ).exclude(category__name__icontains='salon')
+
+    if cat_id.isdigit():
+        services_qs = services_qs.filter(category_id=int(cat_id))
+    if q:
+        services_qs = services_qs.filter(Q(title__icontains=q) | Q(description__icontains=q) | Q(category__name__icontains=q))
+
+    if sort == 'price_asc':
+        services_qs = services_qs.order_by('base_price')
+    elif sort == 'price_desc':
+        services_qs = services_qs.order_by('-base_price')
+    else:
+        services_qs = services_qs.order_by('-created_at')
+
+    from django.core.paginator import Paginator
+    time_slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'id')
+    paginator = Paginator(services_qs, 12)
+    services_page = paginator.get_page(request.GET.get('page'))
+
+    return render(request, 'services_catalog.html', {
+        'services': services_page,
+        'total_count': services_qs.count(),
+        'categories': categories,
+        'selected_category': cat_id,
+        'q': q,
+        'sort': sort,
+        'service_time_slots': time_slots,
+    })
+
+
+def all_products_view(request):
+    from .models import ProductCategory, Product
+    cat_id = request.GET.get('category', '').strip()
+    q = request.GET.get('q', '').strip()
+    in_stock = request.GET.get('in_stock', '').strip()
+    sort = request.GET.get('sort', 'latest').strip()
+
+    categories = ProductCategory.objects.filter(status='active').order_by('order', 'name')
+    products_qs = Product.objects.filter(status='active').select_related('category', 'subcategory')
+
+    if cat_id.isdigit():
+        products_qs = products_qs.filter(category_id=int(cat_id))
+    if q:
+        products_qs = products_qs.filter(Q(title__icontains=q) | Q(brand__icontains=q) | Q(description__icontains=q))
+    if in_stock == '1':
+        products_qs = products_qs.filter(stock_quantity__gt=0)
+
+    if sort == 'price_asc':
+        products_qs = products_qs.order_by('sale_price')
+    elif sort == 'price_desc':
+        products_qs = products_qs.order_by('-sale_price')
+    else:
+        products_qs = products_qs.order_by('-is_featured', '-created_at')
+
+    from django.core.paginator import Paginator
+    paginator = Paginator(products_qs, 12)
+    products_page = paginator.get_page(request.GET.get('page'))
+
+    return render(request, 'store_catalog.html', {
+        'products': products_page,
+        'total_count': products_qs.count(),
+        'categories': categories,
+        'selected_category': cat_id,
+        'q': q,
+        'in_stock': in_stock,
+        'sort': sort,
+    })
+
+
+def about_view(request):
+    from .models import ProductCategory, Product
+    service_categories_count = Category.objects.filter(status='active').exclude(name__icontains='beauty').exclude(name__icontains='salon').count()
+    services_count = QuickService.objects.filter(status='active').exclude(category__name__icontains='beauty').count()
+    product_categories_count = ProductCategory.objects.filter(status='active').count()
+    products_count = Product.objects.filter(status='active').count()
+    return render(request, 'about.html', {
+        'service_categories_count': service_categories_count,
+        'services_count': services_count,
+        'product_categories_count': product_categories_count,
+        'products_count': products_count,
+    })
+
+
+def contact_view(request):
+    submitted = False
+    error = None
+    if request.method == 'POST':
+        name = request.POST.get('name', '').strip()
+        contact = request.POST.get('contact', '').strip()
+        message_text = request.POST.get('message', '').strip()
+        if not name or not contact or not message_text:
+            error = 'Please fill in your name, phone/email, and message.'
+        else:
+            submitted = True
+    return render(request, 'contact.html', {'submitted': submitted, 'error': error})
+
+
+def privacy_policy_view(request):
+    return render(request, 'privacy_policy.html')
+
+
+def terms_view(request):
+    return render(request, 'terms_and_conditions.html')
 
 
 

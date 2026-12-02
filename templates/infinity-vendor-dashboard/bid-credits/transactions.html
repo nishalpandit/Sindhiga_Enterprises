@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu Vendor Portal - Credit Transactions">
-  <title>Credit Transactions · Sugu Vendor</title>
+  <meta name="description" content="Elec Mart Vendor Portal - Credit Transactions">
+  <title>Credit Transactions · Elec Mart Vendor</title>
   <link rel="stylesheet" href="/infinity-vendor-dashboard/assets/styles.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <script>
@@ -71,7 +71,7 @@
         <!-- 3 Top Stats Cards -->
         <div class="grid grid-3" style="margin-bottom:20px;">
           <article class="stat-card-custom">
-            <div class="stat-lbl"><i class="fa-solid fa-arrow-down" style="color:#10b981; margin-right:4px;"></i> Total Purchased</div>
+            <div class="stat-lbl"><i class="fa-solid fa-arrow-down" style="color:#8cd04c; margin-right:4px;"></i> Total Purchased</div>
             <div class="stat-val">+{{ lifetime_purchased }}</div>
           </article>
 
@@ -130,7 +130,7 @@
                   </td>
                   <td>
                     {% if txn.credits > 0 %}
-                      <span class="balance-change positive" style="font-weight:800; color:#059669; background:#ecfdf5; padding:3px 8px; border-radius:6px; font-size:12px;">
+                      <span class="balance-change positive" style="font-weight:800; color:#b83040; background:#fef2f2; padding:3px 8px; border-radius:6px; font-size:12px;">
                         +{{ txn.credits }}
                       </span>
                     {% elif txn.credits < 0 %}

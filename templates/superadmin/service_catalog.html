@@ -1,15 +1,35 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}Service Catalog &amp; Pricing - Sindhiga Admin{% endblock %}
+{% block title %}Service Catalog &amp; Pricing - Elec Mart Admin{% endblock %}
 {% block header_title %}Home Services Catalog &amp; Fixed Pricing{% endblock %}
+
+{% block header_actions %}
+<a href="{% url 'super_admin_service_catalog_create' %}" class="btn btn-primary btn-sm" style="background: var(--accent); color: white; padding: 8px 16px; border-radius: var(--r-sm); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+  <i class="fa-solid fa-plus"></i> Add Service
+</a>
+{% endblock %}
 
 {% block content %}
 <div class="card" style="padding: 20px;">
-  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 20px;">
     <div>
       <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin: 0;">Verified Doorstep Services &amp; Fixed Rates</h3>
       <p style="font-size: 12px; color: var(--text-muted); margin: 2px 0 0;">Pre-priced fixed services with guaranteed arrival duration.</p>
     </div>
+
+    <form method="GET" style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <input type="text" name="q" value="{{ q }}" placeholder="Search service title..." style="padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12.5px; width: 200px; outline: none;">
+      <select name="category" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12.5px; outline: none;">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if selected_category == cat.id|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm" style="padding: 8px 14px;">Filter</button>
+      {% if q or selected_category %}
+        <a href="{% url 'super_admin_service_catalog' %}" class="btn btn-sm" style="padding: 8px 12px; border: 1px solid var(--border); color: var(--text-muted);">Clear</a>
+      {% endif %}
+    </form>
   </div>
 
   <div style="overflow-x: auto;">
@@ -21,6 +41,7 @@
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Fixed Price</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Est. Duration</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Status</th>
+          <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted); text-align: right;">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -33,19 +54,38 @@
           <td style="padding: 12px 14px; font-weight: 600; color: var(--text-muted);">
             {{ s.category.name|default:"General" }}
           </td>
-          <td style="padding: 12px 14px; font-weight: 850; font-size: 14px; color: #059669;">
-            ₹{{ s.price|floatformat:0 }}
+          <td style="padding: 12px 14px; font-weight: 850; font-size: 14px; color: #b83040;">
+            ₹{{ s.base_price|floatformat:0 }}
           </td>
           <td style="padding: 12px 14px; color: var(--text-muted); font-size: 12px;">
             <i class="fa-solid fa-clock" style="color: var(--accent); margin-right: 4px;"></i> {{ s.duration|default:"45 mins" }}
           </td>
           <td style="padding: 12px 14px;">
-            <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Active</span>
+            {% if s.status == 'active' %}
+              <span class="badge active">Active</span>
+            {% elif s.status == 'paused' %}
+              <span class="badge warn">Paused</span>
+            {% else %}
+              <span class="badge inactive">{{ s.status|title }}</span>
+            {% endif %}
+          </td>
+          <td style="padding: 12px 14px; text-align: right;">
+            <div style="display: inline-flex; gap: 6px;">
+              <a href="{% url 'super_admin_service_catalog_toggle' s.id %}" class="btn btn-sm" style="padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-main); background: #fff;">
+                {% if s.status == 'active' %}Pause{% else %}Activate{% endif %}
+              </a>
+              <a href="{% url 'super_admin_service_catalog_edit' s.id %}" class="btn btn-sm" style="padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-main); background: #fff;">
+                <i class="fa-solid fa-pen-to-square"></i> Edit
+              </a>
+              <a href="{% url 'super_admin_service_catalog_delete' s.id %}" onclick="return confirm('Delete service {{ s.title }}?');" class="btn btn-sm" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: #fee2e2; color: #dc2626; border: 1px solid #fecaca;">
+                <i class="fa-solid fa-trash"></i>
+              </a>
+            </div>
           </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="5" style="text-align: center; padding: 32px; color: var(--text-muted);">No services listed.</td>
+          <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-muted);">No services listed.</td>
         </tr>
         {% endfor %}
       </tbody>

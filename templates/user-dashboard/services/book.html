@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Sugu User Portal - Book Service">
-  <title>Book {{ service.title }} · Sugu</title>
+  <meta name="description" content="Elec Mart User Portal - Book Service">
+  <title>Book {{ service.title }} · Elec Mart</title>
   <link rel="stylesheet" href="/user-dashboard/assets/styles.css">
   <script defer src="/user-dashboard/assets/app.js"></script>
   <style>
@@ -47,7 +47,7 @@
       cursor: pointer;
     }
     .location-gps-box {
-      background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+      background: linear-gradient(135deg, #f0fdf4 0%, #fef2f2 100%);
       border: 1.5px dashed #86efac;
       border-radius: 12px;
       padding: 18px;
@@ -186,7 +186,7 @@
                       </p>
                     </div>
                     <div style="text-align:right;">
-                      <span style="font-size:18px; font-weight:800; color:#059669;">₹{{ service.base_price|floatformat:"0" }}</span>
+                      <span style="font-size:18px; font-weight:800; color:#b83040;">₹{{ service.base_price|floatformat:"0" }}</span>
                     </div>
                   </label>
 
@@ -202,7 +202,7 @@
                         </p>
                       </div>
                       <div style="text-align:right;">
-                        <span style="font-size:18px; font-weight:800; color:#059669;">₹{{ pkg.price }}</span>
+                        <span style="font-size:18px; font-weight:800; color:#b83040;">₹{{ pkg.price }}</span>
                       </div>
                     </label>
                     {% endfor %}
@@ -389,7 +389,7 @@
                       {{ service.title }}
                     </h4>
                     <div style="font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:4px;">
-                      <span><i class="fa-solid fa-shield-halved" style="color:#10b981;"></i> Sugu Verified Partner</span>
+                      <span><i class="fa-solid fa-shield-halved" style="color:#8cd04c;"></i> Elec Mart Verified Partner</span>
                       <span class="verified" style="width:13px; height:13px;"><svg class="icon" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span>
                     </div>
                   </div>
@@ -429,7 +429,7 @@
                     </div>
                     <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;">
                       <span class="muted">Doorstep Inspection</span>
-                      <span style="color:#059669; font-weight:700;">FREE</span>
+                      <span style="color:#b83040; font-weight:700;">FREE</span>
                     </div>
                     <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px;">
                       <span class="muted">Taxes & GST</span>
@@ -437,7 +437,7 @@
                     </div>
                     <div style="display:flex; justify-content:space-between; font-size:15px; padding-top:10px; border-top:1px dashed var(--line); font-weight:800;">
                       <span>Total Amount to Pay</span>
-                      <span id="display_amount" style="color:#059669; font-size:22px;">₹{{ service.base_price|floatformat:"0" }}</span>
+                      <span id="display_amount" style="color:#b83040; font-size:22px;">₹{{ service.base_price|floatformat:"0" }}</span>
                     </div>
                   </div>
 
@@ -453,7 +453,7 @@
                   <!-- Micro Trust Badges -->
                   <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; font-size:12px; color:#475467;">
                     <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="color:#10b981;">🛡️</span> 30-Day Sugu Workmanship Guarantee
+                      <span style="color:#8cd04c;">🛡️</span> 30-Day Elec Mart Workmanship Guarantee
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
                       <span style="color:#3b82f6;">💵</span> Pay after service via UPI or Cash

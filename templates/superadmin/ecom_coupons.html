@@ -1,6 +1,6 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}Coupons &amp; Offers - Sindhiga Admin{% endblock %}
+{% block title %}Coupons &amp; Offers - Elec Mart Admin{% endblock %}
 {% block header_title %}Coupon &amp; Promotional Offer Management{% endblock %}
 
 {% block header_actions %}
@@ -27,13 +27,14 @@
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Min Order</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Valid Until</th>
           <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted);">Status</th>
+          <th style="padding: 12px 14px; font-weight: 700; color: var(--text-muted); text-align: right;">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for c in coupons %}
         <tr style="border-bottom: 1px solid var(--border);">
           <td style="padding: 12px 14px;">
-            <span style="font-family: monospace; font-size: 14px; font-weight: 850; background: #e0f2fe; color: #0284c7; padding: 4px 10px; border-radius: 6px; letter-spacing: 1px;">
+            <span style="font-family: monospace; font-size: 14px; font-weight: 850; background: #ffe4e6; color: #b83040; padding: 4px 10px; border-radius: 6px; letter-spacing: 1px;">
               {{ c.code }}
             </span>
           </td>
@@ -52,15 +53,28 @@
           </td>
           <td style="padding: 12px 14px;">
             {% if c.is_active %}
-              <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Active</span>
+              <span class="badge active">Active</span>
             {% else %}
-              <span class="badge" style="background: rgba(100,116,139,0.12); color: #64748b; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Disabled</span>
+              <span class="badge inactive">Disabled</span>
             {% endif %}
+          </td>
+          <td style="padding: 12px 14px; text-align: right;">
+            <div style="display: inline-flex; gap: 6px;">
+              <a href="{% url 'super_admin_ecom_coupon_toggle' c.id %}" class="btn btn-sm" style="padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-main); background: #fff;">
+                {% if c.is_active %}Disable{% else %}Enable{% endif %}
+              </a>
+              <a href="{% url 'super_admin_ecom_coupon_edit' c.id %}" class="btn btn-sm" style="padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-main); background: #fff;">
+                <i class="fa-solid fa-pen-to-square"></i> Edit
+              </a>
+              <a href="{% url 'super_admin_ecom_coupon_delete' c.id %}" onclick="return confirm('Delete coupon {{ c.code }}?');" class="btn btn-sm" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: #fee2e2; color: #dc2626; border: 1px solid #fecaca;">
+                <i class="fa-solid fa-trash"></i>
+              </a>
+            </div>
           </td>
         </tr>
         {% empty %}
         <tr>
-          <td colspan="5" style="text-align: center; padding: 32px; color: var(--text-muted);">
+          <td colspan="6" style="text-align: center; padding: 32px; color: var(--text-muted);">
             No coupons created yet. Click "Create Coupon Code" above.
           </td>
         </tr>

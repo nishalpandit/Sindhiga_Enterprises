@@ -1,6 +1,6 @@
 {% extends 'superadmin/base.html' %}
 
-{% block title %}Customer Management - Sindhiga Admin{% endblock %}
+{% block title %}Customer Management - Elec Mart Admin{% endblock %}
 {% block header_title %}Customer Management Directory{% endblock %}
 
 {% block content %}
@@ -45,7 +45,7 @@
         <tr style="border-bottom: 1px solid var(--border);">
           <td style="padding: 12px 14px;">
             <div style="display: flex; items-center: center; gap: 10px;">
-              <div style="width: 34px; height: 34px; border-radius: 50%; background: #e0f2fe; color: #0284c7; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px;">
+              <div style="width: 34px; height: 34px; border-radius: 50%; background: #ffe4e6; color: #b83040; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px;">
                 {{ c.first_name|default:c.username|slice:":1"|upper }}
               </div>
               <div>
@@ -65,7 +65,7 @@
           </td>
           <td style="padding: 12px 14px;">
             {% if c.is_active %}
-              <span class="badge" style="background: rgba(16,185,129,0.12); color: #059669; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">
+              <span class="badge" style="background: rgba(140,208,76,0.12); color: #b83040; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">
                 <i class="fa-solid fa-circle-check" style="margin-right: 4px;"></i> Active
               </span>
             {% else %}
