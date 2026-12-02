@@ -277,24 +277,6 @@
               </p>
 
               <!-- Pincode Checker -->
-              <div class="mt-5 p-3.5 rounded-xl border border-dashed border-slate-300 bg-white">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
-                    <i class="fa-solid fa-location-dot text-rose-600 text-sm"></i>
-                    <span>Check Service &amp; Delivery Availability</span>
-                  </div>
-                </div>
-                <div class="mt-2 flex max-w-sm gap-2">
-                  <input id="pincodeInput" type="text" maxlength="6" value="560034" placeholder="Enter 6-digit Pincode" class="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500">
-                  <button type="button" onclick="checkPincode()" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-1.5 text-xs font-bold transition-colors">
-                    Check
-                  </button>
-                </div>
-                <p id="pincodeResult" class="text-[11px] text-rose-600 font-semibold mt-1.5">
-                  <i class="fa-solid fa-circle-check mr-1"></i> Fast Doorstep Service &amp; Delivery active for 560034 (Bengaluru)
-                </p>
-              </div>
-
               <!-- Primary Action Buttons -->
               <div class="mt-6 flex flex-wrap gap-3">
                 {% if item.type == 'service' %}
@@ -829,19 +811,6 @@
 
       alert(`⚡ Doorstep Service Confirmed!\n\nBooking ID: #${bookingNo}\nService: ${currentServiceBooking ? currentServiceBooking.title : 'Home Service'}\nDate: ${date}\nSlot: ${slot}\nOTP for Technician: ${otp}\n\nOur verified technician will reach on time with all required tools.`);
       closeBookingModal();
-    }
-
-    // --- PINCODE CHECKER ---
-    function checkPincode() {
-      const pin = (document.getElementById('pincodeInput').value || '').trim();
-      const res = document.getElementById('pincodeResult');
-      if (pin.length === 6 && /^\d+$/.test(pin)) {
-        res.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> Fast Doorstep Service & Delivery active for ${pin}! Technician arrives in 45 mins.`;
-        res.className = 'text-[11px] text-rose-600 font-semibold mt-1.5';
-      } else {
-        res.innerHTML = `<i class="fa-solid fa-circle-exclamation mr-1"></i> Please enter a valid 6-digit postal pincode.`;
-        res.className = 'text-[11px] text-red-600 font-semibold mt-1.5';
-      }
     }
 
     // --- TOAST NOTIFICATIONS ---
