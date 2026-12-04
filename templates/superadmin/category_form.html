@@ -78,21 +78,21 @@
     gap: 6px;
     margin-top: 12px;
     padding: 8px 16px;
-    background: rgba(99,102,241,0.06);
-    border: 1px dashed rgba(99,102,241,0.3);
+    background: rgba(181,46,67,0.06);
+    border: 1px dashed rgba(181,46,67,0.3);
     border-radius: 8px;
-    color: var(--primary, #6366f1);
+    color: var(--primary, #b52e43);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s;
   }
   .add-subcat-btn:hover {
-    background: rgba(99,102,241,0.12);
-    border-color: rgba(99,102,241,0.5);
+    background: rgba(181,46,67,0.12);
+    border-color: rgba(181,46,67,0.5);
   }
   .subcat-count-badge {
-    background: var(--primary, #6366f1);
+    background: var(--primary, #b52e43);
     color: #fff;
     font-size: 11px;
     font-weight: 600;
@@ -102,7 +102,7 @@
     text-align: center;
   }
   .img-upload-box {
-    border: 2px dashed rgba(99,102,241,0.25);
+    border: 2px dashed rgba(181,46,67,0.25);
     background: #f8fafc;
     border-radius: 12px;
     padding: 20px;
@@ -117,8 +117,8 @@
     position: relative;
   }
   .img-upload-box:hover {
-    border-color: var(--primary, #6366f1);
-    background: rgba(99,102,241,0.03);
+    border-color: var(--primary, #b52e43);
+    background: rgba(181,46,67,0.03);
   }
   .img-preview-wrap {
     display: flex;
@@ -176,7 +176,7 @@
       <div class="img-upload-box" id="dropZone" onclick="document.getElementById('catImageInput').click()">
         <input type="file" name="image" id="catImageInput" accept="image/*" style="display: none;" onchange="handleImageSelect(event)">
         <div id="uploadPrompt" style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
-          <div style="width: 42px; height: 42px; border-radius: 50%; background: rgba(99,102,241,0.1); color: var(--primary, #6366f1); display: flex; align-items: center; justify-content: center; font-size: 18px;">
+          <div style="width: 42px; height: 42px; border-radius: 50%; background: rgba(181,46,67,0.1); color: var(--primary, #b52e43); display: flex; align-items: center; justify-content: center; font-size: 18px;">
             <i class="fa-solid fa-cloud-arrow-up"></i>
           </div>
           <div style="font-size: 13.5px; font-weight: 600; color: var(--text-main);">
@@ -373,15 +373,15 @@ if (dropZone) {
     dropZone.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dropZone.style.borderColor = 'var(--primary, #6366f1)';
-      dropZone.style.background = 'rgba(99,102,241,0.08)';
+      dropZone.style.borderColor = 'var(--primary, #b52e43)';
+      dropZone.style.background = 'rgba(181,46,67,0.08)';
     }, false);
   });
   ['dragleave', 'drop'].forEach(eventName => {
     dropZone.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dropZone.style.borderColor = 'rgba(99,102,241,0.25)';
+      dropZone.style.borderColor = 'rgba(181,46,67,0.25)';
       dropZone.style.background = '#f8fafc';
     }, false);
   });

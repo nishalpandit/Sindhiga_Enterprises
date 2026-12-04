@@ -1,0 +1,27 @@
+:root { --accent: #b52e43; --accent-hover: #932236; --border: #e3e6ec; --text-main: #252934; --text-muted: #687080; }
+body { font-size: 16px; }
+.split-layout { min-height: 100dvh; }
+.banner-panel { flex: 1 1 62%; width: 62%; }
+.banner-panel > img { position: absolute; inset: 0; }
+.banner-overlay { padding: clamp(30px, 5vw, 80px); background: linear-gradient(180deg,rgba(24,20,26,.12) 20%,rgba(34,18,25,.9) 100%); }
+.banner-tag { color: #fff; font-size: 12px; letter-spacing: 1.4px; border-left: 3px solid #d2576b; padding-left: 12px; margin-bottom: 20px; }
+.banner-overlay h2 { font-size: clamp(28px,3.2vw,48px); letter-spacing: -1.4px; line-height: 1.15; max-width: 650px; margin-bottom: 20px; }
+.banner-overlay p { font-size: 15px; line-height: 1.8; max-width: 540px; }
+.login-panel { flex: 0 0 38%; width: 38%; min-width: 400px; padding: 52px clamp(28px,4vw,64px) 24px; border-top: 4px solid var(--accent); }
+.login-box { max-width: 360px; }
+.brand { margin-bottom: 38px; }
+.brand-logo { height: 76px; margin-bottom: 24px; }
+.brand h1 { font-size: 30px; letter-spacing: -1px; }
+.brand p { font-size: 14px; margin-top: 8px; }
+.form-group { margin-bottom: 24px; }
+.form-group label { font-size: 13px; letter-spacing: 0; text-transform: none; color: #424b5a; margin-bottom: 9px; }
+.form-control { min-height: 48px; padding: 13px 14px; font-size: 15px; border-radius: 8px; transition: border-color .2s,box-shadow .2s; }
+.form-control:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(181,46,67,.12); outline: none; }
+.btn-submit { min-height: 48px; font-size: 14px; border-radius: 8px; background: var(--accent); box-shadow: 0 3px 8px rgba(181,46,67,.14); transition: background .2s,transform .2s; }
+.btn-submit:hover { background: var(--accent-hover); }
+.btn-submit:active { transform: translateY(1px); }
+a:focus-visible, button:focus-visible { outline: 3px solid #d78d9c; outline-offset: 4px; }
+.login-footer { font-size: 12px; padding-top: 32px; }
+@media(max-width:960px) { .banner-panel { flex: none; width: 100%; height: 280px; } .banner-overlay { padding: 28px; } .banner-overlay h2 { font-size: 28px; max-width: 600px; } .banner-overlay p { font-size: 13px; } .banner-tag { margin-bottom: 12px; } .login-panel { width: 100%; min-width: 0; flex: 1; padding: 36px 24px 20px; } .brand-logo { height: 58px; } .brand { margin-bottom: 28px; } }
+@media(max-width:480px) { .banner-panel { height: 240px; } .banner-overlay { padding: 22px; } .banner-overlay h2 { font-size: 24px; margin-bottom: 12px; } .banner-overlay p { line-height: 1.6; } }
+@media(prefers-reduced-motion:reduce) { * { transition: none !important; } }

@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.db import transaction
 
 from .models import (
-    CustomUser, AuthToken, VendorProfile, VendorKYC,
+    CustomUser, AuthToken, Category, VendorProfile, VendorKYC,
     ServiceBooking, VendorWallet, WalletTransaction
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
@@ -46,6 +46,8 @@ def provider_profile_api(request):
             profile.about = data.get('bio') or data.get('about')
         if 'city' in data:
             profile.city = data['city']
+        if 'category' in data:
+            profile.category = data['category']
 
         if request.FILES.get('profile_image'):
             profile.profile_image = request.FILES['profile_image']
@@ -55,7 +57,7 @@ def provider_profile_api(request):
 
     # GET profile
     u = profile.user
-    kyc = getattr(u, 'kyc', None)
+    kyc = VendorKYC.objects.filter(vendor=u).first()
     kyc_status = kyc.status if kyc else 'not_submitted'
 
     return JsonResponse({
@@ -312,4 +314,96 @@ def provider_earnings_api(request):
             'rating': float(profile.rating) if profile.rating else 4.8
         },
         'transactions': txn_list
+    })
+
+
+def provider_categories_api(request):
+    """List active service categories for provider trade selection."""
+    cats = Category.objects.filter(status='active').order_by('name').values('id', 'name')
+    return JsonResponse({'status': 'success', 'categories': list(cats)})
+
+
+@csrf_exempt
+def provider_documents_api(request):
+    """View or submit provider KYC / verification documents."""
+    profile, err_resp = _get_provider_profile(request)
+    if err_resp:
+        return err_resp
+
+    user = profile.user
+    kyc = VendorKYC.objects.filter(vendor=user).first()
+
+    if request.method == 'POST':
+        data = _get_payload(request)
+        id_type = (data.get('id_type') or 'aadhaar').strip().lower()
+        id_number = (data.get('id_number') or '').strip()
+        if not id_number:
+            return JsonResponse({'status': 'error', 'message': 'id_number is required'}, status=400)
+
+        if not kyc:
+            kyc = VendorKYC(vendor=user, id_type=id_type, id_number=id_number)
+        else:
+            kyc.id_type = id_type
+            kyc.id_number = id_number
+            kyc.status = 'pending'
+
+        if request.FILES.get('id_document_front'):
+            kyc.id_document_front = request.FILES['id_document_front']
+        if request.FILES.get('id_document_back'):
+            kyc.id_document_back = request.FILES['id_document_back']
+        if request.FILES.get('business_license'):
+            kyc.business_license = request.FILES['business_license']
+        if request.FILES.get('gst_certificate'):
+            kyc.gst_certificate = request.FILES['gst_certificate']
+        kyc.save()
+
+        return JsonResponse({
+            'status': 'success',
+            'message': 'Documents submitted for verification',
+            'kyc_status': kyc.status
+        })
+
+    if not kyc:
+        return JsonResponse({'status': 'success', 'kyc_status': 'not_submitted', 'document': None})
+
+    return JsonResponse({
+        'status': 'success',
+        'kyc_status': kyc.status,
+        'document': {
+            'id_type': kyc.id_type,
+            'id_number': kyc.id_number,
+            'id_document_front': kyc.id_document_front.url if kyc.id_document_front else None,
+            'id_document_back': kyc.id_document_back.url if kyc.id_document_back else None,
+            'status': kyc.status,
+        }
+    })
+
+
+def provider_booking_detail_api(request, booking_id):
+    """View customer details, service address, and booking info for an assigned booking."""
+    profile, err_resp = _get_provider_profile(request)
+    if err_resp:
+        return err_resp
+
+    b = ServiceBooking.objects.filter(id=booking_id, vendor=profile.user).select_related('customer', 'quick_service').first()
+    if not b:
+        return JsonResponse({'status': 'error', 'message': 'Booking not found'}, status=404)
+
+    return JsonResponse({
+        'status': 'success',
+        'booking': {
+            'booking_id': b.id,
+            'service_name': b.package_name or (b.quick_service.title if b.quick_service else 'Home Service'),
+            'customer_name': b.customer.get_full_name() or b.customer.username,
+            'customer_phone': getattr(b.customer, 'phone_number', '') or '',
+            'service_location': b.service_address or '',
+            'booking_date': b.scheduled_date.strftime('%Y-%m-%d') if b.scheduled_date else '',
+            'time_slot': b.time_slot or '',
+            'status': b.status,
+            'status_display': b.get_status_display(),
+            'total_amount': float(b.total_amount),
+            'payment_mode': b.payment_method or 'COD',
+            'payment_status': b.payment_status or 'pending',
+            'customer_notes': b.customer_notes or '',
+        }
     })

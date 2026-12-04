@@ -389,6 +389,7 @@ def user_signup_api(request):
             'message': f"User '{name}' registered successfully",
             'token': token_key,
             'token_type': 'Bearer',
+            'role': user.role,
             'user': {
                 'id': code,
                 'user_id': user.id,
@@ -449,6 +450,7 @@ def user_login_api(request):
             'message': f"User '{full_name}' logged in successfully",
             'token': token_key,
             'token_type': 'Bearer',
+            'role': user.role,
             'user': {
                 'id': code,
                 'user_id': user.id,
@@ -613,6 +615,7 @@ def vendor_signup_api(request):
             'message': f"Vendor '{display_name}' registered successfully. Your profile is under verification by admins.",
             'token': token_key,
             'token_type': 'Bearer',
+            'role': user.role,
             'vendor': {
                 'id': code,
                 'vendor_id': vendor_profile.id,
@@ -702,6 +705,7 @@ def vendor_login_api(request):
             'message': f"Vendor '{company_name}' logged in successfully",
             'token': token_key,
             'token_type': 'Bearer',
+            'role': user.role,
             'vendor': {
                 'id': code,
                 'vendor_id': v_id,
@@ -980,7 +984,7 @@ def unified_login_api(request):
         return JsonResponse({
             'status': 'success',
             'message': f"Welcome back, {full_name}!",
-            'redirect_url': redirect_url,
+            'role': role,
             'token': token_key,
             'token_type': 'Bearer',
             'user': {
@@ -1051,6 +1055,24 @@ def unified_otp_login_api(request):
                     location="Local",
                     vendor_type="vendor"
                 )
+            elif req_role in ['DELIVERY_PARTNER', 'DELIVERY', 'RIDER']:
+                base_username = f"del_{norm_phone}"
+                uname = base_username
+                c = 1
+                while User.objects.filter(username=uname).exists():
+                    uname = f"{base_username}_{c}"
+                    c += 1
+                email = f"{uname}@elecmart.local"
+                user = User.objects.create_user(
+                    username=uname,
+                    email=email,
+                    first_name=f"Rider {norm_phone[-4:]}",
+                    role='DELIVERY_PARTNER'
+                )
+                user.set_unusable_password()
+                user.save()
+                from .models import DeliveryPartnerProfile
+                DeliveryPartnerProfile.objects.get_or_create(user=user)
             else:
                 base_username = f"usr_{norm_phone}"
                 uname = base_username
@@ -1097,7 +1119,7 @@ def unified_otp_login_api(request):
         return JsonResponse({
             'status': 'success',
             'message': f"Welcome back, {full_name}!",
-            'redirect_url': redirect_url,
+            'role': role,
             'token': token_key,
             'token_type': 'Bearer',
             'user': {
@@ -1648,6 +1670,7 @@ def vendor_otp_signup_api(request):
             'message': f"Vendor '{display_name}' registered successfully. Your profile is under verification by admins.",
             'token': token_key,
             'token_type': 'Bearer',
+            'role': user.role,
             'vendor': {
                 'id': code,
                 'vendor_id': vendor_profile.id,
@@ -1740,6 +1763,7 @@ def vendor_otp_login_api(request):
             'message': f"Vendor '{company_name}' logged in successfully via OTP",
             'token': token_key,
             'token_type': 'Bearer',
+            'role': user.role,
             'vendor': vendor_data
         }
         return JsonResponse(response_data, status=200)

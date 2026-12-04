@@ -26,10 +26,11 @@ def _auth_user(request):
     if not token_key:
         token_key = request.GET.get('token') or request.POST.get('token')
     
-    if not token_key and request.body:
+    if not token_key:
         try:
-            body_json = json.loads(request.body.decode('utf-8'))
-            token_key = body_json.get('token')
+            if request.body:
+                body_json = json.loads(request.body.decode('utf-8'))
+                token_key = body_json.get('token')
         except Exception:
             pass
 

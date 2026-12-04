@@ -7,13 +7,6 @@ User = get_user_model()
 
 
 class PhoneEmailUsernameBackend(ModelBackend):
-    """
-    Custom authentication backend allowing users and vendors to log in with:
-    - Username
-    - Email address
-    - Phone number (from UserProfile, with flexible formatting like +91, spaces, dashes)
-    """
-
     def authenticate(self, request, username=None, password=None, **kwargs):
         if username is None:
             username = kwargs.get('phone') or kwargs.get('email')

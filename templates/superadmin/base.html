@@ -101,7 +101,7 @@
     .sidebar-brand-icon { 
       width: 36px;
       height: 36px;
-      background: linear-gradient(135deg, #b83040, #7c3aed);
+      background: linear-gradient(135deg, #b83040, #92283d);
       color: white;
       border-radius: 10px;
       display: flex;
@@ -234,7 +234,7 @@
       width: 30px;
       height: 30px;
       border-radius: 50%;
-      background: linear-gradient(135deg, var(--accent), #7c3aed);
+      background: linear-gradient(135deg, var(--accent), #92283d);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -333,7 +333,7 @@
       flex-shrink: 0;
     }
     .stat-icon.blue { background: var(--info-light); color: var(--info); }
-    .stat-icon.purple { background: rgba(168, 85, 247, 0.12); color: #a855f7; }
+    .stat-icon.purple { background: rgba(181,46,67, 0.12); color: #b52e43; }
     .stat-icon.green { background: var(--success-light); color: var(--success); }
     .stat-icon.orange { background: var(--warning-light); color: var(--warning); }
     .stat-icon.indigo { background: var(--accent-light); color: var(--accent); }
@@ -576,19 +576,35 @@
     @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
     
   </style>
+  <link rel="stylesheet" href="{% static 'superadmin/admin.css' %}">
+  <script src="{% static 'superadmin/admin.js' %}" defer></script>
+  <script>
+    if (window.Chart) {
+      Chart.defaults.font.family = "'Inter', sans-serif";
+      Chart.defaults.color = '#687080';
+      Chart.defaults.plugins.tooltip.backgroundColor = '#292631';
+      Chart.defaults.plugins.tooltip.cornerRadius = 8;
+      Chart.defaults.plugins.tooltip.padding = 12;
+      Chart.defaults.plugins.legend.labels.usePointStyle = true;
+      Chart.defaults.plugins.legend.labels.boxWidth = 8;
+      Chart.defaults.animation.duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 550;
+    }
+  </script>
 </head>
 <body>
   
   <!-- SIDEBAR NAVIGATION -->
-  <aside class="sidebar">
+  <div class="sidebar-backdrop" aria-hidden="true"></div>
+  <aside class="sidebar" id="admin-sidebar" aria-label="Administration navigation">
+    <button type="button" class="sidebar-close" aria-label="Close navigation"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
     <a href="{% url 'super_admin_dashboard' %}" class="sidebar-brand">
-      <div class="sidebar-brand-icon" style="background:transparent;padding:0;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+      <div class="sidebar-brand-icon">
         <img src="{% static 'img/logo.png' %}" alt="Elec Mart" style="height:36px;width:auto;object-fit:contain;">
       </div>
       <span>Elec Mart</span>
     </a>
     
-    <div class="sidebar-nav">
+    <nav class="sidebar-nav" aria-label="Main navigation">
       <!-- DASHBOARD -->
       <div class="nav-section">Dashboard</div>
       <a href="{% url 'super_admin_dashboard' %}" class="nav-item {% if request.path == '/super-admin/' %}active{% endif %}">
@@ -682,7 +698,7 @@
         <i class="fa-solid fa-file-invoice-dollar"></i>
         <span>Sales &amp; Booking Reports</span>
       </a>
-    </div>
+    </nav>
     
     <div class="sidebar-footer">
       <a href="{% url 'logout' %}" class="btn-logout">
@@ -696,16 +712,15 @@
   <main class="main-area">
     <!-- TOP HEADER -->
     <header class="header">
-      <div class="header-title">
+      <div class="header-heading">
+        <button type="button" class="menu-toggle" aria-label="Open navigation" aria-controls="admin-sidebar" aria-expanded="false"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
+      <h1 class="header-title">
         {% block header_title %}Control Center{% endblock %}
+      </h1>
       </div>
       
       <div class="header-actions">
         {% block header_actions %}{% endblock %}
-        <a href="/" target="_blank" class="btn btn-outline btn-sm" title="Preview Public Site">
-          <i class="fa-solid fa-arrow-up-right-from-square"></i>
-          <span>Live Site</span>
-        </a>
         
         <div class="admin-profile" style="display: flex; align-items: center; gap: 9px; padding: 3px 10px 3px 4px; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0;">
           {% if request.user.user_profile.profile_image %}

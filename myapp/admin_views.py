@@ -1,4 +1,5 @@
 import csv
+import json
 from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -14,7 +15,7 @@ from django.urls import reverse
 from .models import (
     CustomUser, CustomerAddress, UserProfile, GlobalSettings,
     ProductCategory, ProductSubCategory, Product, ProductOrder, Coupon, ReturnRequest,
-    Category, QuickService, ServiceBooking, ServiceTimeSlot,
+    Category, Location, QuickService, ServiceBooking, ServiceTimeSlot,
     DeliveryPartnerProfile, DeliveryPayout, PayoutRequest
 )
 
@@ -68,7 +69,15 @@ def super_admin_dashboard(request):
     recent_orders = ProductOrder.objects.select_related('customer', 'delivery_partner').order_by('-created_at')[:8]
     recent_bookings = ServiceBooking.objects.select_related('customer', 'vendor').order_by('-created_at')[:8]
 
+    category_counts = list(Category.objects.annotate(chart_count=Count('quickservice')).order_by('-chart_count', 'name')[:5])
+
     context = {
+        'total_categories': Category.objects.count(),
+        'total_locations': Location.objects.count(),
+        'growth_labels': json.dumps(['Customers', 'Service Providers', 'Delivery Partners', 'Area Admins']),
+        'growth_data': json.dumps([total_customers, total_providers, total_riders, CustomUser.objects.filter(role='ADMIN').count()]),
+        'category_chart_labels': json.dumps([category.name for category in category_counts]),
+        'category_chart_data': json.dumps([category.chart_count for category in category_counts]),
         'total_customers': total_customers,
         'total_orders': total_orders,
         'total_service_bookings': total_service_bookings,

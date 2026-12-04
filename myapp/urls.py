@@ -1,4 +1,5 @@
 from django.urls import re_path, path
+from django.views.generic import RedirectView
 from . import views
 from . import Api_views
 from . import admin_views
@@ -9,20 +10,7 @@ from . import sindhiga_services_views as services_api
 from . import sindhiga_admin_views as admin_api
 
 urlpatterns = [
-    path('', views.home_view, name='home'),
-    path('item/<str:item_type>/<str:item_id>/', views.item_detail_view, name='item_detail'),
-    path('item/<str:item_type>/<str:item_id>', views.item_detail_view, name='item_detail_no_slash'),
-    path('service/<str:item_id>/', views.service_detail_view, name='service_detail'),
-    path('service/<str:item_id>', views.service_detail_view, name='service_detail_no_slash'),
-    path('product/<str:item_id>/', views.product_detail_view, name='product_detail'),
-    path('product/<str:item_id>', views.product_detail_view, name='product_detail_no_slash'),
-    path('services/', views.all_services_view, name='all_services'),
-    path('store/', views.all_products_view, name='all_products'),
-    path('about/', views.about_view, name='about'),
-    path('contact/', views.contact_view, name='contact'),
-    path('privacy-policy/', views.privacy_policy_view, name='privacy_policy'),
-    path('terms-and-conditions/', views.terms_view, name='terms_and_conditions'),
-    path('services/browse', views.public_browse_services, name='public_browse_services'),
+    path('', RedirectView.as_view(pattern_name='super_admin_dashboard', permanent=False), name='home'),
     path('login/', views.user_login_view, name='login'),
     path('login', views.user_login_view, name='login_no_slash'),
     path('accounts/login/', views.user_login_view, name='accounts_login_slash'),
@@ -32,17 +20,6 @@ urlpatterns = [
     path('register/user/', views.register_user_view, name='register_user'),
     path('register/vendor/', views.register_vendor_view, name='register_vendor'),
     path('logout/', views.user_logout_view, name='logout'),
-    path('dashboard.html', views.admin_dashboard, name='dashboard_html_direct'),
-    path('dashboard', views.admin_dashboard, name='dashboard_direct'),
-    path('admin-dashboard.html', views.admin_dashboard, name='admin_dashboard_html'),
-    path('admin-dashboard', views.admin_dashboard, name='admin_dashboard'),
-    path('admin-dashboard/dashboard.html', views.admin_dashboard, name='admin_dashboard_sub_html'),
-    path('admin-dashboard/dashboard', views.admin_dashboard, name='admin_dashboard_sub'),
-    path('vendor/', views.vendor_dashboard, name='vendor_home_slash'),
-    path('vendor', views.vendor_dashboard, name='vendor_home'),
-    path('vendor/dashboard', views.vendor_dashboard, name='vendor_dashboard'),
-    path('user/dashboard', views.user_dashboard, name='user_dashboard'),
-    path('admin-dashboard/create-company-vendor/', views.create_company_vendor_view, name='create_company_vendor'),
     path('api/manage-location/', views.manage_location_view, name='manage_location_view'),
     path('api/categories/', Api_views.get_categories_api, name='get_categories_api'),
     path('api/categories/<int:category_id>/subcategories/', Api_views.get_subcategories_api, name='get_subcategories_api'),
@@ -167,12 +144,6 @@ urlpatterns = [
     # Jobs API
     path('api/user/jobs/', Api_views.get_user_jobs_api, name='get_user_jobs_api'),
     path('api/user/jobs', Api_views.get_user_jobs_api),
-    
-    # Bids APIs (User Side)
-    path('api/user/jobs/<int:job_id>/bids/', Api_views.get_job_bids_api, name='get_job_bids_api'),
-    path('api/user/jobs/<int:job_id>/bids', Api_views.get_job_bids_api),
-    path('api/user/bids/action/', Api_views.handle_bid_action_api, name='handle_bid_action_api'),
-    path('api/user/bids/action', Api_views.handle_bid_action_api),
     path('api/user/jobs/<int:job_id>/complete/', Api_views.user_mark_job_complete_api, name='user_mark_job_complete_api'),
     path('api/user/jobs/<int:job_id>/complete', Api_views.user_mark_job_complete_api),
 
@@ -247,12 +218,6 @@ urlpatterns = [
     path('api/user/reviews/submit', Api_views.user_submit_review_api),
     path('api/user/reviews/pending/', Api_views.user_pending_reviews_api, name='user_pending_reviews_api'),
     path('api/user/reviews/pending', Api_views.user_pending_reviews_api),
-    path('api/vendor/send-quotation/', Api_views.vendor_send_quotation_api, name='vendor_send_quotation_api'),
-    path('api/vendor/send-quotation', Api_views.vendor_send_quotation_api),
-    path('api/vendor/bids/', Api_views.vendor_bids_api, name='vendor_bids_api'),
-    path('api/vendor/bids', Api_views.vendor_bids_api),
-    path('api/vendor/bids/<int:bid_id>/', Api_views.vendor_bid_detail_api, name='vendor_bid_detail_api'),
-    path('api/vendor/bids/<int:bid_id>', Api_views.vendor_bid_detail_api),
 
     # User Job & Service APIs (Bearer Token Protected)
     path('api/jobs/browse/', Api_views.browse_jobs_api, name='browse_jobs_api'),
@@ -296,43 +261,6 @@ urlpatterns = [
     path('api/admin/kyc/<int:kyc_id>/approve/', views.approve_kyc_view, name='approve_kyc_view'),
     path('api/admin/kyc/<int:kyc_id>/reject/', views.reject_kyc_view, name='reject_kyc_view'),
     path('api/admin/quick-services/<int:service_id>/status/', views.update_quick_service_status_view, name='update_quick_service_status_view'),
-    # Dedicated Dynamic Bid System APIs (Bearer Token Protected)
-    path('api/bids/create/', Api_views.bids_create_api, name='bids_create_api'),
-    path('api/bids/create', Api_views.bids_create_api),
-    path('api/bids/submit/', Api_views.bids_create_api, name='bids_submit_api'),
-    path('api/bids/submit', Api_views.bids_create_api),
-    path('api/bids/my-bids/', Api_views.bids_list_api, name='bids_list_api'),
-    path('api/bids/my-bids', Api_views.bids_list_api),
-    path('api/bids/', Api_views.bids_list_api, name='bids_root_api'),
-    path('api/bids', Api_views.bids_list_api),
-    path('api/bids/<int:bid_id>/withdraw/', Api_views.bid_withdraw_api, name='bid_withdraw_api'),
-    path('api/bids/<int:bid_id>/withdraw', Api_views.bid_withdraw_api),
-    path('api/bids/job/<int:job_id>/', Api_views.job_bids_api, name='job_bids_api'),
-    path('api/bids/job/<int:job_id>', Api_views.job_bids_api),
-    path('api/bids/<int:bid_id>/action/', Api_views.bid_action_api, name='bid_action_api'),
-    path('api/bids/<int:bid_id>/action', Api_views.bid_action_api),
-    path('api/bids/<int:bid_id>/', Api_views.bid_detail_api, name='bid_detail_api'),
-    path('api/bids/<int:bid_id>', Api_views.bid_detail_api),
-
-    # Dedicated Dynamic Credit System APIs (Bearer Token Protected)
-    path('api/credits/balance/', Api_views.credit_balance_api, name='credit_balance_api'),
-    path('api/credits/balance', Api_views.credit_balance_api),
-    path('api/credits/plans/', Api_views.credit_plans_api, name='credit_plans_api'),
-    path('api/credits/plans', Api_views.credit_plans_api),
-    path('api/credits/packages/', Api_views.credit_plans_api, name='credit_packages_api'),
-    path('api/credits/packages', Api_views.credit_plans_api),
-    path('api/credits/purchase/', Api_views.credit_purchase_api, name='credit_purchase_api'),
-    path('api/credits/purchase', Api_views.credit_purchase_api),
-    path('api/vendor/bid-credits/purchase/', Api_views.credit_purchase_api, name='vendor_bid_credits_purchase_api'),
-    path('api/vendor/bid-credits/purchase', Api_views.credit_purchase_api),
-    path('api/credits/transactions/', Api_views.credit_transactions_api, name='credit_transactions_api'),
-    path('api/credits/transactions', Api_views.credit_transactions_api),
-    path('api/credits/history/', Api_views.credit_transactions_api, name='credit_history_api'),
-    path('api/credits/history', Api_views.credit_transactions_api),
-    path('api/credits/claim-bonus/', Api_views.credit_claim_bonus_api, name='credit_claim_bonus_api'),
-    path('api/credits/claim-bonus', Api_views.credit_claim_bonus_api),
-    path('api/credits/summary/', Api_views.credit_summary_api, name='credit_summary_api'),
-    path('api/credits/summary', Api_views.credit_summary_api),
 
     # Quick Service Job Completion, Dynamic UPI QR Billing & Revenue Split APIs
     path('api/quick-services/bookings/<int:booking_id>/generate-bill/', Api_views.generate_booking_bill_api, name='generate_booking_bill_api'),
@@ -447,12 +375,18 @@ urlpatterns = [
     path('api/delivery/earnings', delivery_api.delivery_earnings_api, name='delivery_earnings'),
 
         # SINDHIGA ENTERPRISES: SERVICE PROVIDER APP APIS
-        path('api/provider/profile/', provider_api.provider_profile_api, name='provider_profile_slash'),
+    path('api/provider/profile/', provider_api.provider_profile_api, name='provider_profile_slash'),
     path('api/provider/profile', provider_api.provider_profile_api, name='provider_profile'),
+    path('api/provider/categories/', provider_api.provider_categories_api, name='provider_categories_slash'),
+    path('api/provider/categories', provider_api.provider_categories_api, name='provider_categories'),
+    path('api/provider/documents/', provider_api.provider_documents_api, name='provider_documents_slash'),
+    path('api/provider/documents', provider_api.provider_documents_api, name='provider_documents'),
     path('api/provider/availability/toggle/', provider_api.provider_toggle_availability_api, name='provider_toggle_slash'),
     path('api/provider/availability/toggle', provider_api.provider_toggle_availability_api, name='provider_toggle'),
     path('api/provider/bookings/', provider_api.provider_bookings_list_api, name='provider_bookings_slash'),
     path('api/provider/bookings', provider_api.provider_bookings_list_api, name='provider_bookings'),
+    path('api/provider/bookings/<int:booking_id>/', provider_api.provider_booking_detail_api, name='provider_booking_detail_slash'),
+    path('api/provider/bookings/<int:booking_id>', provider_api.provider_booking_detail_api, name='provider_booking_detail'),
     path('api/provider/bookings/<int:booking_id>/respond/', provider_api.provider_respond_booking_api, name='provider_respond_slash'),
     path('api/provider/bookings/<int:booking_id>/respond', provider_api.provider_respond_booking_api, name='provider_respond'),
     path('api/provider/bookings/<int:booking_id>/status/', provider_api.provider_update_job_status_api, name='provider_status_slash'),
@@ -497,6 +431,4 @@ urlpatterns = [
     path('api/admin/delivery-partners', admin_api.admin_delivery_partners_list_api, name='admin_delivery_partners'),
     path('api/admin/delivery-partners/<int:partner_id>/verify/', admin_api.admin_verify_delivery_partner_api, name='admin_verify_delivery_partner_slash'),
     path('api/admin/delivery-partners/<int:partner_id>/verify', admin_api.admin_verify_delivery_partner_api, name='admin_verify_delivery_partner'),
-
-    re_path(r'^(?P<path>.*)$', views.dashboard_view, name='dashboard'),
 ]

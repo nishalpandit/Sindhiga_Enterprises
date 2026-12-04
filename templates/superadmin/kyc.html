@@ -45,7 +45,7 @@
               {% elif kyc.vendor.user_profile.profile_image %}
                 <img src="{{ kyc.vendor.user_profile.profile_image.url }}" alt="{{ kyc.vendor.username }}" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--border); flex-shrink: 0;">
               {% else %}
-                <div class="avatar" style="width: 38px; height: 38px; font-size: 14px; font-weight: 800; background: linear-gradient(135deg, #7c3aed, #9333ea); flex-shrink: 0;">
+                <div class="avatar" style="width: 38px; height: 38px; font-size: 14px; font-weight: 800; background: linear-gradient(135deg, #92283d, #a3293e); flex-shrink: 0;">
                   {{ kyc.vendor.username|make_list|first|upper }}
                 </div>
               {% endif %}
