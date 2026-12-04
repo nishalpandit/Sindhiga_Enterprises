@@ -158,6 +158,6 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 # Auth Redirect URLs
-LOGIN_URL = '/login/'
+LOGIN_URL = '/super-admin/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/login/'

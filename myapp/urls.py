@@ -11,15 +11,6 @@ from . import sindhiga_admin_views as admin_api
 
 urlpatterns = [
     path('', RedirectView.as_view(pattern_name='super_admin_dashboard', permanent=False), name='home'),
-    path('login/', views.user_login_view, name='login'),
-    path('login', views.user_login_view, name='login_no_slash'),
-    path('accounts/login/', views.user_login_view, name='accounts_login_slash'),
-    path('accounts/login', views.user_login_view, name='accounts_login'),
-    path('accounts/logout/', views.user_logout_view, name='accounts_logout_slash'),
-    path('accounts/logout', views.user_logout_view, name='accounts_logout'),
-    path('register/user/', views.register_user_view, name='register_user'),
-    path('register/vendor/', views.register_vendor_view, name='register_vendor'),
-    path('logout/', views.user_logout_view, name='logout'),
     path('api/manage-location/', views.manage_location_view, name='manage_location_view'),
     path('api/categories/', Api_views.get_categories_api, name='get_categories_api'),
     path('api/categories/<int:category_id>/subcategories/', Api_views.get_subcategories_api, name='get_subcategories_api'),
