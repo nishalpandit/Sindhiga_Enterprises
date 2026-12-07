@@ -18,7 +18,18 @@ from django.contrib import admin
 from django.urls import path, include, re_path
 from django.conf import settings
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
+from django.http import HttpResponse
 from django.views.static import serve
+from myapp.private_media import protected_media
+
+
+def serve_favicon(request):
+    """Serve built React logo icon for browser /favicon.ico requests without 404 noise."""
+    assets_dir = settings.BASE_DIR / 'frontend' / 'dist' / 'assets'
+    if assets_dir.exists():
+        for logo_file in sorted(assets_dir.glob('logo-*.png')):
+            return serve(request, logo_file.name, document_root=assets_dir)
+    return HttpResponse(status=204)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -26,13 +37,13 @@ urlpatterns = [
 
 # Media files serving (active in all environments)
 urlpatterns += [
-    re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
+    re_path(r'^media/(?P<path>.*)$', protected_media),
 ]
 
-# Static files serving (supports all STATICFILES_DIRS and STATIC_ROOT)
+# Static files serving (works under runserver & Daphne/ASGI once collectstatic has run)
 urlpatterns += staticfiles_urlpatterns()
 
-if getattr(settings, 'STATIC_ROOT', None) and settings.STATIC_ROOT.exists():
+if getattr(settings, 'STATIC_ROOT', None):
     urlpatterns += [
         re_path(r'^static/(?P<path>.*)$', serve, {'document_root': settings.STATIC_ROOT}),
     ]
@@ -43,12 +54,10 @@ for s_dir in getattr(settings, 'STATICFILES_DIRS', []):
             re_path(r'^static/(?P<path>.*)$', serve, {'document_root': s_dir}),
         ]
 
-# Direct serving for root-level assets and scripts from sugu-service
+# Serve built React assets and favicon from frontend/dist/assets
 urlpatterns += [
-    re_path(r'^assets/(?P<path>.*)$', serve, {'document_root': settings.BASE_DIR / 'static' / 'assets'}),
-    re_path(r'^styles\.css', serve, {'document_root': settings.BASE_DIR / 'static', 'path': 'styles.css'}),
-    re_path(r'^data\.js', serve, {'document_root': settings.BASE_DIR / 'static', 'path': 'data.js'}),
-    re_path(r'^app\.js', serve, {'document_root': settings.BASE_DIR / 'static', 'path': 'app.js'}),
+    re_path(r'^assets/(?P<path>.*)$', serve, {'document_root': settings.BASE_DIR / 'frontend' / 'dist' / 'assets'}),
+    re_path(r'^favicon\.ico$', serve_favicon),
 ]
 
 urlpatterns += [
