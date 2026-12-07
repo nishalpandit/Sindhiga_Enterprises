@@ -21,7 +21,6 @@ class VendorProfile(models.Model):
     vendor_code = models.CharField(max_length=50, unique=True, null=True, blank=True)
     mobile = models.CharField(max_length=20, null=True, blank=True)
     company_name = models.CharField(max_length=255, blank=True, null=True)
-    category = models.CharField(max_length=500, default='General')
     location = models.CharField(max_length=255)
     
     VENDOR_TYPE_CHOICES = (
@@ -42,10 +41,10 @@ class VendorProfile(models.Model):
     experience = models.IntegerField(default=0)
     id_proof = models.CharField(max_length=100, null=True, blank=True)
     profile_image = models.ImageField(upload_to='vendor_profiles/', null=True, blank=True)
+    image = models.ImageField(upload_to='vendor_profiles/', null=True, blank=True)
     about = models.TextField(null=True, blank=True)
     
     rating = models.DecimalField(max_digits=3, decimal_places=1, default=0.0)
-    available_bids = models.IntegerField(default=5)
     registered_date = models.DateTimeField(default=timezone.now)
     is_online = models.BooleanField(default=True, help_text="Is vendor currently accepting bookings?")
     working_hours = models.JSONField(
@@ -59,21 +58,6 @@ class VendorProfile(models.Model):
 
     def __str__(self):
         return self.company_name or self.user.username
-
-    @property
-    def categories_list(self):
-        if not self.category:
-            return []
-        return [c.strip() for c in str(self.category).split(',') if c.strip()]
-
-    def matches_category(self, cat_name):
-        if not cat_name:
-            return False
-        cats = [c.lower() for c in self.categories_list]
-        cat_lower = str(cat_name).strip().lower()
-        if any(g in cats for g in ['other', 'general', 'other / general services', 'general services']):
-            return True
-        return any(c in cat_lower or cat_lower in c for c in cats)
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
@@ -792,11 +776,8 @@ class GlobalSettings(models.Model):
         default='commission_only',
         help_text="Choose whether GST applies to platform commission or total customer invoice"
     )
-    single_bid_cost = models.DecimalField(max_digits=8, decimal_places=2, default=20.00, help_text="Cost of a single bid credit in INR")
-    free_starter_bids = models.IntegerField(default=5, help_text="Free starter bids given to newly registered vendors")
-    min_bids_per_job = models.IntegerField(default=1, help_text="Bids deducted per job quotation proposal")
 
-    # Quick Services Dedicated Pricing & Tax Levers (Does not affect custom jobs or bidding)
+    # Home Services Pricing & Tax Levers
     qs_commission_percent = models.DecimalField(max_digits=5, decimal_places=2, default=10.00, help_text="Quick Services Platform Commission Cut %")
     qs_cgst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=9.00, help_text="Quick Services Central GST %")
     qs_sgst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=9.00, help_text="Quick Services State GST %")
@@ -1393,6 +1374,8 @@ class Coupon(models.Model):
         if not self.is_active:
             return False, "Coupon is currently inactive."
         now = timezone.now()
+        if self.valid_from and now < self.valid_from:
+            return False, "Coupon is not active yet."
         if self.valid_until and now > self.valid_until:
             return False, "Coupon has expired."
         if self.usage_count >= self.usage_limit:
@@ -1433,6 +1416,7 @@ class ProductOrder(models.Model):
     PAYMENT_METHOD_CHOICES = (
         ('COD', 'Cash on Delivery (COD)'),
         ('ONLINE', 'Online Payment (UPI/Card/NetBanking)'),
+        ('WALLET', 'Customer Wallet'),
     )
     PAYMENT_STATUS_CHOICES = (
         ('PENDING', 'Pending'),
@@ -1565,6 +1549,204 @@ class DeliveryPayout(models.Model):
 
     def __str__(self):
         return f"Payout ₹{self.amount} to {self.delivery_partner.username}"
+
+
+class CustomerWallet(models.Model):
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, related_name='customer_wallet')
+    balance = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    total_credited = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    total_spent = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Customer Wallet"
+        verbose_name_plural = "Customer Wallets"
+
+    def __str__(self):
+        return f"{self.user.username} Customer Wallet (₹{self.balance})"
+
+
+class CustomerWalletTransaction(models.Model):
+    TXN_TYPE = (
+        ('credit', 'Credit'),
+        ('debit', 'Debit'),
+        ('refund', 'Refund'),
+    )
+    SOURCE_CHOICES = (
+        ('topup', 'Wallet Top-up'),
+        ('order_payment', 'Order Payment'),
+        ('booking_payment', 'Service Booking Payment'),
+        ('order_refund', 'Order Refund'),
+        ('booking_refund', 'Booking Refund'),
+        ('cashback', 'Cashback / Promo'),
+        ('adjustment', 'Adjustment'),
+    )
+    wallet = models.ForeignKey(CustomerWallet, on_delete=models.CASCADE, related_name='transactions')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    transaction_type = models.CharField(max_length=20, choices=TXN_TYPE)
+    source = models.CharField(max_length=30, choices=SOURCE_CHOICES, default='topup')
+    reference_id = models.CharField(max_length=100, blank=True, null=True)
+    order = models.ForeignKey(ProductOrder, on_delete=models.SET_NULL, null=True, blank=True, related_name='wallet_transactions')
+    booking = models.ForeignKey(ServiceBooking, on_delete=models.SET_NULL, null=True, blank=True, related_name='wallet_transactions')
+    description = models.CharField(max_length=255)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.wallet.user.username} - {self.transaction_type}: ₹{self.amount}"
+
+
+class PromotionalBanner(models.Model):
+    BANNER_TYPE_CHOICES = (
+        ('general', 'General'),
+        ('ecommerce', 'E-Commerce'),
+        ('service', 'Home Services'),
+    )
+    TARGET_TYPE_CHOICES = (
+        ('none', 'None'),
+        ('category', 'Product Category'),
+        ('product', 'Product'),
+        ('service_category', 'Service Category'),
+        ('service', 'Home Service'),
+        ('coupon', 'Coupon Offer'),
+    )
+    title = models.CharField(max_length=150)
+    subtitle = models.CharField(max_length=255, blank=True, null=True)
+    badge_text = models.CharField(max_length=50, blank=True, null=True)
+    banner_type = models.CharField(max_length=20, choices=BANNER_TYPE_CHOICES, default='general')
+    image = models.ImageField(upload_to='banners/', null=True, blank=True)
+    image_url = models.CharField(max_length=500, blank=True, null=True)
+    target_type = models.CharField(max_length=30, choices=TARGET_TYPE_CHOICES, default='none')
+    target_id = models.IntegerField(null=True, blank=True)
+    coupon = models.ForeignKey(Coupon, on_delete=models.SET_NULL, null=True, blank=True, related_name='banners')
+    order = models.IntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    valid_from = models.DateTimeField(default=timezone.now)
+    valid_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['order', '-created_at']
+
+    def __str__(self):
+        return self.title
+
+
+class CustomerDeviceToken(models.Model):
+    PLATFORM_CHOICES = (
+        ('android', 'Android'),
+        ('ios', 'iOS'),
+        ('web', 'Web'),
+    )
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='device_tokens')
+    token = models.CharField(max_length=255, db_index=True)
+    platform = models.CharField(max_length=20, choices=PLATFORM_CHOICES, default='android')
+    device_id = models.CharField(max_length=120, blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'token')
+
+    def __str__(self):
+        return f"{self.user.username} ({self.platform})"
+
+
+class CustomerNotification(models.Model):
+    TYPE_CHOICES = (
+        ('order', 'Order Update'),
+        ('booking', 'Service Booking Update'),
+        ('wallet', 'Wallet Transaction'),
+        ('offer', 'Offer / Promotion'),
+        ('support', 'Support & Complaint'),
+        ('system', 'System'),
+    )
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='notifications')
+    title = models.CharField(max_length=150)
+    message = models.TextField()
+    notification_type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='system')
+    reference_id = models.CharField(max_length=60, blank=True, null=True)
+    data = models.JSONField(default=dict, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.username} - {self.title}"
+
+
+class SupportFeedbackTicket(models.Model):
+    TICKET_TYPE_CHOICES = (
+        ('support', 'Customer Support'),
+        ('complaint', 'Complaint'),
+        ('feedback', 'Feedback'),
+    )
+    CATEGORY_CHOICES = (
+        ('order', 'Order Issue'),
+        ('service', 'Home Service Issue'),
+        ('payment', 'Payment / Wallet'),
+        ('delivery', 'Delivery / Tracking'),
+        ('refund', 'Return / Refund'),
+        ('app', 'App Feedback'),
+        ('other', 'Other'),
+    )
+    STATUS_CHOICES = (
+        ('open', 'Open'),
+        ('in_progress', 'In Progress'),
+        ('resolved', 'Resolved'),
+        ('closed', 'Closed'),
+    )
+    ticket_number = models.CharField(max_length=30, unique=True, db_index=True)
+    customer = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='support_tickets')
+    ticket_type = models.CharField(max_length=20, choices=TICKET_TYPE_CHOICES, default='support')
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='other')
+    order = models.ForeignKey(ProductOrder, on_delete=models.SET_NULL, null=True, blank=True, related_name='support_tickets')
+    booking = models.ForeignKey(ServiceBooking, on_delete=models.SET_NULL, null=True, blank=True, related_name='support_tickets')
+    subject = models.CharField(max_length=255)
+    message = models.TextField()
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    attachment = models.FileField(upload_to='support/attachments/', null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    admin_response = models.TextField(blank=True, null=True)
+    resolved_by = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='resolved_support_tickets')
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.ticket_number:
+            prefix = 'FDB' if self.ticket_type == 'feedback' else ('CMP' if self.ticket_type == 'complaint' else 'SUP')
+            year = timezone.now().year
+            for _ in range(10):
+                cand = f"{prefix}-{year}-{secrets.randbelow(9000) + 1000}"
+                if not SupportFeedbackTicket.objects.filter(ticket_number=cand).exists():
+                    self.ticket_number = cand
+                    break
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.ticket_number} ({self.get_ticket_type_display()})"
+
+
+class SupportTicketMessage(models.Model):
+    ticket = models.ForeignKey(SupportFeedbackTicket, on_delete=models.CASCADE, related_name='messages')
+    sender = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='support_messages')
+    message = models.TextField()
+    attachment = models.FileField(upload_to='support/attachments/', null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"{self.ticket.ticket_number} - {self.sender.username}"
 
 
 

@@ -10,6 +10,7 @@ from .models import (
     VendorProfile, ReturnRequest, Product, Coupon
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
+from .customer_services import credit_customer_wallet, notify_customer
 
 
 def _is_admin(user):
@@ -124,6 +125,14 @@ def admin_order_update_status_api(request, order_id):
         order.order_status = new_status
         setattr(order, field, val)
         order.save()
+        notify_customer(
+            order.customer,
+            f"Order {new_status.title()}: {order.order_number}",
+            f"Your order #{order.order_number} is now {order.get_order_status_display()}.",
+            notification_type='order',
+            reference_id=order.order_number,
+            data={'order_id': order.id, 'order_status': new_status},
+        )
         return JsonResponse({'status': 'success', 'message': f'Order status updated to {new_status}'})
 
     return JsonResponse({'status': 'error', 'message': 'Invalid status transition.'}, status=400)
@@ -160,6 +169,14 @@ def admin_assign_delivery_partner_api(request, order_id):
     order.delivery_assignment_status = 'PENDING'
     order.order_status = 'ASSIGNED'
     order.save(update_fields=['delivery_partner', 'delivery_assignment_status', 'order_status'])
+    notify_customer(
+        order.customer,
+        f"Delivery Partner Assigned: {order.order_number}",
+        f"A delivery partner has been assigned to your order #{order.order_number}.",
+        notification_type='order',
+        reference_id=order.order_number,
+        data={'order_id': order.id, 'order_status': 'ASSIGNED'},
+    )
 
     return JsonResponse({
         'status': 'success',
@@ -229,6 +246,14 @@ def admin_assign_service_provider_api(request, booking_id):
     booking.status = 'assigned'
     booking.rejection_reason = None
     booking.save(update_fields=['vendor', 'status', 'rejection_reason'])
+    notify_customer(
+        booking.customer,
+        f"Provider Assigned: {booking.booking_number}",
+        f"A service provider has been assigned to booking {booking.booking_number}.",
+        notification_type='booking',
+        reference_id=booking.booking_number,
+        data={'booking_id': booking.id, 'status': 'assigned'},
+    )
 
     return JsonResponse({
         'status': 'success',
@@ -285,6 +310,14 @@ def admin_return_action_api(request, return_id):
         ret.status = 'APPROVED'
         ret.admin_notes = notes or 'Return approved by admin. Pickup scheduled.'
         ret.save(update_fields=['status', 'admin_notes'])
+        notify_customer(
+            ret.customer,
+            f"Return Approved: {ret.order.order_number}",
+            ret.admin_notes,
+            notification_type='order',
+            reference_id=ret.order.order_number,
+            data={'order_id': ret.order_id, 'return_id': ret.id, 'status': 'APPROVED'},
+        )
         return JsonResponse({'status': 'success', 'message': 'Return approved. Pickup scheduled.'})
 
     elif action == 'reject':
@@ -293,15 +326,35 @@ def admin_return_action_api(request, return_id):
         ret.save(update_fields=['status', 'admin_notes'])
         ret.order.order_status = 'DELIVERED'
         ret.order.save(update_fields=['order_status'])
+        notify_customer(
+            ret.customer,
+            f"Return Update: {ret.order.order_number}",
+            ret.admin_notes,
+            notification_type='order',
+            reference_id=ret.order.order_number,
+            data={'order_id': ret.order_id, 'return_id': ret.id, 'status': 'REJECTED'},
+        )
         return JsonResponse({'status': 'success', 'message': 'Return request rejected.'})
 
     elif action == 'refund':
+        if ret.status == 'REFUNDED':
+            return JsonResponse({'status': 'error', 'message': 'Return has already been refunded.'}, status=409)
         ret.status = 'REFUNDED'
-        ret.admin_notes = notes or 'Refund processed to customer source account.'
+        ret.admin_notes = notes or 'Refund processed to customer wallet.'
         ret.save(update_fields=['status', 'admin_notes'])
         ret.order.order_status = 'RETURNED'
         ret.order.payment_status = 'REFUNDED'
         ret.order.save(update_fields=['order_status', 'payment_status'])
+        if ret.refund_amount and ret.refund_amount > 0:
+            credit_customer_wallet(
+                user=ret.customer,
+                amount=ret.refund_amount,
+                source='order_refund',
+                reference_id=ret.order.order_number,
+                order=ret.order,
+                description=f"Refund for returned order {ret.order.order_number}",
+                txn_type='refund',
+            )
         return JsonResponse({'status': 'success', 'message': 'Refund completed successfully.'})
 
     return JsonResponse({'status': 'error', 'message': "Invalid action. Use 'approve', 'reject', or 'refund'."}, status=400)

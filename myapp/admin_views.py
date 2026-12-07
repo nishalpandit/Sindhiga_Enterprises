@@ -1,7 +1,10 @@
+from pathlib import Path
+from django.conf import settings
+from django.utils.http import url_has_allowed_host_and_scheme
 import csv
 import json
 from decimal import Decimal
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import user_passes_test
@@ -16,9 +19,25 @@ from .models import (
     CustomUser, CustomerAddress, UserProfile, GlobalSettings,
     ProductCategory, ProductSubCategory, Product, ProductOrder, Coupon, ReturnRequest,
     Category, Location, QuickService, ServiceBooking, ServiceTimeSlot,
-    DeliveryPartnerProfile, DeliveryPayout, PayoutRequest
+    DeliveryPartnerProfile, DeliveryPayout, PayoutRequest, VendorKYC
 )
 
+
+def react_spa_view(request):
+    """Serve the built React Admin SPA entry point directly without stale HTML caching."""
+    dist_index = Path(settings.BASE_DIR) / "frontend" / "dist" / "index.html"
+    if dist_index.exists():
+        response = HttpResponse(dist_index.read_text(encoding="utf-8"), content_type="text/html")
+        response["Cache-Control"] = "no-store"
+        return response
+    return HttpResponse("Super Admin UI is served via the React frontend.", content_type="text/plain")
+
+
+def render(request, template, context=None):
+    if getattr(request, "react_admin_api", False):
+        from .react_admin_api import render_context
+        return render_context(template, context or {})
+    return react_spa_view(request)
 
 def super_admin_check(user):
     return user.is_authenticated and (user.is_superuser or user.is_staff or getattr(user, 'role', '') == 'ADMIN')
@@ -37,6 +56,8 @@ def super_admin_login_view(request):
         user = authenticate(request, username=u, password=p)
         if user is not None and (user.is_superuser or getattr(user, 'role', '') == 'ADMIN'):
             login(request, user)
+            if not url_has_allowed_host_and_scheme(next_val, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+                next_val = '/super-admin/'
             return redirect(next_val)
         else:
             error = "Invalid credentials or insufficient permissions."
@@ -52,7 +73,7 @@ def super_admin_logout_view(request):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_dashboard(request):
     """Admin dashboard overview and operational metrics."""
-    total_customers = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER']).count()
+    total_customers = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False).count()
     total_orders = ProductOrder.objects.count()
     total_service_bookings = ServiceBooking.objects.count()
 
@@ -102,7 +123,7 @@ def super_admin_customers(request):
     q = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
 
-    customers_qs = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER']).select_related('user_profile').order_by('-date_joined')
+    customers_qs = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False).select_related('user_profile').order_by('-date_joined')
 
     if q:
         customers_qs = customers_qs.filter(
@@ -118,7 +139,7 @@ def super_admin_customers(request):
     elif status_filter == 'blocked':
         customers_qs = customers_qs.filter(is_active=False)
 
-    paginator = Paginator(customers_qs, 15)
+    paginator = Paginator(customers_qs, 10)
     page_number = request.GET.get('page')
     customers = paginator.get_page(page_number)
 
@@ -133,7 +154,7 @@ def super_admin_customers(request):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_customer_detail(request, user_id):
     """View customer details, addresses, and transaction history."""
-    customer = get_object_or_404(CustomUser.objects.select_related('user_profile'), pk=user_id, role__in=['CUSTOMER', 'USER'])
+    customer = get_object_or_404(CustomUser.objects.select_related('user_profile'), pk=user_id, role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False)
     addresses = CustomerAddress.objects.filter(user=customer)
     orders = ProductOrder.objects.filter(customer=customer).order_by('-created_at')[:10]
     bookings = ServiceBooking.objects.filter(customer=customer).order_by('-created_at')[:10]
@@ -149,7 +170,7 @@ def super_admin_customer_detail(request, user_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_customer_toggle(request, user_id):
     """Block or unblock a user account."""
-    customer = get_object_or_404(CustomUser, pk=user_id, role__in=['CUSTOMER', 'USER'])
+    customer = get_object_or_404(CustomUser, pk=user_id, role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False)
     customer.is_active = not customer.is_active
     customer.save()
     action = "unblocked" if customer.is_active else "blocked"
@@ -161,9 +182,17 @@ def super_admin_customer_toggle(request, user_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_categories(request):
     """Category and subcategory listing."""
-    categories = ProductCategory.objects.prefetch_related('subcategories').annotate(
+    q = request.GET.get('q', '').strip()
+    status_filter = request.GET.get('status', '').strip()
+    categories_qs = ProductCategory.objects.prefetch_related('subcategories').annotate(
         product_count=Count('products')
     ).order_by('order', 'name')
+    if q:
+        categories_qs = categories_qs.filter(Q(name__icontains=q) | Q(subcategories__name__icontains=q)).distinct()
+    if status_filter in ('active', 'inactive'):
+        categories_qs = categories_qs.filter(status=status_filter)
+    paginator = Paginator(categories_qs, 10)
+    categories = paginator.get_page(request.GET.get('page'))
 
     return render(request, 'superadmin/ecom_categories.html', {
         'categories': categories
@@ -198,10 +227,10 @@ def super_admin_ecom_category_create(request):
 def super_admin_ecom_category_edit(request, cat_id):
     cat = get_object_or_404(ProductCategory, pk=cat_id)
     if request.method == 'POST':
-        cat.name = request.POST.get('name', cat.name).strip()
-        cat.slug = request.POST.get('slug', cat.slug).strip()
-        cat.description = request.POST.get('description', cat.description).strip()
-        cat.icon_class = request.POST.get('icon', cat.icon_class).strip() or 'fa-box'
+        cat.name = (request.POST.get('name') or cat.name or '').strip()
+        cat.slug = (request.POST.get('slug') or cat.slug or '').strip()
+        cat.description = (request.POST.get('description') or cat.description or '').strip()
+        cat.icon_class = (request.POST.get('icon') or cat.icon_class or '').strip() or 'fa-box'
         cat.status = 'active' if request.POST.get('is_active') == 'on' else 'inactive'
         if 'image' in request.FILES:
             cat.image = request.FILES['image']
@@ -253,8 +282,8 @@ def super_admin_ecom_subcategory_edit(request, sub_id):
         cat_id = request.POST.get('category')
         if cat_id:
             sub.category = get_object_or_404(ProductCategory, pk=cat_id)
-        sub.name = request.POST.get('name', sub.name).strip()
-        sub.slug = request.POST.get('slug', sub.slug).strip()
+        sub.name = (request.POST.get('name') or sub.name or '').strip()
+        sub.slug = (request.POST.get('slug') or sub.slug or '').strip()
         sub.status = 'active' if request.POST.get('is_active') == 'on' else 'inactive'
         if 'image' in request.FILES:
             sub.image = request.FILES['image']
@@ -301,7 +330,7 @@ def super_admin_ecom_products(request):
 
     categories = ProductCategory.objects.all().order_by('name')
 
-    paginator = Paginator(products_qs, 15)
+    paginator = Paginator(products_qs, 10)
     page_number = request.GET.get('page')
     products = paginator.get_page(page_number)
 
@@ -330,7 +359,7 @@ def super_admin_ecom_product_create(request):
         brand = request.POST.get('brand', 'Elec Mart').strip()
         unit = request.POST.get('unit', '1 Unit').strip() or '1 Unit'
         description = request.POST.get('description', '').strip()
-        status = 'active' if request.POST.get('is_available') == 'on' else 'inactive'
+        status = 'active' if request.POST.get('is_available') == 'on' else 'draft'
         image = request.FILES.get('main_image')
 
         category = get_object_or_404(ProductCategory, pk=cat_id) if cat_id else None
@@ -371,7 +400,7 @@ def super_admin_ecom_product_edit(request, product_id):
         prod.brand = request.POST.get('brand', prod.brand).strip()
         prod.unit = request.POST.get('unit', prod.unit).strip() or '1 Unit'
         prod.description = request.POST.get('description', prod.description).strip()
-        prod.status = 'active' if request.POST.get('is_available') == 'on' else 'inactive'
+        prod.status = 'active' if request.POST.get('is_available') == 'on' else ('out_of_stock' if prod.status == 'out_of_stock' else 'draft')
         if 'main_image' in request.FILES:
             prod.image = request.FILES['main_image']
         prod.save()
@@ -427,7 +456,7 @@ def super_admin_ecom_orders(request):
             Q(customer_phone__icontains=q)
         )
 
-    paginator = Paginator(orders_qs, 15)
+    paginator = Paginator(orders_qs, 10)
     page_number = request.GET.get('page')
     orders = paginator.get_page(page_number)
 
@@ -484,7 +513,8 @@ def super_admin_ecom_order_cancel(request, order_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_coupons(request):
     """Coupons and promotional discounts."""
-    coupons = Coupon.objects.all().order_by('-id')
+    coupons_qs = Coupon.objects.all().order_by('-id')
+    coupons = Paginator(coupons_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/ecom_coupons.html', {'coupons': coupons})
 
 
@@ -555,7 +585,8 @@ def super_admin_ecom_coupon_delete(request, coupon_id):
 def super_admin_ecom_returns(request):
     """Order return and refund requests."""
     returns_qs = ReturnRequest.objects.select_related('order', 'customer').order_by('-created_at')
-    return render(request, 'superadmin/ecom_returns.html', {'returns': returns_qs})
+    returns_page = Paginator(returns_qs, 10).get_page(request.GET.get('page'))
+    return render(request, 'superadmin/ecom_returns.html', {'returns': returns_page})
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
@@ -587,7 +618,8 @@ def super_admin_ecom_return_action(request, return_id, action):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_categories(request):
     """Service trade category listing."""
-    categories = Category.objects.annotate(service_count=Count('quickservice')).order_by('name')
+    categories_qs = Category.objects.annotate(service_count=Count('quickservice')).order_by('name')
+    categories = Paginator(categories_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/service_categories.html', {'categories': categories})
 
 
@@ -668,8 +700,9 @@ def super_admin_service_catalog(request):
         services_qs = services_qs.filter(category_id=cat_id)
 
     categories = Category.objects.all().order_by('name')
+    services = Paginator(services_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/service_catalog.html', {
-        'services': services_qs,
+        'services': services,
         'categories': categories,
         'q': q,
         'selected_category': cat_id
@@ -781,30 +814,99 @@ def super_admin_service_catalog_delete(request, service_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_providers(request):
-    """Verified service provider directory."""
+    """Service provider directory with KYC verification status and filtering."""
     q = request.GET.get('q', '').strip()
-    status_filter = request.GET.get('status', '').strip()
+    status_filter = request.GET.get('status', '').strip().lower()
 
-    providers_qs = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR']).select_related('vendor_profile', 'user_profile').order_by('-date_joined')
+    providers_qs = CustomUser.objects.filter(
+        role__in=['SERVICE_PROVIDER', 'VENDOR']
+    ).select_related('vendor_profile', 'user_profile', 'kyc_document').order_by('-date_joined')
     if q:
         providers_qs = providers_qs.filter(
             Q(username__icontains=q) |
             Q(first_name__icontains=q) |
             Q(last_name__icontains=q) |
             Q(email__icontains=q) |
-            Q(vendor_profile__category__icontains=q) |
-            Q(vendor_profile__mobile__icontains=q)
+            Q(vendor_profile__mobile__icontains=q) |
+            Q(vendor_profile__company_name__icontains=q) |
+            Q(vendor_profile__vendor_code__icontains=q) |
+            Q(kyc_document__id_number__icontains=q)
         )
     if status_filter == 'active':
         providers_qs = providers_qs.filter(is_active=True)
     elif status_filter == 'suspended':
         providers_qs = providers_qs.filter(is_active=False)
+    elif status_filter in ('approved', 'verified'):
+        providers_qs = providers_qs.filter(kyc_document__status='approved')
+    elif status_filter == 'pending':
+        providers_qs = providers_qs.filter(kyc_document__status='pending')
+    elif status_filter == 'rejected':
+        providers_qs = providers_qs.filter(kyc_document__status='rejected')
+    elif status_filter == 'not_submitted':
+        providers_qs = providers_qs.filter(kyc_document__isnull=True)
 
+    providers = Paginator(providers_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/service_providers.html', {
-        'providers': providers_qs,
+        'providers': providers,
         'q': q,
         'status_filter': status_filter
     })
+
+
+@user_passes_test(super_admin_check, login_url='/super-admin/login/')
+def super_admin_service_provider_verify(request, user_id):
+    """Verify (approve), reject, or revoke KYC verification for a service provider."""
+    provider = get_object_or_404(CustomUser, pk=user_id, role__in=['SERVICE_PROVIDER', 'VENDOR'])
+    if request.method == 'POST':
+        action = (request.POST.get('action') or '').strip().lower()
+        admin_notes = (request.POST.get('admin_notes') or '').strip()
+        kyc = VendorKYC.objects.filter(vendor=provider).first()
+        display_name = provider.get_full_name() or provider.username
+
+        if action == 'reject':
+            if not kyc:
+                messages.error(request, f'Cannot reject "{display_name}": no KYC documents have been submitted yet.')
+                return redirect('super_admin_service_providers')
+            kyc.status = 'rejected'
+            kyc.admin_notes = admin_notes or 'Documents did not meet platform verification criteria.'
+            kyc.reviewed_by = request.user
+            kyc.reviewed_at = timezone.now()
+            kyc.save()
+            messages.warning(request, f'Service provider "{display_name}" verification rejected.')
+        elif action == 'revoke' or (not action and kyc and kyc.status == 'approved'):
+            if not kyc:
+                messages.error(request, f'No verification record found for "{display_name}".')
+                return redirect('super_admin_service_providers')
+            kyc.status = 'pending'
+            if admin_notes:
+                kyc.admin_notes = admin_notes
+            kyc.reviewed_by = request.user
+            kyc.reviewed_at = timezone.now()
+            kyc.save()
+            messages.success(request, f'Verification revoked for "{display_name}" (marked pending).')
+        else:
+            if kyc:
+                kyc.status = 'approved'
+                kyc.admin_notes = admin_notes
+                kyc.reviewed_by = request.user
+                kyc.reviewed_at = timezone.now()
+                kyc.save()
+            else:
+                id_proof_val = ''
+                vp = getattr(provider, 'vendor_profile', None)
+                if vp and vp.id_proof:
+                    id_proof_val = vp.id_proof
+                VendorKYC.objects.create(
+                    vendor=provider,
+                    id_type='aadhaar',
+                    id_number=id_proof_val or 'ADMIN-VERIFIED',
+                    status='approved',
+                    admin_notes=admin_notes or 'Verified by administrator.',
+                    reviewed_by=request.user,
+                    reviewed_at=timezone.now(),
+                )
+            messages.success(request, f'Service provider "{display_name}" verified successfully.')
+    return redirect('super_admin_service_providers')
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
@@ -827,7 +929,7 @@ def super_admin_service_bookings(request):
     if status_filter:
         bookings_qs = bookings_qs.filter(status=status_filter)
 
-    paginator = Paginator(bookings_qs, 15)
+    paginator = Paginator(bookings_qs, 10)
     page_number = request.GET.get('page')
     bookings = paginator.get_page(page_number)
 
@@ -868,7 +970,8 @@ def super_admin_service_booking_cancel(request, booking_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_time_slots(request):
     """Service arrival time slot settings."""
-    slots = ServiceTimeSlot.objects.all().order_by('order', 'id')
+    slots_qs = ServiceTimeSlot.objects.all().order_by('order', 'id')
+    slots = Paginator(slots_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/service_time_slots.html', {'slots': slots})
 
 
@@ -960,8 +1063,9 @@ def super_admin_delivery_partners(request):
     elif status_filter == 'suspended':
         partners_qs = partners_qs.filter(user__is_active=False)
 
+    partners = Paginator(partners_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/delivery_partners.html', {
-        'partners': partners_qs,
+        'partners': partners,
         'q': q,
         'status_filter': status_filter
     })
@@ -994,7 +1098,8 @@ def super_admin_delivery_partner_toggle(request, partner_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_delivery_assignments(request):
     """Dispatch packed orders to available delivery partners."""
-    packed_orders = ProductOrder.objects.filter(order_status='PACKED').select_related('customer', 'delivery_partner').order_by('-created_at')
+    packed_orders_qs = ProductOrder.objects.filter(order_status='PACKED').select_related('customer', 'delivery_partner').order_by('-created_at')
+    packed_orders = Paginator(packed_orders_qs, 10).get_page(request.GET.get('page'))
     available_riders = DeliveryPartnerProfile.objects.select_related('user').filter(user__is_active=True, is_verified=True)
 
     return render(request, 'superadmin/delivery_assignments.html', {
@@ -1105,8 +1210,9 @@ def super_admin_payouts(request):
     delivery_payouts = DeliveryPayout.objects.select_related('delivery_partner', 'order').order_by('-created_at')[:30]
     delivery_paid_total = DeliveryPayout.objects.filter(status='PAID').aggregate(s=Sum('amount'))['s'] or Decimal('0.00')
 
+    payouts = Paginator(payouts_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/payouts.html', {
-        'payouts': payouts_qs,
+        'payouts': payouts,
         'delivery_payouts': delivery_payouts,
         'total_paid_out': total_paid_out,
         'pending_count': pending_count,
