@@ -16,11 +16,10 @@ from django.db import transaction
 from django.db.models import Q
 from .models import (
     UserProfile, VendorProfile, Category, SubCategory, Location, State,
-    OTPVerification, AuthToken, Job, JobImage, QuickService, VendorKYC,
-    CustomerAddress, ServiceBooking, GlobalSettings, Message, Bid, BidPlan,
-    BidCreditTransaction, Subscription, VendorWallet, WalletTransaction,
+    OTPVerification, AuthToken, QuickService, VendorKYC,
+    CustomerAddress, ServiceBooking, GlobalSettings, Message,
+    VendorWallet, WalletTransaction, ProductOrder,
     PlatformRevenueLedger, ServiceReview, DisputeTicket, DisputeMessage,
-    JobCompletionProof
 )
 from .review_services import (
     ReviewError, UNLOCKED_BOOKING_STATUSES, booking_contact_unlocked,
@@ -32,7 +31,28 @@ from .schedule_services import (
     normalize_schedule,
     schedule_for_profile,
 )
+from .customer_services import (
+    CUSTOMER_ROLES,
+    PROVIDER_ROLES,
+    parse_decimal_coord,
+    promote_default_address,
+    serialize_address,
+)
 User = get_user_model()
+
+
+def _roles_match(actual_role, requested_role):
+    """Compare roles uniformly, treating SERVICE_PROVIDER/VENDOR and CUSTOMER/USER as equivalent aliases."""
+    req = str(requested_role or '').strip().upper().replace(' ', '_')
+    if not req:
+        return True
+    if actual_role == req:
+        return True
+    if req in PROVIDER_ROLES and actual_role in PROVIDER_ROLES:
+        return True
+    if req in CUSTOMER_ROLES and actual_role in CUSTOMER_ROLES:
+        return True
+    return False
 
 
 # REQUEST PARSING, PHONE NORMALIZATION & IDENTIFIER HELPERS
@@ -135,11 +155,11 @@ def _resolve_user_identifier(identifier):
 
 def _check_vendor_kyc_status(user):
     """
-    Checks if a vendor user has completed KYC and is approved.
-    Returns (True, None) if verified or not a vendor.
+    Checks if a service provider user has completed KYC and is approved.
+    Returns (True, None) if verified or not a service provider.
     Returns (False, message) if pending or rejected.
     """
-    if user.role != 'VENDOR':
+    if user.role not in PROVIDER_ROLES:
         return True, None
     try:
         kyc = VendorKYC.objects.get(vendor=user)
@@ -148,6 +168,18 @@ def _check_vendor_kyc_status(user):
         return True, None
     except VendorKYC.DoesNotExist:
         return False, "KYC verification pending. Please complete your registration."
+
+
+def _get_provider_kyc_status(user):
+    """Return (kyc_status, is_verified) for a service provider without blocking authentication."""
+    if user.role not in PROVIDER_ROLES:
+        return None, True
+    try:
+        kyc = VendorKYC.objects.filter(vendor=user).first()
+        kyc_status = kyc.status if kyc else 'not_submitted'
+        return kyc_status, (kyc_status == 'approved')
+    except Exception:
+        return 'not_submitted', False
 
 def _get_or_create_auth_token(user):
     """
@@ -486,7 +518,6 @@ def vendor_signup_api(request):
         password = data.get('password', '')
         confirm_password = data.get('confirm_password')
 
-        category = (data.get('category') or 'General Services').strip()
         city = (data.get('city') or '').strip()
         state = (data.get('state') or '').strip()
         location = f"{city}, {state}" if (city and state) else (data.get('location') or city or state or 'Ranchi, Jharkhand').strip()
@@ -496,7 +527,7 @@ def vendor_signup_api(request):
         gender = (data.get('gender') or '').strip()
         id_proof = (data.get('id_proof') or '').strip()
         about = (data.get('about') or '').strip()
-        profile_image = request.FILES.get('profile_image')
+        profile_image = request.FILES.get('image') or request.FILES.get('profile_image')
         
         dob_raw = (data.get('dob') or '').strip()
         if not dob_raw:
@@ -565,7 +596,7 @@ def vendor_signup_api(request):
             username=username,
             email=email,
             first_name=name,
-            role='VENDOR'
+            role='SERVICE_PROVIDER'
         )
         user.set_password(password)
         user.save()
@@ -573,18 +604,20 @@ def vendor_signup_api(request):
         vendor_profile = VendorProfile.objects.create(
             user=user,
             company_name=company_name,
-            category=category,
             location=location,
             address=address,
             vendor_type=vendor_type,
             experience=experience,
-        mobile=mobile,
-        dob=dob,
-        gender=gender,
-        id_proof=id_proof,
-        about=about,
-        profile_image=profile_image
+            mobile=mobile,
+            dob=dob,
+            gender=gender,
+            id_proof=id_proof,
+            about=about,
+            image=profile_image,
         )
+        if profile_image and vendor_profile.image:
+            VendorProfile.objects.filter(pk=vendor_profile.pk).update(profile_image=vendor_profile.image.name)
+            vendor_profile.profile_image.name = vendor_profile.image.name
 
         user_profile, _ = UserProfile.objects.get_or_create(user=user)
         if mobile:
@@ -610,9 +643,10 @@ def vendor_signup_api(request):
         code = f"VEN{vendor_profile.id:03d}"
         display_name = company_name or name
         token_key = _get_or_create_auth_token(user)
+        img_url = _build_absolute_image_url(request, vendor_profile.image or vendor_profile.profile_image)
         response_data = {
             'status': 'success',
-            'message': f"Vendor '{display_name}' registered successfully. Your profile is under verification by admins.",
+            'message': f"Service provider '{display_name}' registered successfully. Your profile is under verification by admins.",
             'token': token_key,
             'token_type': 'Bearer',
             'role': user.role,
@@ -623,27 +657,25 @@ def vendor_signup_api(request):
                 'user_id': user.id,
                 'name': name,
                 'company_name': company_name,
-                'contact': mobile or 'â€”',
-                'mobile': mobile or 'â€”',
+                'contact': mobile or '—',
+                'mobile': mobile or '—',
                 'email': user.email,
-                'category': category,
                 'location': location,
-                'address': address or 'â€”',
+                'address': address or '—',
                 'vendor_type': vendor_type,
                 'experience': experience,
                 'dob': str(vendor_profile.dob) if vendor_profile.dob else '',
                 'gender': vendor_profile.gender or '',
                 'id_proof': vendor_profile.id_proof or '',
                 'about': vendor_profile.about or '',
-                'profile_image': vendor_profile.profile_image.url if vendor_profile.profile_image else '',
-                'role': 'VENDOR'
+                'image': img_url,
+                'profile_image': img_url,
+                'role': user.role
             }
         }
         return JsonResponse(response_data, status=201)
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
 
 
 
@@ -670,12 +702,10 @@ def vendor_login_api(request):
         if not user.is_active:
             return JsonResponse({'status': 'error', 'message': "Vendor account is suspended or inactive."}, status=403)
 
-        kyc_ok, kyc_msg = _check_vendor_kyc_status(user)
-        if not kyc_ok:
-            return JsonResponse({'status': 'error', 'message': kyc_msg}, status=403)
+        if user.role not in PROVIDER_ROLES and not user.is_superuser:
+            return JsonResponse({'status': 'error', 'message': f"Access denied. Account is registered as {user.role}, not a service provider."}, status=403)
 
-        if user.role != 'VENDOR' and not user.is_superuser:
-            return JsonResponse({'status': 'error', 'message': f"Access denied. Account is registered as {user.role}, not a vendor."}, status=403)
+        kyc_status, is_verified = _get_provider_kyc_status(user)
 
         user.backend = 'django.contrib.auth.backends.ModelBackend'
         login(request, user)
@@ -684,9 +714,8 @@ def vendor_login_api(request):
         v_id = profile.id if profile else user.id
         code = f"VEN{v_id:03d}"
         company_name = (profile.company_name if profile and profile.company_name else user.get_full_name()) or user.username
-        category = profile.category if profile else 'General'
         location = profile.location if profile else 'Unknown'
-        address = profile.address if profile and profile.address else 'â€”'
+        address = profile.address if profile and profile.address else '—'
         vendor_type = profile.vendor_type if profile else 'vendor'
         experience = profile.experience if profile else 0
 
@@ -699,13 +728,17 @@ def vendor_login_api(request):
         except Exception:
             pass
 
+        img_field = (profile.image or profile.profile_image) if profile else None
+        img_url = _build_absolute_image_url(request, img_field)
         token_key = _get_or_create_auth_token(user)
         response_data = {
             'status': 'success',
-            'message': f"Vendor '{company_name}' logged in successfully",
+            'message': f"Service provider '{company_name}' logged in successfully",
             'token': token_key,
             'token_type': 'Bearer',
             'role': user.role,
+            'kyc_status': kyc_status,
+            'is_verified': is_verified,
             'vendor': {
                 'id': code,
                 'vendor_id': v_id,
@@ -716,7 +749,6 @@ def vendor_login_api(request):
                 'contact': mobile,
                 'mobile': mobile,
                 'email': user.email or '',
-                'category': category,
                 'location': location,
                 'address': address,
                 'vendor_type': vendor_type,
@@ -725,8 +757,11 @@ def vendor_login_api(request):
                 'gender': profile.gender if profile and profile.gender else '',
                 'id_proof': profile.id_proof if profile and profile.id_proof else '',
                 'about': profile.about if profile and profile.about else '',
-                'profile_image': profile.profile_image.url if profile and profile.profile_image else '',
-                'role': 'VENDOR'
+                'image': img_url,
+                'profile_image': img_url,
+                'kyc_status': kyc_status,
+                'is_verified': is_verified,
+                'role': user.role
             }
         }
         return JsonResponse(response_data, status=200)
@@ -777,8 +812,6 @@ def add_user_api(request):
             'mobile': mobile or 'â€”',
             'location': user.assigned_state or 'Unknown',
             'quickServices': 0,
-            'jobs': 0,
-            'completedJobs': 0,
             'status': 'active',
             'registered': user.date_joined.strftime('%Y-%m-%d')
         }
@@ -968,25 +1001,24 @@ def unified_login_api(request):
         if not user.is_active:
             return JsonResponse({'status': 'error', 'message': "Account is suspended or inactive."}, status=403)
 
-        kyc_ok, kyc_msg = _check_vendor_kyc_status(user)
-        if not kyc_ok:
-            return JsonResponse({'status': 'error', 'message': kyc_msg}, status=403)
+        kyc_status, is_verified = _get_provider_kyc_status(user)
 
         user.backend = 'django.contrib.auth.backends.ModelBackend'
         login(request, user)
 
         role = user.role
-        redirect_url = '/admin-dashboard' if (role == 'ADMIN' or user.is_superuser) else ('/vendor/dashboard' if role == 'VENDOR' else '/')
+        redirect_url = '/admin-dashboard' if (role == 'ADMIN' or user.is_superuser) else ('/vendor/dashboard' if role in PROVIDER_ROLES else '/')
         full_name = user.get_full_name() or user.first_name or user.username
         code = f"VEN{user.vendor_profile.id:03d}" if hasattr(user, 'vendor_profile') else f"USR{user.id:03d}"
         token_key = _get_or_create_auth_token(user)
 
-        return JsonResponse({
+        resp = {
             'status': 'success',
             'message': f"Welcome back, {full_name}!",
             'role': role,
             'token': token_key,
             'token_type': 'Bearer',
+            'is_verified': is_verified,
             'user': {
                 'id': code,
                 'user_id': user.id,
@@ -995,7 +1027,10 @@ def unified_login_api(request):
                 'email': user.email or 'â€”',
                 'role': role
             }
-        }, status=200)
+        }
+        if kyc_status is not None:
+            resp['kyc_status'] = kyc_status
+        return JsonResponse(resp, status=200)
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
@@ -1031,8 +1066,8 @@ def unified_otp_login_api(request):
         user = _resolve_user_identifier(mobile)
         norm_phone = _normalize_phone(mobile) or str(mobile).strip()
         if not user:
-            req_role = (data.get('role') or 'USER').strip().upper()
-            if req_role in ['VENDOR', 'SERVICE PROVIDER']:
+            req_role = (data.get('role') or 'CUSTOMER').strip().upper().replace(' ', '_')
+            if req_role in PROVIDER_ROLES:
                 base_username = f"ven_{norm_phone}"
                 uname = base_username
                 c = 1
@@ -1044,17 +1079,18 @@ def unified_otp_login_api(request):
                     username=uname,
                     email=email,
                     first_name=f"Partner {norm_phone[-4:]}",
-                    role='VENDOR'
+                    role='SERVICE_PROVIDER'
                 )
                 user.set_unusable_password()
                 user.save()
                 VendorProfile.objects.create(
                     user=user,
                     company_name=f"Partner {norm_phone[-4:]}",
-                    category="General Services",
                     location="Local",
-                    vendor_type="vendor"
+                    vendor_type="vendor",
+                    mobile=mobile
                 )
+                UserProfile.objects.get_or_create(user=user, defaults={'phone_number': mobile})
             elif req_role in ['DELIVERY_PARTNER', 'DELIVERY', 'RIDER']:
                 base_username = f"del_{norm_phone}"
                 uname = base_username
@@ -1094,12 +1130,16 @@ def unified_otp_login_api(request):
                     phone_number=mobile
                 )
 
+        if data.get('role') and not user.is_superuser and not _roles_match(user.role, data.get('role')):
+            return JsonResponse({
+                'status': 'error',
+                'message': f"Access denied. Account is registered as {user.role}, not {data.get('role')}."
+            }, status=403)
+
         if not user.is_active:
             return JsonResponse({'status': 'error', 'message': "Account is suspended or inactive."}, status=403)
 
-        kyc_ok, kyc_msg = _check_vendor_kyc_status(user)
-        if not kyc_ok:
-            return JsonResponse({'status': 'error', 'message': kyc_msg}, status=403)
+        kyc_status, is_verified = _get_provider_kyc_status(user)
 
         # Invalidate the OTP so it cannot be reused
         OTPVerification.objects.filter(
@@ -1111,17 +1151,18 @@ def unified_otp_login_api(request):
         login(request, user)
 
         role = user.role
-        redirect_url = '/admin-dashboard' if (role == 'ADMIN' or user.is_superuser) else ('/vendor/dashboard' if role == 'VENDOR' else '/')
+        redirect_url = '/admin-dashboard' if (role == 'ADMIN' or user.is_superuser) else ('/vendor/dashboard' if role in PROVIDER_ROLES else '/')
         full_name = user.get_full_name() or user.first_name or user.username
         code = f"VEN{user.vendor_profile.id:03d}" if hasattr(user, 'vendor_profile') else f"USR{user.id:03d}"
         token_key = _get_or_create_auth_token(user)
 
-        return JsonResponse({
+        resp = {
             'status': 'success',
             'message': f"Welcome back, {full_name}!",
             'role': role,
             'token': token_key,
             'token_type': 'Bearer',
+            'is_verified': is_verified,
             'user': {
                 'id': code,
                 'user_id': user.id,
@@ -1131,7 +1172,10 @@ def unified_otp_login_api(request):
                 'mobile': mobile,
                 'role': role
             }
-        }, status=200)
+        }
+        if kyc_status is not None:
+            resp['kyc_status'] = kyc_status
+        return JsonResponse(resp, status=200)
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
@@ -1142,7 +1186,7 @@ def check_phone_api(request):
     API to Check if a Phone Number is Already Registered or Not
     URL: /api/auth/check-phone/
     Method: POST or GET
-    Params: mobile (required), role (optional: 'USER', 'VENDOR')
+    Params: mobile (required), role (optional: 'CUSTOMER', 'SERVICE_PROVIDER', 'DELIVERY_PARTNER')
     """
     try:
         data = _parse_api_request(request)
@@ -1204,8 +1248,9 @@ def check_phone_api(request):
                 }
             }
             if role:
-                res['matches_role'] = (user.role == role or user.is_superuser)
-                if user.role != role and not user.is_superuser:
+                matched = user.is_superuser or _roles_match(user.role, role)
+                res['matches_role'] = matched
+                if not matched:
                     res['message'] = f"Phone number '{mobile}' is registered as a {user.role}, not {role}."
             return JsonResponse(res, status=200)
         else:
@@ -1226,7 +1271,7 @@ def send_otp_api(request):
     API for Sending OTP to Mobile Number
     URL: /api/auth/send-otp/
     Method: POST
-    Params: mobile (required), purpose (optional: 'login', 'signup', 'general', default: 'general'), role (optional: 'USER', 'VENDOR')
+    Params: mobile (required), purpose (optional: 'login', 'signup', 'general', default: 'general'), role (optional: 'CUSTOMER', 'SERVICE_PROVIDER', 'DELIVERY_PARTNER')
     """
     try:
         data = _parse_api_request(request)
@@ -1249,11 +1294,18 @@ def send_otp_api(request):
                     'status': 'error',
                     'message': f"No registered account found with mobile number '{mobile}'. Please sign up first."
                 }, status=404)
-            if role and existing_user.role != role and not existing_user.is_superuser:
+            if not existing_user.is_active:
                 return JsonResponse({
                     'status': 'error',
-                    'message': f"Account is registered as {existing_user.role}, not {role}."
+                    'message': "Account is suspended or blocked. Contact support."
                 }, status=403)
+            if role:
+                role_match = existing_user.is_superuser or _roles_match(existing_user.role, role)
+                if not role_match:
+                    return JsonResponse({
+                        'status': 'error',
+                        'message': f"Account is registered as {existing_user.role}, not {role}."
+                    }, status=403)
 
         elif purpose == 'signup':
             if existing_user:
@@ -1310,6 +1362,8 @@ def verify_otp_api(request):
         }
         
         if user:
+            if not user.is_active:
+                return JsonResponse({'status': 'error', 'message': "User account is suspended or inactive."}, status=403)
             token_key = _get_or_create_auth_token(user)
             full_name = user.get_full_name() or user.first_name or user.username
             code = f"USR{user.id:03d}" if user.role in ['USER', 'CUSTOMER'] else f"VND{user.id:03d}"
@@ -1524,10 +1578,10 @@ def user_otp_login_api(request):
 @require_POST
 def vendor_otp_signup_api(request):
     """
-    API for Vendor Registration with OTP
+    API for Service Provider Registration with OTP
     URL: /api/vendor/otp-signup/
     Method: POST
-    Params: name (required), mobile (required), otp (required), company_name (optional), category (optional), location (optional)
+    Params: name (required), mobile (required), otp (required), dob (required), company_name (optional), location (optional)
     """
     try:
         data = _parse_api_request(request)
@@ -1538,7 +1592,6 @@ def vendor_otp_signup_api(request):
         email = (data.get('email') or '').strip()
         password = data.get('password', '')
 
-        category = (data.get('category') or 'General Services').strip()
         city = (data.get('city') or '').strip()
         state = (data.get('state') or '').strip()
         location = f"{city}, {state}" if (city and state) else (data.get('location') or city or state or 'Ranchi, Jharkhand').strip()
@@ -1547,7 +1600,7 @@ def vendor_otp_signup_api(request):
         gender = (data.get('gender') or '').strip()
         id_proof = (data.get('id_proof') or '').strip()
         about = (data.get('about') or '').strip()
-        profile_image = request.FILES.get('profile_image') or request.FILES.get('image')
+        profile_image = request.FILES.get('image') or request.FILES.get('profile_image')
 
         dob_raw = (data.get('dob') or '').strip()
         if not dob_raw:
@@ -1612,7 +1665,7 @@ def vendor_otp_signup_api(request):
             username=username,
             email=email,
             first_name=name,
-            role='VENDOR'
+            role='SERVICE_PROVIDER'
         )
         if password:
             user.set_password(password)
@@ -1623,18 +1676,20 @@ def vendor_otp_signup_api(request):
         vendor_profile = VendorProfile.objects.create(
             user=user,
             company_name=company_name,
-            category=category,
             location=location,
             address=address,
             vendor_type=vendor_type,
             experience=experience,
-        mobile=mobile,
-        dob=dob,
-        gender=gender,
-        id_proof=id_proof,
-        about=about,
-        profile_image=profile_image
+            mobile=mobile,
+            dob=dob,
+            gender=gender,
+            id_proof=id_proof,
+            about=about,
+            image=profile_image,
         )
+        if profile_image and vendor_profile.image:
+            VendorProfile.objects.filter(pk=vendor_profile.pk).update(profile_image=vendor_profile.image.name)
+            vendor_profile.profile_image.name = vendor_profile.image.name
 
         user_profile, _ = UserProfile.objects.get_or_create(user=user)
         user_profile.phone_number = mobile
@@ -1665,9 +1720,10 @@ def vendor_otp_signup_api(request):
         code = f"VEN{vendor_profile.id:03d}"
         display_name = company_name or name
         token_key = _get_or_create_auth_token(user)
+        img_url = _build_absolute_image_url(request, vendor_profile.image or vendor_profile.profile_image)
         response_data = {
             'status': 'success',
-            'message': f"Vendor '{display_name}' registered successfully. Your profile is under verification by admins.",
+            'message': f"Service provider '{display_name}' registered successfully. Your profile is under verification by admins.",
             'token': token_key,
             'token_type': 'Bearer',
             'role': user.role,
@@ -1681,17 +1737,17 @@ def vendor_otp_signup_api(request):
                 'contact': mobile,
                 'mobile': mobile,
                 'email': user.email,
-                'category': category,
                 'location': location,
-                'address': address or 'â€”',
+                'address': address or '—',
                 'vendor_type': vendor_type,
                 'experience': experience,
                 'dob': str(vendor_profile.dob) if vendor_profile.dob else '',
                 'gender': vendor_profile.gender or '',
                 'id_proof': vendor_profile.id_proof or '',
                 'about': vendor_profile.about or '',
-                'profile_image': vendor_profile.profile_image.url if vendor_profile.profile_image else '',
-                'role': 'VENDOR'
+                'image': img_url,
+                'profile_image': img_url,
+                'role': user.role
             }
         }
         return JsonResponse(response_data, status=201)
@@ -1734,15 +1790,13 @@ def vendor_otp_login_api(request):
         if not user.is_active:
             return JsonResponse({'status': 'error', 'message': "Vendor account is suspended or inactive."}, status=403)
 
-        kyc_ok, kyc_msg = _check_vendor_kyc_status(user)
-        if not kyc_ok:
-            return JsonResponse({'status': 'error', 'message': kyc_msg}, status=403)
-
-        if user.role != 'VENDOR' and not user.is_superuser:
+        if user.role not in PROVIDER_ROLES and not user.is_superuser:
             return JsonResponse({
                 'status': 'error',
-                'message': f"Access denied. Account is registered as {user.role}, not a vendor."
+                'message': f"Access denied. Account is registered as {user.role}, not a service provider."
             }, status=403)
+
+        kyc_status, is_verified = _get_provider_kyc_status(user)
 
         # Invalidate the OTP so it cannot be reused
         norm_phone = _normalize_phone(mobile)
@@ -1764,6 +1818,8 @@ def vendor_otp_login_api(request):
             'token': token_key,
             'token_type': 'Bearer',
             'role': user.role,
+            'kyc_status': kyc_status,
+            'is_verified': is_verified,
             'vendor': vendor_data
         }
         return JsonResponse(response_data, status=200)
@@ -1773,262 +1829,6 @@ def vendor_otp_login_api(request):
 
 
 
-@csrf_exempt
-def user_post_job_api(request):
-    """
-    API for Posting a Long-Term Job by a User/Customer.
-    Requires Bearer Token (for POST).
-    URL: /api/user/post-job/ or /api/user/jobs/create/
-    Method: GET (to fetch categories for dropdown) | POST (to submit job)
-    """
-    try:
-        if request.method == 'GET':
-            categories = list(Category.objects.filter(status='active').values('id', 'name', 'service_type'))
-            return JsonResponse({'status': 'success', 'categories': categories}, status=200)
-
-        if request.method != 'POST':
-            return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
-
-        # 1. Authenticate via Bearer token
-        user, error_msg = _get_user_from_bearer_token(request)
-        if not user:
-            return JsonResponse({'status': 'error', 'message': error_msg}, status=401)
-
-        # 2. Check role authorization
-        if user.role not in ['USER', 'CUSTOMER'] and not user.is_superuser:
-            return JsonResponse({
-                'status': 'error',
-                'message': f"Access denied. Only registered users/customers can post jobs (current account role: {user.role})."
-            }, status=403)
-
-        data = _parse_api_request(request)
-
-        # 3. Extract and validate required fields
-        title = (data.get('title') or data.get('work_type') or data.get('category') or 'New Job Requirement').strip()
-        if not title:
-            return JsonResponse({'status': 'error', 'message': "Field 'title' or 'work_type' is required."}, status=400)
-
-        budget_raw = data.get('budget')
-        if budget_raw is None or budget_raw == '':
-            return JsonResponse({'status': 'error', 'message': "Field 'budget' is required."}, status=400)
-
-        try:
-            budget = float(budget_raw)
-            if budget < 0:
-                return JsonResponse({'status': 'error', 'message': "Field 'budget' must be a positive number."}, status=400)
-        except (ValueError, TypeError):
-            return JsonResponse({'status': 'error', 'message': "Field 'budget' must be a valid number."}, status=400)
-
-        # 4. Extract other optional fields
-        description = (data.get('description') or data.get('work_type') or '').strip()
-        maps_url = data.get('maps_url')
-        if maps_url and maps_url not in description:
-            description += f"\nLocation Map: {maps_url}"
-        description = description.strip()
-
-        scope_of_work = (data.get('scope_of_work') or '').strip()
-        materials_details = (data.get('materials_details') or '').strip()
-        additional_requirements = (data.get('additional_requirements') or '').strip()
-        budget_type = (data.get('budget_type') or 'Fixed Price').strip()
-        required_time = (data.get('required_time') or '').strip()
-        shift_availability = (data.get('shift_availability') or 'Full Day (9 AM - 6 PM)').strip()
-        working_hours = (data.get('working_hours') or '').strip()
-        address = (data.get('full_address') or data.get('address') or '').strip()
-        pincode = (data.get('pincode') or '').strip()
-
-        # Required work checklist (handles list or comma-separated string)
-        req_work_raw = data.get('required_work') or data.get('required_work[]')
-        if isinstance(req_work_raw, list):
-            required_work = req_work_raw
-        elif isinstance(req_work_raw, str) and req_work_raw.strip():
-            try:
-                parsed_list = json.loads(req_work_raw)
-                required_work = parsed_list if isinstance(parsed_list, list) else [req_work_raw]
-            except Exception:
-                required_work = [w.strip() for w in req_work_raw.split(',') if w.strip()]
-        else:
-            required_work = []
-
-        # Category resolution (ID or Name)
-        category_obj = None
-        category_param = data.get('category_id') or data.get('category')
-        if category_param:
-            if str(category_param).isdigit():
-                category_obj = Category.objects.filter(id=int(category_param)).first()
-            if not category_obj:
-                category_obj = Category.objects.filter(name__iexact=str(category_param).strip()).first()
-
-        # SubCategory resolution (ID or Name)
-        subcategory_obj = None
-        subcat_param = data.get('subcategory_id') or data.get('subcategory')
-        if subcat_param:
-            if str(subcat_param).isdigit():
-                subcategory_obj = SubCategory.objects.filter(id=int(subcat_param)).first()
-            if not subcategory_obj and category_obj:
-                subcategory_obj = SubCategory.objects.filter(category=category_obj, name__iexact=str(subcat_param).strip()).first()
-            if not subcategory_obj:
-                subcategory_obj = SubCategory.objects.filter(name__iexact=str(subcat_param).strip()).first()
-
-        if subcategory_obj and not category_obj:
-            category_obj = subcategory_obj.category
-
-        if not category_obj:
-            category_obj = Category.objects.filter(status='active').first()
-
-        # Location resolution (ID or City/State/Locality)
-        locality = (data.get('locality') or '').strip()
-        city = (data.get('city') or '').strip()
-        state = (data.get('state') or '').strip()
-        lat_val = data.get('latitude') or data.get('lat')
-        lon_val = data.get('longitude') or data.get('lon') or data.get('long')
-
-        comb = f"{locality} {address} {data.get('location', '')}".lower()
-        if not city:
-            if any(k in comb for k in ['lalpur', 'harmu', 'doranda', 'morabadi', 'bariatu', 'ashok nagar', 'kokar', 'ranchi', 'circular road', 'kanke', 'hehal']):
-                city = "Ranchi"
-                state = state or "Jharkhand"
-            elif any(k in comb for k in ['bandra', 'andheri', 'colaba', 'mumbai', 'bombay', 'dadar', 'borivali', 'kurla', 'bkc', 'thane', 'navi mumbai']):
-                city = "Mumbai"
-                state = state or "Maharashtra"
-            elif any(k in comb for k in ['indiranagar', 'koramangala', 'hsr', 'whitefield', 'jayanagar', 'bengaluru', 'bangalore']):
-                city = "Bengaluru"
-                state = state or "Karnataka"
-            elif any(k in comb for k in ['saket', 'connaught place', 'delhi', 'new delhi', 'dwarka', 'noida']):
-                city = "New Delhi"
-                state = state or "Delhi"
-
-        if not city:
-            city = "Ranchi"
-            state = state or "Jharkhand"
-
-        location_obj = None
-        location_param = data.get('location_id') or data.get('location') or city
-        if location_param:
-            if str(location_param).isdigit():
-                location_obj = Location.objects.filter(id=int(location_param)).first()
-            if not location_obj:
-                location_obj = Location.objects.filter(city__iexact=str(location_param).strip()).first()
-            if not location_obj:
-                location_obj = Location.objects.filter(Q(city__icontains=str(location_param).strip()) | Q(state__icontains=str(location_param).strip())).first()
-        if not location_obj and city:
-            try:
-                location_obj, _ = Location.objects.get_or_create(
-                    city=city,
-                    defaults={'state': state or 'Jharkhand', 'status': 'active'}
-                )
-            except Exception:
-                location_obj = None
-
-        # Dates
-        pref_start_date = data.get('preferred_start_date') or data.get('start') or None
-        exp_completion = data.get('expected_completion') or data.get('expected_completion_date') or None
-
-        latitude = data.get('lat') or data.get('latitude') or None
-        longitude = data.get('long') or data.get('longitude') or None
-        city = (data.get('city') or '').strip()
-        state = (data.get('state') or '').strip()
-
-        # Contact info
-        user_phone = ''
-        try:
-            if hasattr(user, 'user_profile') and user.user_profile.phone_number:
-                user_phone = user.user_profile.phone_number
-        except Exception:
-            pass
-
-        contact_name = (data.get('contact_name') or user.get_full_name() or user.username).strip()
-        contact_mobile = (data.get('contact_mobile') or data.get('contact_phone') or data.get('phone') or user_phone).strip()
-
-        # 5. Create Job record
-        job = Job.objects.create(
-            user=user,
-            title=title,
-            category=category_obj,
-            subcategory=subcategory_obj,
-            description=description,
-            required_work=required_work,
-            scope_of_work=scope_of_work,
-            materials_details=materials_details,
-            additional_requirements=additional_requirements,
-            budget=budget,
-            budget_type=budget_type,
-            preferred_start_date=pref_start_date,
-            expected_completion=exp_completion,
-            required_time=required_time,
-            shift_availability=shift_availability,
-            working_hours=working_hours,
-            locality=locality,
-            city=city,
-            state=state,
-            location=location_obj,
-            latitude=latitude,
-            longitude=longitude,
-            address=address,
-            pincode=pincode,
-            contact_name=contact_name,
-            contact_mobile=contact_mobile,
-            status='open',
-            bids_count=0
-        )
-        uploaded_files = []
-        for key in ['images', 'images[]', 'image', 'image[]', 'photos', 'photos[]']:
-            flist = request.FILES.getlist(key)
-            if flist:
-                uploaded_files.extend(flist)
-        if not uploaded_files and request.FILES:
-            for key in request.FILES:
-                uploaded_files.extend(request.FILES.getlist(key))
-
-        if uploaded_files:
-            job.image = uploaded_files[0]
-            job.save(update_fields=['image'])
-            for img_file in uploaded_files:
-                JobImage.objects.create(job=job, image=img_file)
-
-        job_code = f"JOB-{job.id:04d}"
-        response_data = {
-            'status': 'success',
-            'message': "Job posted successfully",
-            'job': {
-                'id': job.id,
-                'job_code': job_code,
-                'title': job.title,
-                'category': job.category.name if job.category else "General",
-                'category_id': job.category.id if job.category else None,
-                'subcategory': job.subcategory.name if job.subcategory else "",
-                'subcategory_id': job.subcategory.id if job.subcategory else None,
-                'description': job.description or "",
-                'required_work': job.required_work or [],
-                'scope_of_work': job.scope_of_work or "",
-                'materials_details': job.materials_details or "",
-                'additional_requirements': job.additional_requirements or "",
-                'budget': float(job.budget),
-                'budget_type': job.budget_type or "Fixed Price",
-                'preferred_start_date': str(job.preferred_start_date) if job.preferred_start_date else None,
-                'expected_completion': str(job.expected_completion) if job.expected_completion else None,
-                'required_time': job.required_time or "",
-                'shift_availability': job.shift_availability or "",
-                'working_hours': job.working_hours or "",
-                'latitude': float(job.latitude) if job.latitude else None,
-                'longitude': float(job.longitude) if job.longitude else None,
-                'city': job.city or "",
-                'state': job.state or "",
-                'location': f"{job.location.city}, {job.location.state}" if job.location else "",
-                'location_id': job.location.id if job.location else None,
-                'address': job.address or "",
-                'pincode': job.pincode or "",
-                'contact_name': job.contact_name or "",
-                'contact_mobile': job.contact_mobile or "",
-                'status': job.status,
-                'bids_count': job.bids_count,
-                'image': _build_absolute_image_url(request, job.image) if job.image else None,
-                'images': [_build_absolute_image_url(request, ji.image) for ji in job.images.all()],
-                'created_at': job.created_at.strftime("%Y-%m-%d %H:%M:%S")
-            }
-        }
-        return JsonResponse(response_data, status=201)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
 @csrf_exempt
@@ -2036,13 +1836,12 @@ def user_post_job_api(request):
 def user_post_quick_service_api(request):
     """
     Deprecated / Invalid Operation:
-    Customers/Users cannot post Quick Services.
-    - To book an existing Quick Service (15-min fixed price), use POST /api/user/services/book/
-    - To post a custom project requirement for vendor bidding, use POST /api/user/post-job/
+    Customers cannot create service listings.
+    Browse available Home Services via GET /api/services/catalog/ and book via POST /api/services/book-with-slot/.
     """
     return JsonResponse({
         'status': 'error',
-        'message': "Customers cannot post Quick Services. Quick Services are pre-configured catalog services provided by vendors and booked via POST /api/user/services/book/. If you want to post a custom project requirement for bidding, use POST /api/user/post-job/."
+        'message': "Customers cannot create service listings. Browse services via GET /api/services/catalog/ and book via POST /api/services/book-with-slot/."
     }, status=400)
 
 
@@ -2077,8 +1876,10 @@ def _serialize_quick_service(request, qs, vendor_profile=None, reviews_avg=None,
 
     # Vendor profile image
     vendor_image = ''
-    if vendor_profile and vendor_profile.profile_image:
-        vendor_image = _build_absolute_image_url(request, vendor_profile.profile_image)
+    if vendor_profile:
+        vp_img = vendor_profile.image or vendor_profile.profile_image
+        if vp_img:
+            vendor_image = _build_absolute_image_url(request, vp_img)
 
     # Rating from VendorProfile (pre-computed aggregate)
     rating = float(vendor_profile.rating) if vendor_profile and vendor_profile.rating else 0.0
@@ -2129,11 +1930,11 @@ def _serialize_quick_service(request, qs, vendor_profile=None, reviews_avg=None,
         'vendor': {
             'id': vendor.id,
             'name': vendor_name,
+            'image': vendor_image,
             'profile_image': vendor_image,
             'rating': rating,
             'reviews_count': reviews_count,
             'experience': vendor_profile.experience if vendor_profile else 0,
-            'category': vendor_profile.category if vendor_profile else '',
             'location': vendor_profile.location if vendor_profile else '',
             'vendor_type': vendor_profile.vendor_type if vendor_profile else 'vendor',
             'about': vendor_profile.about if vendor_profile and vendor_profile.about else '',
@@ -2180,37 +1981,16 @@ def services_nearby_api(request):
         state = (data.get('state') or request.GET.get('state') or '').strip()
         location_param = (data.get('location') or request.GET.get('location') or '').strip()
 
-        # If user token provided and city/state not in request, infer from user profile
-        user, _ = _get_user_from_bearer_token(request)
-        if user and not city and not state and not lat and not lng and not location_param:
-            vp = getattr(user, 'vendor_profile', None)
-            up = getattr(user, 'user_profile', None)
-            if vp and vp.location:
-                city = vp.location.split(',')[0].strip()
-            elif up and up.city:
-                city = up.city.strip()
-            elif getattr(user, 'assigned_city', None):
-                city = user.assigned_city.strip()
-            if getattr(user, 'assigned_state', None):
-                state = user.assigned_state.strip()
-
-        # Default to platform primary city/state (Ranchi, Jharkhand) if location is omitted
-        # This prevents other cities (Thane, Mumbai, Bangalore) from leaking into default browse response!
-        if not lat and not lng and not city and not state and not location_param:
-            city = 'Ranchi'
-            state = 'Jharkhand'
-
-        # Strictly capped under 10km
+        # Infer location only when coordinates or location string are explicitly supplied by client.
+        # Avoid hiding admin-catalog Home Services that have no city/geo coordinates.
         try:
-            radius = min(float(data.get('radius') or request.GET.get('radius') or 10.0), 10.0)
+            radius = min(float(data.get('radius') or request.GET.get('radius') or 10.0), 50.0)
         except (ValueError, TypeError):
             radius = 10.0
 
-        # Resolve user lat/lng from location or city if coordinates omitted
         from .views import resolve_coordinates_for_location, haversine_distance_km
-        if (not lat or not lng) and (location_param or (city and city.lower() != 'all')):
-            lookup_str = location_param or city
-            coords = resolve_coordinates_for_location(lookup_str, default_coords=None)
+        if (not lat or not lng) and location_param:
+            coords = resolve_coordinates_for_location(location_param, default_coords=None)
             if coords:
                 lat, lng = coords[0], coords[1]
 
@@ -2224,7 +2004,9 @@ def services_nearby_api(request):
         page = int(data.get('page') or request.GET.get('page', 1))
         page_size = min(int(data.get('page_size') or request.GET.get('page_size', 20)), 50)
 
-        qs = QuickService.objects.all().select_related(
+        qs = QuickService.objects.filter(
+            Q(category__isnull=True) | Q(category__service_type__in=['quick_service', 'both'])
+        ).select_related(
             'vendor', 'vendor__vendor_profile', 'category', 'subcategory', 'location'
         )
 
@@ -2433,14 +2215,15 @@ def vendor_public_profile_api(request, vendor_id):
         from .models import ServiceReview
         from django.db.models import Avg, Count
 
-        vendor = User.objects.filter(id=vendor_id, role='VENDOR').first()
+        vendor = User.objects.filter(id=vendor_id, role__in=PROVIDER_ROLES).first()
         if not vendor:
             return JsonResponse({'status': 'error', 'message': 'Vendor not found.'}, status=404)
 
         profile = getattr(vendor, 'vendor_profile', None)
         kyc = getattr(vendor, 'kyc_document', None)
 
-        vendor_image = _build_absolute_image_url(request, profile.profile_image if profile else None)
+        vp_img = (profile.image or profile.profile_image) if profile else None
+        vendor_image = _build_absolute_image_url(request, vp_img)
 
         review_stats = ServiceReview.objects.filter(
             vendor=vendor, status='published'
@@ -2458,8 +2241,8 @@ def vendor_public_profile_api(request, vendor_id):
             'vendor': {
                 'id': vendor.id,
                 'name': (profile.company_name if profile and profile.company_name else None) or vendor.get_full_name() or vendor.username,
+                'image': vendor_image,
                 'profile_image': vendor_image,
-                'category': profile.category if profile else '',
                 'location': profile.location if profile else '',
                 'address': profile.address if profile and profile.address else '',
                 'experience': profile.experience if profile else 0,
@@ -2491,9 +2274,11 @@ def categories_with_services_api(request):
     try:
         from django.db.models import Count
 
-        categories = Category.objects.filter(status='active').annotate(
+        categories = Category.objects.filter(
+            status='active', service_type__in=['quick_service', 'both']
+        ).annotate(
             services_count=Count('quickservice', filter=Q(quickservice__status='active'))
-        ).order_by('-services_count')
+        ).order_by('-services_count', 'name')
 
         cat_data = []
         for cat in categories:
@@ -2524,7 +2309,10 @@ def get_categories_api(request):
     Method: GET
     '''
     if request.method == 'GET':
-        categories = Category.objects.filter(status='active').order_by('name')
+        categories = Category.objects.filter(
+            status='active',
+            service_type__in=['quick_service', 'both'],
+        ).order_by('name')
         cat_data = []
         for c in categories:
             img = _build_absolute_image_url(request, c.image, c.image_url)
@@ -2692,101 +2480,96 @@ def get_vendor_types_api(request):
 
 
 def _authenticate_api_user(request):
-    auth_header = request.headers.get('Authorization', '')
-    if auth_header.startswith('Bearer '):
-        token_key = auth_header.split(' ')[1]
-        token = AuthToken.objects.filter(key=token_key).first()
-        if token:
-            return token.user
-    # Fallback: Django session authentication (for web users logged in via browser)
-    if hasattr(request, 'user') and request.user.is_authenticated:
-        return request.user
-    return None
+    user, _ = _get_user_from_bearer_token(request)
+    return user
 
 @csrf_exempt
 def add_customer_address_api(request):
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
-    
+
     user = _authenticate_api_user(request)
     if not user:
         return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=401)
-        
+
     data = _parse_api_request(request)
-    
+
     required = ['title', 'address_line_1', 'city', 'state', 'pincode']
     for req in required:
-        if not data.get(req):
+        if not str(data.get(req, '')).strip():
             return JsonResponse({'status': 'error', 'message': f'{req} is required'}, status=400)
-            
-    is_default = str(data.get('is_default', 'false')).lower() == 'true'
-    
+
+    lat, lat_err = parse_decimal_coord(data.get('latitude'), 'latitude')
+    if lat_err:
+        return JsonResponse({'status': 'error', 'message': lat_err}, status=400)
+    lng, lng_err = parse_decimal_coord(data.get('longitude'), 'longitude')
+    if lng_err:
+        return JsonResponse({'status': 'error', 'message': lng_err}, status=400)
+
+    has_existing = CustomerAddress.objects.filter(user=user).exists()
+    is_default = (str(data.get('is_default', 'false')).lower() == 'true') or (not has_existing)
+
     if is_default:
         CustomerAddress.objects.filter(user=user).update(is_default=False)
-        
+
     address = CustomerAddress.objects.create(
         user=user,
-        title=data['title'],
-        address_line_1=data['address_line_1'],
-        address_line_2=data.get('address_line_2', ''),
-        city=data['city'],
-        state=data['state'],
-        pincode=data['pincode'],
-        latitude=data.get('latitude') if data.get('latitude') else None,
-        longitude=data.get('longitude') if data.get('longitude') else None,
+        title=str(data['title']).strip(),
+        address_line_1=str(data['address_line_1']).strip(),
+        address_line_2=str(data.get('address_line_2', '') or '').strip(),
+        city=str(data['city']).strip(),
+        state=str(data['state']).strip(),
+        pincode=str(data['pincode']).strip(),
+        latitude=lat,
+        longitude=lng,
         is_default=is_default
     )
-    
-    return JsonResponse({'status': 'success', 'message': 'Address added', 'address_id': address.id})
+
+    return JsonResponse({
+        'status': 'success',
+        'message': 'Address added',
+        'address_id': address.id,
+        'address': serialize_address(address),
+    }, status=201)
 
 @csrf_exempt
 def get_customer_addresses_api(request):
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
-        
+
     user = _authenticate_api_user(request)
     if not user:
         return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=401)
-        
+
     addresses = CustomerAddress.objects.filter(user=user)
-    
-    addr_list = []
-    for a in addresses:
-        addr_list.append({
-            'id': a.id,
-            'title': a.title,
-            'address_line_1': a.address_line_1,
-            'address_line_2': a.address_line_2,
-            'city': a.city,
-            'state': a.state,
-            'pincode': a.pincode,
-            'latitude': float(a.latitude) if a.latitude else None,
-            'longitude': float(a.longitude) if a.longitude else None,
-            'is_default': a.is_default
-        })
-        
-    return JsonResponse({'status': 'success', 'addresses': addr_list})
+    return JsonResponse({
+        'status': 'success',
+        'addresses': [serialize_address(a) for a in addresses],
+    })
 
 @csrf_exempt
 def delete_customer_address_api(request):
-    if request.method != 'POST':
+    if request.method not in ('POST', 'DELETE'):
         return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
-        
+
     user = _authenticate_api_user(request)
     if not user:
         return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=401)
-        
+
     data = _parse_api_request(request)
-    address_id = data.get('address_id')
-    
+    address_id = data.get('address_id') or request.GET.get('address_id')
+
     if not address_id:
         return JsonResponse({'status': 'error', 'message': 'address_id is required'}, status=400)
-        
+
     addr = CustomerAddress.objects.filter(id=address_id, user=user).first()
     if not addr:
         return JsonResponse({'status': 'error', 'message': 'Address not found'}, status=404)
-        
+
+    was_default = addr.is_default
     addr.delete()
+    if was_default:
+        promote_default_address(user)
     return JsonResponse({'status': 'success', 'message': 'Address deleted'})
 
 @csrf_exempt
@@ -2794,14 +2577,10 @@ def update_customer_address_api(request):
     """
     API to update an existing customer address.
     URL: /api/user/address/update/
-    Method: POST
+    Method: POST/PUT/PATCH
     Headers: Authorization: Bearer <token>
-    Params:
-      - address_id (required)
-      - title, address_line_1, address_line_2, city, state, pincode,
-        latitude, longitude, is_default (all optional â€“ only provided fields are updated)
     """
-    if request.method != 'POST':
+    if request.method not in ('POST', 'PUT', 'PATCH'):
         return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
 
     user = _authenticate_api_user(request)
@@ -2818,16 +2597,26 @@ def update_customer_address_api(request):
     if not addr:
         return JsonResponse({'status': 'error', 'message': 'Address not found'}, status=404)
 
-    # Update only the fields that were provided
-    updatable_fields = ['title', 'address_line_1', 'address_line_2', 'city', 'state', 'pincode']
-    for field in updatable_fields:
-        if field in data:
-            setattr(addr, field, data[field])
+    for req_field in ('title', 'address_line_1', 'city', 'state', 'pincode'):
+        if req_field in data:
+            val = str(data[req_field] or '').strip()
+            if not val:
+                return JsonResponse({'status': 'error', 'message': f'{req_field} cannot be blank'}, status=400)
+            setattr(addr, req_field, val)
+
+    if 'address_line_2' in data:
+        addr.address_line_2 = str(data['address_line_2'] or '').strip()
 
     if 'latitude' in data:
-        addr.latitude = data['latitude'] if data['latitude'] else None
+        lat, lat_err = parse_decimal_coord(data['latitude'], 'latitude')
+        if lat_err:
+            return JsonResponse({'status': 'error', 'message': lat_err}, status=400)
+        addr.latitude = lat
     if 'longitude' in data:
-        addr.longitude = data['longitude'] if data['longitude'] else None
+        lng, lng_err = parse_decimal_coord(data['longitude'], 'longitude')
+        if lng_err:
+            return JsonResponse({'status': 'error', 'message': lng_err}, status=400)
+        addr.longitude = lng
 
     if 'is_default' in data:
         is_default = str(data['is_default']).lower() == 'true'
@@ -2840,18 +2629,7 @@ def update_customer_address_api(request):
     return JsonResponse({
         'status': 'success',
         'message': 'Address updated',
-        'address': {
-            'id': addr.id,
-            'title': addr.title,
-            'address_line_1': addr.address_line_1,
-            'address_line_2': addr.address_line_2,
-            'city': addr.city,
-            'state': addr.state,
-            'pincode': addr.pincode,
-            'latitude': float(addr.latitude) if addr.latitude else None,
-            'longitude': float(addr.longitude) if addr.longitude else None,
-            'is_default': addr.is_default
-        }
+        'address': serialize_address(addr),
     })
 
 @csrf_exempt
@@ -2895,7 +2673,7 @@ def top_professionals_api(request):
     queryset = VendorProfile.objects.filter(user__is_active=True).select_related('user').order_by('-rating', '-experience')
 
     if category:
-        queryset = queryset.filter(category__icontains=category)
+        queryset = queryset.filter(user__quickservice__category__name__icontains=category).distinct()
 
     # Geo-distance calculation (strictly under 10km only)
     radius = 10.0
@@ -2937,7 +2715,8 @@ def top_professionals_api(request):
 
     vendors_data = []
     for vp, dist in top_vendors:
-        profile_img_url = _build_absolute_image_url(request, vp.profile_image) if vp.profile_image else ""
+        img_field = vp.image or vp.profile_image
+        profile_img_url = _build_absolute_image_url(request, img_field) if img_field else ""
         
         # Get quick services for this vendor
         qs_list = QuickService.objects.filter(vendor=vp.user, status='active')
@@ -2973,10 +2752,10 @@ def top_professionals_api(request):
             'user_id': vp.user.id,
             'name': vp.user.get_full_name() or vp.company_name or vp.user.username,
             'company_name': vp.company_name or "",
-            'category': vp.category or "",
             'location': vp.location or "",
             'experience_years': vp.experience,
             'rating': float(vp.rating) if vp.rating else 0.0,
+            'image': profile_img_url,
             'profile_image': profile_img_url,
             'vendor_type': vp.vendor_type,
             'about': vp.about or "",
@@ -3030,11 +2809,12 @@ def _serialize_vendor_profile_data(user, request=None):
         city = loc
 
     profile_image_url = ''
-    if vp.profile_image:
+    img_field = vp.image or vp.profile_image
+    if img_field:
         try:
-            profile_image_url = request.build_absolute_uri(vp.profile_image.url) if request else vp.profile_image.url
+            profile_image_url = request.build_absolute_uri(img_field.url) if request else img_field.url
         except Exception:
-            profile_image_url = vp.profile_image.url
+            profile_image_url = img_field.url
 
     kyc_status = 'not_submitted'
     try:
@@ -3057,7 +2837,6 @@ def _serialize_vendor_profile_data(user, request=None):
         'contact': mobile,
         'mobile': mobile,
         'email': user.email or '',
-        'category': vp.category or '',
         'location': vp.location or '',
         'city': city,
         'state': state,
@@ -3072,13 +2851,13 @@ def _serialize_vendor_profile_data(user, request=None):
         'latitude': float(vp.latitude) if vp.latitude else None,
         'longitude': float(vp.longitude) if vp.longitude else None,
         'about': vp.about or '',
+        'image': profile_image_url,
         'profile_image': profile_image_url,
         'rating': float(vp.rating) if vp.rating else 0.0,
-        'available_bids': vp.available_bids if vp.available_bids is not None else 5,
         'kyc_status': kyc_status,
         'registered_date': vp.registered_date.strftime("%Y-%m-%d %H:%M:%S") if vp.registered_date else '',
         'is_online': vp.is_online,
-        'role': 'VENDOR'
+        'role': user.role
     }
 
 
@@ -3102,8 +2881,8 @@ def _handle_vendor_profile_update(request, user, vp):
             return JsonResponse({'status': 'error', 'message': f"Email '{email}' is already in use by another account."}, status=400)
         user.email = email
 
-    # 3. Mobile / Phone number, Category, and Vendor Type cannot be changed by the vendor
-    # (Mobile is primary auth identity; category and vendor type are verified via KYC)
+    # 3. Mobile / Phone number and Vendor Type cannot be changed here
+    # Services carry Service Categories separately from the provider profile
 
     # 4. Update Company Name
     company_name = (data.get('company_name') or '').strip()
@@ -3176,11 +2955,14 @@ def _handle_vendor_profile_update(request, user, vp):
     # 14. Update Profile Image
     profile_image = request.FILES.get('profile_image') or request.FILES.get('image')
     if profile_image:
-        vp.profile_image = profile_image
+        vp.image = profile_image
 
     # Save changes
     user.save()
     vp.save()
+    if profile_image and vp.image:
+        VendorProfile.objects.filter(pk=vp.pk).update(profile_image=vp.image.name)
+        vp.profile_image.name = vp.image.name
 
     return JsonResponse({
         'status': 'success',
@@ -3195,9 +2977,9 @@ def vendor_schedule_api(request):
     user, err = _get_user_from_bearer_token(request)
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
-    if user.role != 'VENDOR' and not user.is_superuser:
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
         return JsonResponse(
-            {'status': 'error', 'message': 'Access denied. Only vendors can manage schedules.'},
+            {'status': 'error', 'message': 'Access denied. Only service providers can manage schedules.'},
             status=403,
         )
 
@@ -3315,8 +3097,8 @@ def vendor_profile_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': "Access denied. Only vendors can access this profile."}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': "Access denied. Only service providers can access this profile."}, status=403)
 
     vp, _ = VendorProfile.objects.get_or_create(user=user)
 
@@ -3348,8 +3130,8 @@ def vendor_edit_profile_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': "Access denied. Only vendors can edit vendor profile."}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': "Access denied. Only service providers can edit profile."}, status=403)
 
     vp, _ = VendorProfile.objects.get_or_create(user=user)
     return _handle_vendor_profile_update(request, user, vp)
@@ -3368,8 +3150,8 @@ def vendor_toggle_online_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
         
-    if user.role != 'VENDOR':
-        return JsonResponse({'status': 'error', 'message': 'Only vendors can toggle online status.'}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': 'Only service providers can toggle online status.'}, status=403)
         
     data = _parse_api_request(request)
     is_online = data.get('is_online')
@@ -3394,9 +3176,9 @@ def vendor_toggle_online_api(request):
     })
 
 
-# 10. VENDOR DASHBOARD & JOBS APIS (Dynamic Mobile App Integration)
+# 10. SERVICE PROVIDER DASHBOARD & BOOKINGS APIS (Dynamic Mobile App Integration)
 
-from .models import Job, QuickService, Bid, PayoutRequest, VendorKYC, VendorProfile
+from .models import QuickService, PayoutRequest, VendorKYC, VendorProfile
 
 
 def _format_time_ago(dt):
@@ -3470,74 +3252,6 @@ def _get_category_or_service_image(category_name='', title='', image_field=None,
     return CATEGORY_IMAGE_MAP['Default']
 
 
-def _serialize_job_summary(job, vendor_user=None, request=None):
-    category_name = _resolve_category_name(job.category, job.title)
-    budget_val = float(job.budget) if job.budget else 0.0
-    locality = job.locality or ""
-    city = job.city or (job.location.city if job.location else "")
-    state = job.state or (job.location.state if job.location else "")
-    loc_display = locality or city or job.address or "Local Area"
-    if locality and city and locality.lower() != city.lower():
-        loc_display = f"{locality}, {city}"
-
-    has_bid = False
-    if vendor_user:
-        has_bid = Bid.objects.filter(job=job, vendor=vendor_user).exists()
-
-    image_url = _get_category_or_service_image(category_name, title=job.title, image_field=job.image, request=request)
-
-    gallery_images = []
-    try:
-        if hasattr(job, 'images'):
-            for img_obj in job.images.all():
-                if img_obj.image:
-                    gallery_images.append(_build_absolute_image_url(request, img_obj.image))
-    except Exception:
-        gallery_images = []
-
-    return {
-        'id': job.id,
-        'job_code': f"JOB{job.id:04d}",
-        'title': job.title,
-        'category': category_name,
-        'category_id': job.category.id if job.category else None,
-        'subcategory': job.subcategory.name if getattr(job, 'subcategory', None) else "",
-        'subcategory_id': job.subcategory.id if getattr(job, 'subcategory', None) else None,
-        'description': job.description or "",
-        'budget': budget_val,
-        'budget_formatted': f"₹{int(budget_val):,}" if budget_val >= 1000 else f"₹{budget_val:.0f}",
-        'budget_type': job.budget_type or "Fixed Budget",
-        'location': loc_display,
-        'city': city,
-        'state': state,
-        'locality': locality,
-        'address': job.address or "",
-        'pincode': job.pincode or "",
-        'latitude': float(job.latitude) if job.latitude else None,
-        'longitude': float(job.longitude) if job.longitude else None,
-        'distance': f"{round(job.distance_km, 1)} km" if getattr(job, 'distance_km', None) is not None else "Nearby",
-        'distance_km': round(job.distance_km, 1) if getattr(job, 'distance_km', None) is not None else None,
-        'time_posted': _format_time_ago(job.created_at),
-        'created_at': job.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-        'urgent': bool(budget_val >= 10000 or (job.title and 'urgent' in job.title.lower())),
-        'bids_count': job.bids_count or job.bids.count(),
-        'max_bids': job.max_bids or 10,
-        'min_bid_amount': float(job.min_bid_amount) if job.min_bid_amount is not None else None,
-        'max_bid_amount': float(job.max_bid_amount) if job.max_bid_amount is not None else None,
-        'scope_of_work': job.scope_of_work or "",
-        'required_work': job.required_work or [],
-        'materials_details': job.materials_details or "",
-        'additional_requirements': job.additional_requirements or "",
-        'preferred_start_date': job.preferred_start_date.isoformat() if job.preferred_start_date else None,
-        'expected_completion': job.expected_completion.isoformat() if job.expected_completion else None,
-        'status': job.status,
-        'customer_name': job.contact_name or (job.user.get_full_name() if job.user else "Customer"),
-        'has_bid': has_bid,
-        'image_url': image_url,
-        'gallery_images': gallery_images
-    }
-
-
 def _serialize_quick_service_summary(qs, vendor_user=None, request=None):
     category_name = _resolve_category_name(qs.category, qs.title)
     base_price = float(qs.base_price) if qs.base_price else 0.0
@@ -3588,12 +3302,12 @@ def vendor_dashboard_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': "Access denied. Only vendors can access vendor dashboard."}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': "Access denied. Only service providers can access this dashboard."}, status=403)
 
     try:
         from .wallet_services import get_or_create_wallet
-        from .models import PayoutRequest, Job, QuickService, Bid, VendorKYC, VendorProfile
+        from .models import PayoutRequest, QuickService, VendorKYC, VendorProfile
         from django.db.models import Sum
 
         vp = getattr(user, 'vendor_profile', None)
@@ -3602,78 +3316,41 @@ def vendor_dashboard_api(request):
 
         wallet = get_or_create_wallet(user)
         kyc = VendorKYC.objects.filter(vendor=user).first()
+        kyc_status = kyc.status if kyc else 'not_submitted'
         pending_payouts_sum = PayoutRequest.objects.filter(vendor=user, status='pending').aggregate(total=Sum('amount'))['total'] or 0
 
-        # Dynamic query for open jobs and quick services
-        open_jobs_qs = Job.objects.filter(status='open').select_related('category', 'location', 'user').order_by('-created_at')
-
-        vendor_city = None
-        vendor_categories = []
-        if vp:
-            if vp.location and vp.location.strip():
-                vendor_city = vp.location.strip().split(',')[0].strip()
-            elif getattr(vp, 'address', None):
-                vendor_city = vp.address.strip().split(',')[0].strip()
-            if vp.category and vp.category.strip():
-                vendor_categories = vp.categories_list
-
-        if vendor_city:
-            city_filter = (
-                Q(location__city__iexact=vendor_city) |
-                Q(city__iexact=vendor_city) |
-                (Q(location__isnull=True) & (Q(address__icontains=vendor_city) | Q(locality__icontains=vendor_city)))
-            )
-            open_jobs_qs = open_jobs_qs.filter(city_filter)
-
-        if vendor_categories:
-            cat_filter = Q()
-            has_general = any(c.lower() in ['other', 'general', 'other / general services', 'general services'] for c in vendor_categories)
-            if has_general:
-                cat_filter |= Q(category__isnull=True) | Q(category__name__icontains='General') | Q(category__name__icontains='Other')
-            for cat_name in vendor_categories:
-                if cat_name.lower() not in ['other', 'general', 'other / general services', 'general services']:
-                    cat_filter |= (
-                        Q(category__name__iexact=cat_name) |
-                        Q(category__name__icontains=cat_name) |
-                        (Q(category__isnull=True) & Q(title__icontains=cat_name))
-                    )
-            open_jobs_qs = open_jobs_qs.filter(cat_filter)
-
-        from .views import is_job_in_vendor_city
-        open_jobs_filtered = [j for j in open_jobs_qs if is_job_in_vendor_city(vp, j, city_radius_km=35.0)[0]]
-
-        active_qs_qs = QuickService.objects.filter(status__in=['active', 'open']).select_related('category', 'location').order_by('-created_at')
-
-        # Bids counts
-        active_bids_count = Bid.objects.filter(vendor=user).exclude(status__in=['rejected', 'completed', 'withdrawn']).count()
-        selected_bids_count = Bid.objects.filter(vendor=user, status='selected').count()
-        completed_bids_count = Bid.objects.filter(vendor=user, status='completed').count()
-
-        # Serialized lists
-        jobs_list = [_serialize_job_summary(j, vendor_user=user, request=request) for j in open_jobs_filtered]
+        active_qs_qs = QuickService.objects.filter(
+            vendor=user,
+            status__in=['active', 'paused'],
+        ).select_related('category', 'location').order_by('-created_at')
         qs_list = [_serialize_quick_service_summary(q, vendor_user=user, request=request) for q in active_qs_qs[:12]]
-
-        # Next Appointment / In-Progress Task
-        next_appointment = None
-        selected_bid = Bid.objects.filter(vendor=user, status='selected').select_related('job', 'quick_service').first()
-        if selected_bid:
-            target = selected_bid.job or selected_bid.quick_service
-            if target:
-                next_appointment = {
-                    'bid_id': selected_bid.id,
-                    'title': target.title,
-                    'amount_formatted': f"â‚¹{int(selected_bid.amount):,}",
-                    'client_name': getattr(target, 'contact_name', None) or (target.user.get_full_name() if hasattr(target, 'user') and target.user else "Client"),
-                    'location': getattr(target, 'locality', None) or getattr(target, 'address', 'Scheduled Location'),
-                    'status': 'Selected / In Progress'
-                }
 
         vendor_data = _serialize_vendor_profile_data(user, request)
 
         my_services_count = QuickService.objects.filter(vendor=user).count()
         vendor_bookings_qs = ServiceBooking.objects.filter(vendor=user).select_related('customer', 'quick_service').order_by('-created_at')
-        pending_bookings_count = vendor_bookings_qs.filter(status='pending').count()
+        pending_bookings_count = vendor_bookings_qs.filter(status__in=['pending', 'assigned']).count()
+        active_bookings_count = vendor_bookings_qs.filter(status__in=['accepted', 'heading', 'in_progress']).count()
+        completed_bookings_count = vendor_bookings_qs.filter(status='completed').count()
         total_bookings_count = vendor_bookings_qs.count()
+
+        next_booking_obj = vendor_bookings_qs.filter(
+            status__in=['assigned', 'accepted', 'heading', 'in_progress']
+        ).order_by('scheduled_date', '-created_at').first()
+        next_booking = None
+        if next_booking_obj:
+            unlocked = booking_contact_unlocked(next_booking_obj)
+            next_booking = {
+                'booking_id': next_booking_obj.id,
+                'booking_code': next_booking_obj.booking_number,
+                'title': next_booking_obj.quick_service.title if next_booking_obj.quick_service else (next_booking_obj.package_name or 'Home Service'),
+                'amount_formatted': f"₹{float(next_booking_obj.total_amount):,.2f}",
+                'customer_name': (next_booking_obj.customer.get_full_name() or next_booking_obj.customer.username) if unlocked else 'Customer',
+                'location': next_booking_obj.service_address if unlocked else 'Revealed upon acceptance',
+                'scheduled_date': str(next_booking_obj.scheduled_date) if next_booking_obj.scheduled_date else '',
+                'time_slot': next_booking_obj.time_slot or '',
+                'status': next_booking_obj.status,
+            }
 
         recent_bookings_data = []
         for b in vendor_bookings_qs[:10]:
@@ -3688,7 +3365,7 @@ def vendor_dashboard_api(request):
             recent_bookings_data.append({
                 'id': b.id,
                 'booking_code': f"BK-{b.id:04d}",
-                'service_title': b.quick_service.title if b.quick_service else (b.package_name or 'Quick Service'),
+                'service_title': b.quick_service.title if b.quick_service else (b.package_name or 'Home Service'),
                 'customer_name': (b.customer.get_full_name() or b.customer.username) if unlocked else 'Customer',
                 'customer_phone': cust_phone,
                 'service_address': b.service_address if unlocked else '',
@@ -3704,10 +3381,10 @@ def vendor_dashboard_api(request):
             'status': 'success',
             'vendor': vendor_data,
             'kyc': {
-                'status': 'approved',
-                'is_verified': True,
+                'status': kyc_status,
+                'is_verified': kyc_status == 'approved',
                 'admin_notes': kyc.admin_notes if (kyc and kyc.admin_notes) else '',
-                'id_type': kyc.get_id_type_display() if kyc else 'Identity Document',
+                'id_type': kyc.get_id_type_display() if kyc else '',
                 'id_number': kyc.id_number if kyc else ''
             },
             'wallet': {
@@ -3721,21 +3398,15 @@ def vendor_dashboard_api(request):
                 'pending_payouts_formatted': f"₹{pending_payouts_sum:,.2f}"
             },
             'stats': {
-                'today_jobs_count': selected_bids_count if selected_bids_count > 0 else (1 if active_bids_count > 0 else 0),
-                'available_jobs_count': open_jobs_qs.count(),
-                'available_qs_count': active_qs_qs.count(),
                 'my_services_count': my_services_count,
                 'pending_bookings_count': pending_bookings_count,
+                'active_bookings_count': active_bookings_count,
+                'completed_bookings_count': completed_bookings_count,
                 'total_bookings_count': total_bookings_count,
                 'bookings_count': total_bookings_count,
-                'remaining_credits': vp.available_bids if vp.available_bids is not None else 5,
-                'active_bids_count': active_bids_count,
-                'selected_jobs_count': selected_bids_count,
-                'completed_work_count': completed_bids_count,
                 'rating': float(vp.rating) if vp.rating else 4.9
             },
-            'next_appointment': next_appointment,
-            'jobs': jobs_list,
+            'next_booking': next_booking,
             'quick_services': qs_list,
             'bookings': recent_bookings_data
         }
@@ -3744,283 +3415,8 @@ def vendor_dashboard_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def vendor_jobs_api(request):
-    """
-    API for Browsing All Available Jobs
-    URL: /api/vendor/jobs/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        data = _parse_api_request(request)
-        jobs_qs = Job.objects.filter(status='open').select_related('category', 'location', 'user').order_by('-created_at')
-
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp and getattr(user, 'role', '') == 'VENDOR':
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        vendor_city = None
-        vendor_categories = []
-        if vp:
-            if vp.location and vp.location.strip():
-                vendor_city = vp.location.strip().split(',')[0].strip()
-            elif getattr(vp, 'address', None):
-                vendor_city = vp.address.strip().split(',')[0].strip()
-            if vp.category and vp.category.strip():
-                vendor_categories = vp.categories_list
-
-        req_state = (request.GET.get('state') or '').strip()
-        req_city = (request.GET.get('city') or '').strip() or vendor_city or 'Ranchi'
-
-        if req_state and req_state.lower() != 'all':
-            jobs_qs = jobs_qs.filter(
-                Q(state__iexact=req_state) |
-                Q(location__state__iexact=req_state) |
-                Q(address__icontains=req_state)
-            )
-
-        if req_city and req_city.lower() != 'all':
-            city_filter = (
-                Q(location__city__iexact=req_city) |
-                Q(city__iexact=req_city) |
-                (Q(location__isnull=True) & (Q(address__icontains=req_city) | Q(locality__icontains=req_city)))
-            )
-            jobs_qs = jobs_qs.filter(city_filter)
-
-        if vendor_categories:
-            cat_filter = Q()
-            has_general = any(c.lower() in ['other', 'general', 'other / general services', 'general services'] for c in vendor_categories)
-            if has_general:
-                cat_filter |= Q(category__isnull=True) | Q(category__name__icontains='General') | Q(category__name__icontains='Other')
-            for cat_name in vendor_categories:
-                if cat_name.lower() not in ['other', 'general', 'other / general services', 'general services']:
-                    cat_filter |= (
-                        Q(category__name__iexact=cat_name) |
-                        Q(category__name__icontains=cat_name) |
-                        (Q(category__isnull=True) & Q(title__icontains=cat_name))
-                    )
-            jobs_qs = jobs_qs.filter(cat_filter)
-
-        search_query = (data.get('search') or data.get('q') or request.GET.get('search') or request.GET.get('q') or '').strip()
-        if search_query:
-            jobs_qs = jobs_qs.filter(
-                Q(title__icontains=search_query) |
-                Q(description__icontains=search_query) |
-                Q(category__name__icontains=search_query) |
-                Q(locality__icontains=search_query) |
-                Q(address__icontains=search_query)
-            )
-
-        category_filter = (data.get('category') or request.GET.get('category') or '').strip()
-        if category_filter:
-            jobs_qs = jobs_qs.filter(category__name__iexact=category_filter)
-
-        from .views import is_job_in_vendor_city
-        filtered_jobs = []
-        for j in jobs_qs:
-            # Strictly under 10km for job browsing
-            is_in_city, dist = is_job_in_vendor_city(vp, j, city_radius_km=10.0)
-            if is_in_city:
-                j.distance_km = dist
-                filtered_jobs.append(j)
-
-        jobs_list = [_serialize_job_summary(j, vendor_user=user, request=request) for j in filtered_jobs]
-        return JsonResponse({
-            'status': 'success',
-            'city': req_city,
-            'state': req_state or None,
-            'count': len(jobs_list),
-            'jobs': jobs_list
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def browse_jobs_api(request):
-    """
-    API to browse available jobs according to city and state (strictly under 10km radius if coordinates provided).
-    URL: /api/jobs/ or /api/jobs/browse/
-    Method: GET
-
-    Query Parameters:
-        city        - Filter by city name (e.g. 'Ranchi')
-        state       - Filter by state name (e.g. 'Jharkhand')
-        lat         - Latitude for 10km radius filter
-        lng         - Longitude for 10km radius filter
-        category_id - Filter by Category ID
-        category    - Filter by Category name
-        search / q  - Search keyword in title, description, category, locality
-        status      - Job status: 'open' (default), 'all'
-        sort        - 'newest' (default), 'budget_desc', 'budget_asc'
-        page        - Page number (default: 1)
-        page_size   - Results per page (default: 20, max: 50)
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    try:
-        data = _parse_api_request(request)
-        lat = data.get('lat') or request.GET.get('lat')
-        lng = data.get('lng') or request.GET.get('lng')
-        city = (data.get('city') or request.GET.get('city') or '').strip()
-        state = (data.get('state') or request.GET.get('state') or '').strip()
-        location_param = (data.get('location') or request.GET.get('location') or '').strip()
-
-        # If user token provided and city/state not in request, infer from user profile
-        user, _ = _get_user_from_bearer_token(request)
-        if user and not city and not state and not lat and not lng and not location_param:
-            vp = getattr(user, 'vendor_profile', None)
-            up = getattr(user, 'user_profile', None)
-            if vp and vp.location:
-                city = vp.location.split(',')[0].strip()
-            elif up and up.city:
-                city = up.city.strip()
-            elif getattr(user, 'assigned_city', None):
-                city = user.assigned_city.strip()
-            if getattr(user, 'assigned_state', None):
-                state = user.assigned_state.strip()
-
-        # Default to platform primary city/state (Ranchi, Jharkhand) if omitted
-        if not lat and not lng and not city and not state and not location_param:
-            city = 'Ranchi'
-            state = 'Jharkhand'
-
-        from .views import resolve_coordinates_for_location, haversine_distance_km
-        if (not lat or not lng) and (location_param or (city and city.lower() != 'all')):
-            lookup_str = location_param or city
-            coords = resolve_coordinates_for_location(lookup_str, default_coords=None)
-            if coords:
-                lat, lng = coords[0], coords[1]
-
-        category_id = data.get('category_id') or request.GET.get('category_id')
-        category = (data.get('category') or request.GET.get('category') or '').strip()
-        search = (data.get('search') or data.get('q') or request.GET.get('search') or request.GET.get('q') or '').strip()
-        status = (data.get('status') or request.GET.get('status') or 'open').strip()
-        sort_by = (data.get('sort') or request.GET.get('sort') or 'newest').strip().lower()
-        page = int(data.get('page') or request.GET.get('page', 1))
-        page_size = min(int(data.get('page_size') or request.GET.get('page_size', 20)), 50)
-
-        jobs_qs = Job.objects.all().select_related('category', 'subcategory', 'location', 'user')
-
-        # Status filter (default: open)
-        if status and status.lower() != 'all':
-            jobs_qs = jobs_qs.filter(status=status)
-
-        # State filter
-        if state and state.lower() != 'all':
-            jobs_qs = jobs_qs.filter(
-                Q(state__iexact=state) |
-                Q(location__state__iexact=state) |
-                Q(address__icontains=state)
-            )
-
-        # City filter (strictly exclude other cities)
-        if city and city.lower() != 'all':
-            jobs_qs = jobs_qs.filter(
-                Q(city__iexact=city) |
-                Q(location__city__iexact=city) |
-                Q(locality__icontains=city) |
-                Q(address__icontains=city)
-            )
-
-        # Category filter
-        if category_id:
-            jobs_qs = jobs_qs.filter(category_id=category_id)
-        elif category:
-            jobs_qs = jobs_qs.filter(category__name__icontains=category)
-
-        # SubCategory filter
-        subcategory_id = data.get('subcategory_id') or request.GET.get('subcategory_id')
-        subcategory = (data.get('subcategory') or request.GET.get('subcategory') or '').strip()
-        if subcategory_id:
-            jobs_qs = jobs_qs.filter(subcategory_id=subcategory_id)
-        elif subcategory:
-            jobs_qs = jobs_qs.filter(subcategory__name__icontains=subcategory)
-
-        # Keyword search
-        if search:
-            jobs_qs = jobs_qs.filter(
-                Q(title__icontains=search) |
-                Q(description__icontains=search) |
-                Q(category__name__icontains=search) |
-                Q(subcategory__name__icontains=search) |
-                Q(locality__icontains=search) |
-                Q(address__icontains=search)
-            )
-
-        # Sorting
-        if sort_by == 'budget_desc':
-            all_jobs = list(jobs_qs.order_by('-budget'))
-        elif sort_by == 'budget_asc':
-            all_jobs = list(jobs_qs.order_by('budget'))
-        else:
-            all_jobs = list(jobs_qs.order_by('-created_at'))
-
-        # Distance calculation & strict 10km filter if coords are available
-        user_lat = float(lat) if lat else None
-        user_lng = float(lng) if lng else None
-        radius = 10.0
-
-        filtered_jobs = []
-        for j in all_jobs:
-            dist = None
-            j_lat = float(j.latitude) if j.latitude else None
-            j_lng = float(j.longitude) if j.longitude else None
-
-            if (j_lat is None or j_lng is None) and (j.locality or j.city or j.location):
-                j_loc_str = (j.locality or '') + ' ' + (j.city or '') + ' ' + (j.location.city if j.location else '')
-                res_coords = resolve_coordinates_for_location(j_loc_str, default_coords=None)
-                if res_coords:
-                    j_lat, j_lng = res_coords[0], res_coords[1]
-
-            if user_lat is not None and user_lng is not None:
-                if j_lat is not None and j_lng is not None:
-                    dist = haversine_distance_km(user_lat, user_lng, j_lat, j_lng)
-                    # Strictly under 10km
-                    if dist is None or dist > radius:
-                        continue
-                else:
-                    continue
-
-            j.distance_km = dist
-            filtered_jobs.append(j)
-
-        if user_lat is not None and user_lng is not None and not sort_by:
-            filtered_jobs.sort(key=lambda x: getattr(x, 'distance_km', None) if getattr(x, 'distance_km', None) is not None else float('inf'))
-
-        total = len(filtered_jobs)
-        start = (page - 1) * page_size
-        end = start + page_size
-        paged_jobs = filtered_jobs[start:end]
-
-        jobs_list = [_serialize_job_summary(j, vendor_user=user, request=request) for j in paged_jobs]
-
-        return JsonResponse({
-            'status': 'success',
-            'total': total,
-            'page': page,
-            'page_size': page_size,
-            'has_more': end < total,
-            'filters': {
-                'city': city or None,
-                'state': state or None,
-                'category': category or None,
-                'category_id': category_id or None,
-            },
-            'jobs': jobs_list
-        }, status=200)
-
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
 @csrf_exempt
@@ -4806,15 +4202,13 @@ def _review_service_title(r):
         return r.booking.quick_service.title
     if r.quick_service:
         return r.quick_service.title
-    if r.job:
-        return r.job.title
     return ''
 
 
 @csrf_exempt
 def vendor_reviews_api(request):
     """
-    API for the vendor's "My Reviews" screen.
+    API for the service provider's "My Reviews" screen.
     URL: /api/vendor/reviews/
     Method: GET
     Header: Authorization: Bearer <token>
@@ -4830,7 +4224,7 @@ def vendor_reviews_api(request):
 
     try:
         qs = ServiceReview.objects.filter(vendor=user, status='published').select_related(
-            'customer', 'booking', 'booking__quick_service', 'quick_service', 'job'
+            'customer', 'booking', 'booking__quick_service', 'quick_service'
         ).order_by('-created_at')
 
         rating_filter = (request.GET.get('rating') or '').strip()
@@ -4889,7 +4283,6 @@ def user_submit_review_api(request):
         review, created = submit_booking_review(
             customer=user,
             booking_id=data.get('booking_id'),
-            job_id=data.get('job_id'),
             rating=data.get('rating'),
             comment=data.get('comment') or data.get('review') or '',
             title=data.get('title') or data.get('review_title') or '',
@@ -4901,7 +4294,6 @@ def user_submit_review_api(request):
             'review': {
                 'id': review.id,
                 'booking_id': review.booking_id,
-                'job_id': review.job_id,
                 'rating': review.rating,
                 'title': review.review_title or '',
                 'comment': review.comment or '',
@@ -4936,12 +4328,16 @@ def user_pending_reviews_api(request):
 
         items = []
         for b in pending:
-            vendor_name = b.vendor.get_full_name() or b.vendor.username
-            vp = getattr(b.vendor, 'vendor_profile', None)
-            if vp and vp.company_name:
-                vendor_name = vp.company_name
+            if b.vendor:
+                vendor_name = b.vendor.get_full_name() or b.vendor.username
+                vp = getattr(b.vendor, 'vendor_profile', None)
+                if vp and vp.company_name:
+                    vendor_name = vp.company_name
+            else:
+                vendor_name = 'Service Provider'
             items.append({
                 'booking_id': b.id,
+                'booking_number': b.booking_number,
                 'service_title': b.quick_service.title if b.quick_service else b.package_name,
                 'vendor_id': b.vendor_id,
                 'vendor_name': vendor_name,
@@ -4955,426 +4351,19 @@ def user_pending_reviews_api(request):
 
 def _vendor_can_see_customer(vendor, customer):
     """
-    A vendor may see a customer's contact details only once a booking with that
-    customer is accepted/completed, or a job of theirs was awarded to the vendor.
-    Non-vendor/customer pairs are unaffected.
+    A service provider may see a customer's contact details only once a booking
+    with that customer has been accepted or completed.
+    Non-provider/customer pairs are unaffected.
     """
-    if vendor.role != 'VENDOR' or customer.role != 'CUSTOMER':
+    if vendor.role not in PROVIDER_ROLES or customer.role not in CUSTOMER_ROLES:
         return True
-    if ServiceBooking.objects.filter(vendor=vendor, customer=customer, status__in=UNLOCKED_BOOKING_STATUSES).exists():
-        return True
-    if Job.objects.filter(user=customer, assigned_vendor=vendor).exists():
-        return True
-    return Bid.objects.filter(job__user=customer, vendor=vendor, status__in=['selected', 'completed']).exists()
+    return ServiceBooking.objects.filter(
+        vendor=vendor,
+        customer=customer,
+        status__in=UNLOCKED_BOOKING_STATUSES,
+    ).exists()
 
 
-@csrf_exempt
-def vendor_send_quotation_api(request):
-    """
-    API for Vendor to Submit a Quotation / Bid on an Opportunity (Job or QuickService).
-    URL: /api/vendor/send-quotation/
-    Method: POST
-    Header: Authorization: Bearer <token>
-    Body:
-      - job_id (optional, int): target Job ID
-      - quick_service_id (optional, int): target QuickService ID
-      - amount (required, float): Vendor quotation / proposed base amount
-      - estimated_time (optional, str): e.g. "2 hours", "1 day"
-      - message / proposal (optional, str): proposal text
-      - attachment (optional, file): file attachment
-    """
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use POST.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only registered vendors can submit quotations.'}, status=403)
-
-    try:
-        from decimal import Decimal
-        from .models import Job, QuickService, Bid, VendorProfile, GlobalSettings, BidCreditTransaction
-
-        data = _parse_api_request(request)
-
-        # Extract parameters (handling multipart POST and JSON)
-        job_id = data.get('job_id') or request.POST.get('job_id')
-        quick_service_id = data.get('quick_service_id') or request.POST.get('quick_service_id')
-
-        amount_raw = data.get('amount') or request.POST.get('amount')
-        if not amount_raw:
-            return JsonResponse({'status': 'error', 'message': 'Quotation amount is required.'}, status=400)
-
-        try:
-            amount_float = float(amount_raw)
-            if amount_float <= 0:
-                raise ValueError()
-        except (ValueError, TypeError):
-            return JsonResponse({'status': 'error', 'message': 'Please provide a valid quotation amount greater than 0.'}, status=400)
-
-        estimated_time = (data.get('estimated_time') or request.POST.get('estimated_time') or 'Standard delivery').strip()
-        proposal = (data.get('proposal') or data.get('message') or request.POST.get('proposal') or request.POST.get('message') or '').strip()
-        attachment = request.FILES.get('attachment')
-
-        # Check vendor profile & bid credits
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp:
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        available_credits = vp.available_bids if vp.available_bids is not None else 0
-        if available_credits <= 0:
-            return JsonResponse({
-                'status': 'error',
-                'message': 'Insufficient bid credits! You have 0 credits remaining. Please recharge your bid credits.'
-            }, status=400)
-
-        # Commission & Tax calculations from GlobalSettings
-        gs = GlobalSettings.objects.first()
-        comm_pct = Decimal(str(gs.platform_commission_percent if gs and gs.platform_commission_percent is not None else '10.00'))
-        cgst_pct = Decimal(str(gs.cgst_percent if gs and gs.cgst_percent is not None else '9.00'))
-        sgst_pct = Decimal(str(gs.sgst_percent if gs and gs.sgst_percent is not None else '9.00'))
-        flat_fee = Decimal(str(gs.platform_flat_fee if gs and gs.platform_flat_fee is not None else '0.00'))
-        tax_mode = gs.tax_calculation_mode if gs and gs.tax_calculation_mode else 'commission_only'
-
-        vendor_base = Decimal(str(amount_float)).quantize(Decimal('0.01'))
-        comm_amount = ((vendor_base * comm_pct) / Decimal('100.00') + flat_fee).quantize(Decimal('0.01'))
-
-        if tax_mode == 'commission_only':
-            cgst_amount = ((comm_amount * cgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-            sgst_amount = ((comm_amount * sgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-        else:
-            taxable_base = vendor_base + comm_amount
-            cgst_amount = ((taxable_base * cgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-            sgst_amount = ((taxable_base * sgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-
-        total_customer = (vendor_base + comm_amount + cgst_amount + sgst_amount).quantize(Decimal('0.01'))
-
-        job = None
-        qs = None
-
-        if job_id:
-            try:
-                job = Job.objects.get(id=int(job_id))
-            except (Job.DoesNotExist, ValueError):
-                return JsonResponse({'status': 'error', 'message': f'Job #{job_id} not found.'}, status=404)
-
-            # Validations on Job
-            if job.status not in ['open', 'Open']:
-                return JsonResponse({'status': 'error', 'message': f'This job is currently {job.status} and not accepting new bids.'}, status=400)
-
-            if job.max_bids and job.bids.count() >= job.max_bids:
-                return JsonResponse({'status': 'error', 'message': f'This job has reached its maximum limit of {job.max_bids} bids.'}, status=400)
-
-            if job.min_bid_amount and amount_float < float(job.min_bid_amount):
-                return JsonResponse({'status': 'error', 'message': f'Minimum quotation amount allowed for this job is â‚¹{int(job.min_bid_amount):,}.'}, status=400)
-
-            if job.max_bid_amount and amount_float > float(job.max_bid_amount):
-                return JsonResponse({'status': 'error', 'message': f'Maximum quotation amount allowed for this job is â‚¹{int(job.max_bid_amount):,}.'}, status=400)
-
-            if Bid.objects.filter(job=job, vendor=user).exists():
-                return JsonResponse({'status': 'error', 'message': 'You have already submitted a quotation for this job.'}, status=400)
-
-        elif quick_service_id:
-            try:
-                qs = QuickService.objects.get(id=int(quick_service_id))
-            except (QuickService.DoesNotExist, ValueError):
-                return JsonResponse({'status': 'error', 'message': f'QuickService #{quick_service_id} not found.'}, status=404)
-
-            if Bid.objects.filter(quick_service=qs, vendor=user).exists():
-                return JsonResponse({'status': 'error', 'message': 'You have already submitted a quotation for this service request.'}, status=400)
-
-        else:
-            return JsonResponse({'status': 'error', 'message': 'Either job_id or quick_service_id must be provided.'}, status=400)
-
-        # Create the Bid / Quotation
-        bid = Bid.objects.create(
-            vendor=user,
-            job=job,
-            quick_service=qs,
-            amount=total_customer,
-            vendor_base_amount=vendor_base,
-            commission_percent_applied=comm_pct,
-            commission_amount=comm_amount,
-            cgst_percent_applied=cgst_pct,
-            cgst_amount=cgst_amount,
-            sgst_percent_applied=sgst_pct,
-            sgst_amount=sgst_amount,
-            flat_fee_amount=flat_fee,
-            total_customer_amount=total_customer,
-            estimated_time=estimated_time,
-            proposal=proposal,
-            message=proposal,
-            attachment=attachment,
-            status='submitted'
-        )
-
-        # Deduct 1 Bid Credit
-        vp.available_bids = max(0, available_credits - 1)
-        vp.save(update_fields=['available_bids'])
-
-        # Increment Job bids count if applicable
-        if job:
-            job.bids_count = job.bids.count()
-            job.save(update_fields=['bids_count'])
-
-        # Log Credit Transaction
-        target_title = job.title if job else (qs.title if qs else 'Service')
-        BidCreditTransaction.objects.create(
-            vendor=user,
-            transaction_type='used',
-            credits=-1,
-            description=f"Quotation placed on {target_title}",
-            related_job=job
-        )
-
-        return JsonResponse({
-            'status': 'success',
-            'message': f'Quotation of â‚¹{int(amount_float):,} submitted successfully! 1 credit deducted ({vp.available_bids} remaining).',
-            'bid_id': bid.id,
-            'remaining_credits': vp.available_bids,
-            'vendor_payout': float(vendor_base),
-            'customer_total': float(total_customer)
-        }, status=201)
-
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-def _serialize_bid_detail(bid, request=None):
-    """
-    Serializes a vendor Bid with all job details, customer contact, mini-map coordinates,
-    and submitted quotation breakdown.
-    """
-    now = timezone.now()
-    diff = now - bid.created_at
-    if diff.days == 0:
-        relative_date = f"Today, {bid.created_at.strftime('%I:%M %p')}"
-    elif diff.days == 1:
-        relative_date = "Yesterday"
-    else:
-        relative_date = f"{diff.days} days ago"
-
-    # Status mapping for Flutter tabs: pending, accepted, rejected
-    if bid.status == 'selected':
-        status_key = 'accepted'
-        status_label = 'Accepted'
-    elif bid.status == 'submitted':
-        status_key = 'pending'
-        status_label = 'Pending'
-    elif bid.status in ['rejected', 'withdrawn']:
-        status_key = 'rejected'
-        status_label = 'Rejected'
-    else:
-        status_key = bid.status
-        status_label = bid.status.title()
-
-    job = bid.job
-    qs = bid.quick_service
-
-    if job:
-        title = job.title
-        description = job.description or 'Professional service required. Inspection and execution by verified specialist.'
-        cat_name = _resolve_category_name(job.category, job.title)
-        image_url = _get_category_or_service_image(cat_name, title=job.title, request=request)
-        address = job.address or '56 Elm St, Kondapur'
-        locality = job.locality or 'Kondapur, Hyderabad'
-        pincode = job.pincode or '500084'
-        lat = float(job.latitude) if job.latitude is not None else 17.4699
-        lng = float(job.longitude) if job.longitude is not None else 78.3578
-        customer_user = job.user
-        customer_name = job.contact_name or (customer_user.get_full_name() if customer_user else '') or (customer_user.username if customer_user else 'Priya Sharma')
-        customer_phone = job.contact_mobile or (getattr(customer_user.user_profile, 'phone_number', '') if hasattr(customer_user, 'user_profile') else '') or '+91 98765 43210'
-        budget_val = float(job.budget) if job.budget else float(bid.amount)
-        preferred_start = job.preferred_start_date.strftime('%b %d, %Y') if job.preferred_start_date else 'Flexible / Immediate'
-        expected_comp = job.expected_completion.strftime('%b %d, %Y') if job.expected_completion else 'Same day'
-        scope_of_work = job.scope_of_work or ''
-        required_work = job.required_work or []
-        materials_details = job.materials_details or 'Standard materials and tools provided by technician.'
-        additional_reqs = job.additional_requirements or 'Customer requested verified professional with safety gear.'
-        job_status = job.status
-    elif qs:
-        title = qs.title
-        description = qs.description or 'Fast and reliable on-demand service.'
-        cat_name = _resolve_category_name(qs.category, qs.title)
-        image_url = _get_category_or_service_image(cat_name, title=qs.title, image_field=qs.image, image_url_str=getattr(qs, 'image_url', None), request=request)
-        address = '56 Elm St, Kondapur'
-        locality = 'Kondapur, Hyderabad'
-        pincode = '500084'
-        lat = 17.4699
-        lng = 78.3578
-        customer_user = None
-        customer_name = 'Priya Sharma'
-        customer_phone = '+91 98765 43210'
-        budget_val = float(qs.base_price) if qs.base_price else float(bid.amount)
-        preferred_start = 'Today'
-        expected_comp = 'Same day'
-        scope_of_work = ''
-        required_work = qs.inclusions or []
-        materials_details = 'Standard service kit included.'
-        additional_reqs = 'Please bring tools.'
-        job_status = qs.status
-    else:
-        title = 'Home Service'
-        description = 'Service requested by customer.'
-        cat_name = 'General'
-        image_url = 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=800&fit=crop'
-        address = '56 Elm St, Kondapur'
-        locality = 'Kondapur, Hyderabad'
-        pincode = '500084'
-        lat = 17.4699
-        lng = 78.3578
-        customer_name = 'Priya Sharma'
-        customer_phone = '+91 98765 43210'
-        budget_val = float(bid.amount)
-        preferred_start = 'Today'
-        expected_comp = 'Within 2 hours'
-        scope_of_work = ''
-        required_work = []
-        materials_details = 'Standard materials.'
-        additional_reqs = ''
-        job_status = 'open'
-
-    base_payout = float(bid.vendor_base_amount) if bid.vendor_base_amount is not None else float(bid.amount)
-    total_cust = float(bid.total_customer_amount) if bid.total_customer_amount is not None else float(bid.amount)
-
-    return {
-        'id': bid.id,
-        'bid_id': bid.id,
-        'job_id': job.id if job else None,
-        'quick_service_id': qs.id if qs else None,
-        'title': title,
-        'category': cat_name,
-        'description': description,
-        'image_url': image_url,
-        'status': status_key,
-        'raw_status': bid.status,
-        'status_label': status_label,
-        'budget': f"â‚¹{int(base_payout):,}",
-        'distance': '1.0 km',
-        'date': relative_date,
-        'created_at': bid.created_at.strftime('%b %d, %Y, %I:%M %p'),
-        'location': address,
-        # Mini-map and location coordinates
-        'map_data': {
-            'latitude': lat,
-            'longitude': lng,
-            'locality': locality,
-            'address': address,
-            'pincode': pincode,
-            'distance': '1.0 km',
-            'static_map_url': f"https://staticmap.openstreetmap.de/staticmap.php?center={lat},{lng}&zoom=15&size=600x300&markers={lat},{lng},ol-marker",
-            'google_maps_url': f"https://www.google.com/maps/search/?api=1&query={lat},{lng}"
-        },
-        # Customer Information & Chat Contact
-        'customer': {
-            'name': customer_name,
-            'phone': customer_phone,
-            'avatar': 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=120&h=120&fit=crop&crop=face',
-            'verified': True,
-            'rating': 4.9,
-            'total_bookings': 14
-        },
-        # Submitted Quotation Details
-        'submitted_quotation': {
-            'vendor_base_amount': base_payout,
-            'formatted_vendor_payout': f"â‚¹{int(base_payout):,}",
-            'commission_percent': float(bid.commission_percent_applied or 10.0),
-            'commission_amount': float(bid.commission_amount or 0.0),
-            'cgst_percent': float(bid.cgst_percent_applied or 9.0),
-            'cgst_amount': float(bid.cgst_amount or 0.0),
-            'sgst_percent': float(bid.sgst_percent_applied or 9.0),
-            'sgst_amount': float(bid.sgst_amount or 0.0),
-            'flat_fee_amount': float(bid.flat_fee_amount or 0.0),
-            'total_customer_amount': total_cust,
-            'formatted_customer_total': f"â‚¹{int(total_cust):,}",
-            'estimated_time': bid.estimated_time or 'Within 2 hours',
-            'proposal': bid.proposal or bid.message or 'I have verified experience and all necessary tools for this job.',
-            'message': bid.message or bid.proposal or '',
-            'attachment_url': bid.attachment.url if bid.attachment else None,
-            'submitted_at': bid.created_at.strftime('%b %d, %Y, %I:%M %p')
-        },
-        # Additional Job Specifications
-        'job_details': {
-            'customer_budget': f"â‚¹{int(budget_val):,}",
-            'preferred_start_date': preferred_start,
-            'expected_completion': expected_comp,
-            'scope_of_work': scope_of_work,
-            'required_work': required_work,
-            'materials_details': materials_details,
-            'additional_requirements': additional_reqs,
-            'job_status': job_status
-        }
-    }
-
-
-@csrf_exempt
-def vendor_bids_api(request):
-    """
-    API for Vendor's Submitted Quotations / Bids
-    URL: /api/vendor/bids/
-    Method: GET
-    Query Params: ?status=pending|accepted|rejected (optional)
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        from .models import Bid
-        bids_qs = Bid.objects.filter(vendor=user).select_related('job', 'job__category', 'job__user', 'quick_service', 'quick_service__category').order_by('-created_at')
-
-        status_filter = request.GET.get('status', '').strip().lower()
-        if status_filter:
-            if status_filter == 'accepted':
-                bids_qs = bids_qs.filter(status='selected')
-            elif status_filter == 'pending':
-                bids_qs = bids_qs.filter(status='submitted')
-            elif status_filter == 'rejected':
-                bids_qs = bids_qs.filter(status__in=['rejected', 'withdrawn'])
-
-        serialized_bids = [_serialize_bid_detail(b, request=request) for b in bids_qs]
-
-        return JsonResponse({
-            'status': 'success',
-            'count': len(serialized_bids),
-            'bids': serialized_bids
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-def vendor_bid_detail_api(request, bid_id):
-    """
-    API for Fetching Single Bid Details
-    URL: /api/vendor/bids/<bid_id>/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        from .models import Bid
-        bid = Bid.objects.select_related('job', 'job__category', 'job__user', 'quick_service', 'quick_service__category').get(id=bid_id, vendor=user)
-        return JsonResponse({
-            'status': 'success',
-            'bid': _serialize_bid_detail(bid, request=request)
-        }, status=200)
-    except Bid.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': 'Quotation/Bid not found.'}, status=404)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 @csrf_exempt
 def book_service_api(request):
@@ -5574,13 +4563,13 @@ def user_bookings_api(request):
         return JsonResponse({'status': 'error', 'message': err}, status=401)
     
     try:
-        from .models import ServiceBooking, Job
-        
-        # 1. Fetch ServiceBookings
+        from .models import ServiceBooking
+
+        # Fetch Customer ServiceBookings
         bookings = ServiceBooking.objects.filter(customer=user).select_related('vendor', 'quick_service', 'review').order_by('-created_at')
         bookings_list = []
         for b in bookings:
-            vendor_name = b.vendor.get_full_name() or b.vendor.username if b.vendor else 'Unknown Vendor'
+            vendor_name = b.vendor.get_full_name() or b.vendor.username if b.vendor else 'Unknown Service Provider'
             vendor_phone = ''
             if b.vendor:
                 if hasattr(b.vendor, 'user_profile') and b.vendor.user_profile:
@@ -5589,7 +4578,7 @@ def user_bookings_api(request):
                     vendor_phone = getattr(b.vendor, 'phone_number', '')
 
             review = getattr(b, 'review', None)
-            
+
             bookings_list.append({
                 'id': b.id,
                 'booking_type': 'quick_service',
@@ -5613,224 +4602,18 @@ def user_bookings_api(request):
                 'review_rating': review.rating if review else None,
                 'review_comment': review.comment if review else '',
                 'created_at': b.created_at.isoformat(),
-                'created_at_dt': b.created_at # for sorting
             })
-            
-        # 2. Fetch Assigned Jobs
-        jobs = Job.objects.filter(user=user, assigned_vendor__isnull=False).select_related('assigned_vendor').prefetch_related('bids')
-        for job in jobs:
-            vendor_name = job.assigned_vendor.get_full_name() or job.assigned_vendor.username if job.assigned_vendor else 'Unknown Vendor'
-            vendor_phone = ''
-            if job.assigned_vendor:
-                if hasattr(job.assigned_vendor, 'user_profile') and job.assigned_vendor.user_profile:
-                    vendor_phone = job.assigned_vendor.user_profile.phone_number or ''
-                if not vendor_phone and hasattr(job.assigned_vendor, 'phone_number'):
-                    vendor_phone = getattr(job.assigned_vendor, 'phone_number', '')
-
-            selected_bid = next((bid for bid in job.bids.all() if bid.status == 'selected'), None)
-            amount = float(selected_bid.display_customer_total) if selected_bid else float(job.budget)
-
-            bookings_list.append({
-                'id': job.id,
-                'booking_type': 'job',
-                'service_title': job.title,
-                'vendor_id': job.assigned_vendor.id if job.assigned_vendor else None,
-                'vendor_name': vendor_name,
-                'vendor_phone': vendor_phone,
-                'package_name': 'Custom Job',
-                'total_amount': amount,
-                'total_price': amount,
-                'scheduled_date': str(job.preferred_start_date) if job.preferred_start_date else '',
-                'scheduled_time': str(job.expected_completion) if job.expected_completion else '',
-                'service_address': job.address or job.locality or '',
-                'status': job.status,
-                'payment_status': 'pending',  # Default for jobs without explicit payment status tracking
-                'review_rating': None,
-                'review_comment': '',
-                'created_at': job.created_at.isoformat(),
-                'created_at_dt': job.created_at
-            })
-
-        # Sort the combined list by created_at_dt descending
-        bookings_list.sort(key=lambda x: x['created_at_dt'], reverse=True)
-        
-        # Remove the temporary datetime object before returning JSON
-        for b in bookings_list:
-            del b['created_at_dt']
 
         return JsonResponse({'status': 'success', 'bookings': bookings_list}, status=200)
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
-def get_user_jobs_api(request):
-    """
-    API for a user to fetch their posted jobs.
-    URL: /api/user/jobs/
-    Method: GET
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
-
-    user = _authenticate_api_user(request)
-    if not user:
-        return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=401)
-        
-    from django.db.models import Count
-    jobs = Job.objects.filter(user=user).select_related('category', 'subcategory', 'location', 'assigned_vendor').annotate(
-        actual_bids_count=Count('bids')
-    ).order_by('-created_at')
-    
-    jobs_data = []
-    for job in jobs:
-        jobs_data.append({
-            'id': job.id,
-            'title': job.title,
-            'category': job.category.name if job.category else None,
-            'category_id': job.category.id if job.category else None,
-            'subcategory': job.subcategory.name if job.subcategory else None,
-            'subcategory_id': job.subcategory.id if job.subcategory else None,
-            'description': job.description,
-            'budget': float(job.budget) if job.budget else 0.0,
-            'budget_type': job.budget_type,
-            'status': job.status,
-            'created_at': job.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-            'location': job.location.city if job.location else job.address,
-            'bids_count': job.actual_bids_count,
-            'assigned_vendor': job.assigned_vendor.get_full_name() or job.assigned_vendor.username if job.assigned_vendor else None,
-            'image': _build_absolute_image_url(request, job.image) if job.image else None,
-            'images': [_build_absolute_image_url(request, ji.image) for ji in job.images.all()]
-        })
-        
-    return JsonResponse({'status': 'success', 'jobs': jobs_data})
 
     
 
-@csrf_exempt
-def get_job_bids_api(request, job_id):
-    """
-    API to fetch bids for a specific job posted by the user.
-    URL: /api/user/jobs/<job_id>/bids/
-    Method: GET
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
-
-    user = _authenticate_api_user(request)
-    if not user:
-        return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=401)
-        
-    try:
-        job = Job.objects.get(id=job_id, user=user)
-    except Job.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': 'Job not found or unauthorized.'}, status=404)
-        
-    bids = Bid.objects.filter(job=job).select_related('vendor', 'vendor__vendor_profile').order_by('-created_at')
-    
-    bids_data = []
-    for bid in bids:
-        vendor_profile = getattr(bid.vendor, 'vendor_profile', None)
-        
-        profile_img_url = ""
-        if vendor_profile and vendor_profile.profile_image:
-            profile_img_url = _build_absolute_image_url(request, vendor_profile.profile_image)
-            
-        bids_data.append({
-            'bid_id': bid.id,
-            'vendor_id': bid.vendor.id,
-            'vendor_name': bid.vendor.get_full_name() or bid.vendor.username,
-            'vendor_company': vendor_profile.company_name if vendor_profile else '',
-            'vendor_rating': float(vendor_profile.rating) if vendor_profile and vendor_profile.rating else 0.0,
-            'profile_image': profile_img_url,
-            'amount': float(bid.amount),
-            'estimated_time': bid.estimated_time,
-            'message': bid.message,
-            'status': bid.status,
-            'created_at': bid.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-        })
-        
-    return JsonResponse({'status': 'success', 'job_status': job.status, 'bids': bids_data})
-
-@csrf_exempt
-def handle_bid_action_api(request):
-    """
-    API to accept or reject a bid.
-    URL: /api/user/bids/action/
-    Method: POST
-    Payload: { 'bid_id': int, 'action': 'accept' | 'reject' }
-    """
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
-
-    user = _authenticate_api_user(request)
-    if not user:
-        return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=401)
-        
-    data = _parse_api_request(request)
-    bid_id = data.get('bid_id')
-    action = data.get('action') # 'accept' or 'reject'
-    
-    if not bid_id or action not in ['accept', 'reject']:
-        return JsonResponse({'status': 'error', 'message': 'Valid bid_id and action (accept/reject) are required.'}, status=400)
-        
-    try:
-        bid = Bid.objects.get(id=bid_id, job__user=user)
-    except Bid.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': 'Bid not found or unauthorized.'}, status=404)
-        
-    job = bid.job
-    
-    if action == 'accept':
-        if job.status == 'selected':
-            return JsonResponse({'status': 'error', 'message': 'A vendor has already been selected for this job.'}, status=400)
-            
-        bid.status = 'selected'
-        bid.save()
-        
-        job.status = 'selected'
-        job.assigned_vendor = bid.vendor
-        job.save()
-        
-        # Reject other pending bids
-        Bid.objects.filter(job=job).exclude(id=bid.id).update(status='rejected')
-        
-        return JsonResponse({'status': 'success', 'message': 'Bid accepted successfully. Vendor has been assigned.'})
-        
-    elif action == 'reject':
-        bid.status = 'rejected'
-        bid.save()
-        return JsonResponse({'status': 'success', 'message': 'Bid rejected successfully.'})
 
 
-@csrf_exempt
-def user_mark_job_complete_api(request, job_id):
-    """
-    API to mark a job as completed by the user.
-    URL: /api/user/jobs/<job_id>/complete/
-    Method: POST
-    """
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed'}, status=405)
 
-    user = _authenticate_api_user(request)
-    if not user:
-        return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=401)
-        
-    try:
-        job = Job.objects.get(id=job_id, user=user)
-    except Job.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': 'Job not found or unauthorized.'}, status=404)
-        
-    if job.status not in ['selected', 'progress']:
-        return JsonResponse({'status': 'error', 'message': f'Job cannot be marked as completed from {job.status} status.'}, status=400)
-        
-    job.status = 'completed'
-    job.save()
-    
-    # Also update the winning bid status
-    if job.assigned_vendor:
-        Bid.objects.filter(job=job, vendor=job.assigned_vendor, status='selected').update(status='completed')
-    
-    return JsonResponse({'status': 'success', 'message': 'Job marked as completed successfully.'})
 
 
 # CHAT & MESSAGING APIS (BEARER TOKEN PROTECTED)
@@ -5856,12 +4639,12 @@ def chat_conversations_api(request):
         received_from = set(Message.objects.filter(receiver=user).values_list('sender_id', flat=True))
         partner_ids = sent_to.union(received_from)
 
-        # If user is a vendor, also include customers who have booked with them
-        if user.role == 'VENDOR':
-            # Only customers whose booking the vendor has accepted (or completed) are listed.
+        # If user is a service provider, also include customers who have booked with them
+        if user.role in PROVIDER_ROLES:
+            # Only customers whose booking the provider has accepted (or completed) are listed.
             customer_ids = set(ServiceBooking.objects.filter(vendor=user, status__in=UNLOCKED_BOOKING_STATUSES).values_list('customer_id', flat=True))
             partner_ids = partner_ids.union(customer_ids)
-        elif user.role == 'CUSTOMER':
+        elif user.role in CUSTOMER_ROLES:
             vendor_ids = set(ServiceBooking.objects.filter(customer=user).values_list('vendor_id', flat=True))
             partner_ids = partner_ids.union(vendor_ids)
 
@@ -5886,9 +4669,10 @@ def chat_conversations_api(request):
             # Avatar and Phone
             avatar_url = ""
             phone = ""
-            if partner.role == 'VENDOR' and hasattr(partner, 'vendor_profile') and partner.vendor_profile:
-                if partner.vendor_profile.profile_image:
-                    avatar_url = _build_absolute_image_url(request, partner.vendor_profile.profile_image)
+            if partner.role in PROVIDER_ROLES and hasattr(partner, 'vendor_profile') and partner.vendor_profile:
+                vp_img = partner.vendor_profile.image or partner.vendor_profile.profile_image
+                if vp_img:
+                    avatar_url = _build_absolute_image_url(request, vp_img)
                 phone = partner.vendor_profile.mobile or ''
             elif hasattr(partner, 'user_profile') and partner.user_profile:
                 if partner.user_profile.profile_image:
@@ -5899,22 +4683,19 @@ def chat_conversations_api(request):
                 phone = ''
 
             display_name = partner.get_full_name() or partner.username
-            if partner.role == 'VENDOR' and hasattr(partner, 'vendor_profile') and partner.vendor_profile and partner.vendor_profile.company_name:
+            if partner.role in PROVIDER_ROLES and hasattr(partner, 'vendor_profile') and partner.vendor_profile and partner.vendor_profile.company_name:
                 display_name = partner.vendor_profile.company_name
 
-            # Service or booking title if applicable
-            job_title = ""
+            # Associated home service title if applicable
+            service_title = ""
             if last_msg and last_msg.quick_service:
-                job_title = last_msg.quick_service.title
-            elif last_msg and last_msg.job:
-                job_title = last_msg.job.title
+                service_title = last_msg.quick_service.title
             else:
-                # Check recent booking
                 recent_booking = ServiceBooking.objects.filter(
                     (Q(vendor=user, customer=partner) | Q(vendor=partner, customer=user))
                 ).select_related('quick_service').order_by('-created_at').first()
                 if recent_booking and recent_booking.quick_service:
-                    job_title = recent_booking.quick_service.title
+                    service_title = recent_booking.quick_service.title
 
             last_message_text = last_msg.content if last_msg else "Tap to start conversation"
             last_message_time = last_msg.created_at.strftime('%I:%M %p').lstrip('0') if last_msg else ""
@@ -5931,7 +4712,7 @@ def chat_conversations_api(request):
                 'last_message_time': last_message_time,
                 'last_message_iso': last_message_iso,
                 'unread_count': unread_count,
-                'job_title': job_title,
+                'service_title': service_title,
                 '_sort_time': sort_time
             })
 
@@ -5975,7 +4756,7 @@ def chat_messages_api(request, other_user_id):
         # Retrieve message history
         messages_qs = Message.objects.filter(
             (Q(sender=user, receiver=partner) | Q(sender=partner, receiver=user))
-        ).select_related('sender', 'receiver', 'quick_service', 'job').order_by('created_at')
+        ).select_related('sender', 'receiver', 'quick_service').order_by('created_at')
 
         messages_list = []
         for m in messages_qs:
@@ -5991,15 +4772,15 @@ def chat_messages_api(request, other_user_id):
                 'created_at': m.created_at.isoformat(),
                 'time_formatted': m.created_at.strftime('%I:%M %p').lstrip('0'),
                 'quick_service_id': m.quick_service_id,
-                'job_id': m.job_id
             })
 
         # Partner profile info
         partner_avatar = ""
         partner_phone = ""
-        if partner.role == 'VENDOR' and hasattr(partner, 'vendor_profile') and partner.vendor_profile:
-            if partner.vendor_profile.profile_image:
-                partner_avatar = _build_absolute_image_url(request, partner.vendor_profile.profile_image)
+        if partner.role in PROVIDER_ROLES and hasattr(partner, 'vendor_profile') and partner.vendor_profile:
+            vp_img = partner.vendor_profile.image or partner.vendor_profile.profile_image
+            if vp_img:
+                partner_avatar = _build_absolute_image_url(request, vp_img)
             partner_phone = partner.vendor_profile.mobile or ''
         elif hasattr(partner, 'user_profile') and partner.user_profile:
             if partner.user_profile.profile_image:
@@ -6010,10 +4791,10 @@ def chat_messages_api(request, other_user_id):
             partner_phone = ''
 
         partner_name = partner.get_full_name() or partner.username
-        if partner.role == 'VENDOR' and hasattr(partner, 'vendor_profile') and partner.vendor_profile and partner.vendor_profile.company_name:
+        if partner.role in PROVIDER_ROLES and hasattr(partner, 'vendor_profile') and partner.vendor_profile and partner.vendor_profile.company_name:
             partner_name = partner.vendor_profile.company_name
 
-        # Associated service / job info if any
+        # Associated service info if any
         service_title = ""
         recent_booking = ServiceBooking.objects.filter(
             (Q(vendor=user, customer=partner) | Q(vendor=partner, customer=user))
@@ -6048,8 +4829,7 @@ def chat_send_message_api(request):
     Body: {
         "receiver_id": int,
         "content": str,
-        "quick_service_id": int (optional),
-        "job_id": int (optional)
+        "quick_service_id": int (optional)
     }
     """
     user, err = _get_user_from_bearer_token(request)
@@ -6061,7 +4841,6 @@ def chat_send_message_api(request):
         receiver_id = data.get('receiver_id')
         content = (data.get('content') or data.get('message') or '').strip()
         quick_service_id = data.get('quick_service_id')
-        job_id = data.get('job_id')
 
         if not receiver_id:
             return JsonResponse({'status': 'error', 'message': 'receiver_id is required.'}, status=400)
@@ -6088,19 +4867,11 @@ def chat_send_message_api(request):
             except (ValueError, TypeError):
                 pass
 
-        job_obj = None
-        if job_id:
-            try:
-                job_obj = Job.objects.filter(id=int(job_id)).first()
-            except (ValueError, TypeError):
-                pass
-
         msg = Message.objects.create(
             sender=user,
             receiver=receiver,
             content=content,
             quick_service=qs_obj,
-            job=job_obj,
             is_read=False
         )
 
@@ -6140,884 +4911,13 @@ def chat_send_message_api(request):
                 'created_at': msg.created_at.isoformat(),
                 'time_formatted': msg.created_at.strftime('%I:%M %p').lstrip('0'),
                 'quick_service_id': msg.quick_service_id,
-                'job_id': msg.job_id
             }
         }, status=201)
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# DYNAMIC BID SYSTEM APIS (DEDICATED ENDPOINTS)
-
-@csrf_exempt
-def bids_create_api(request):
-    """
-    Dedicated API to create and submit a dynamic quotation / bid.
-    URL: /api/bids/create/ or /api/bids/submit/
-    Method: POST
-    Header: Authorization: Bearer <token>
-    Body:
-        job_id (int, optional)
-        quick_service_id (int, optional)
-        amount (float/Decimal, required)
-        estimated_time (str, optional)
-        proposal / message (str, optional)
-        attachment (file, optional)
-    """
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use POST.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Only registered vendors can submit bids.'}, status=403)
-
-    try:
-        data = _parse_api_request(request)
-        job_id = data.get('job_id') or request.POST.get('job_id')
-        quick_service_id = data.get('quick_service_id') or request.POST.get('quick_service_id')
-        amount_raw = data.get('amount') or request.POST.get('amount')
-
-        if not amount_raw:
-            return JsonResponse({'status': 'error', 'message': "Field 'amount' is required."}, status=400)
-
-        try:
-            amount_float = float(amount_raw)
-            if amount_float <= 0:
-                raise ValueError()
-        except (ValueError, TypeError):
-            return JsonResponse({'status': 'error', 'message': 'Please provide a valid bid amount greater than 0.'}, status=400)
-
-        estimated_time = (data.get('estimated_time') or request.POST.get('estimated_time') or 'Within 2 hours').strip()
-        proposal = (data.get('proposal') or data.get('message') or request.POST.get('proposal') or request.POST.get('message') or '').strip()
-        attachment = request.FILES.get('attachment')
-
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp:
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        # Dynamic Credit Verification
-        available_credits = vp.available_bids if vp.available_bids is not None else 0
-        if available_credits <= 0:
-            return JsonResponse({
-                'status': 'error',
-                'error_code': 'INSUFFICIENT_CREDITS',
-                'message': 'Insufficient bid credits! You have 0 credits remaining. Please recharge your bid credits.',
-                'remaining_credits': 0,
-                'recharge_url': '/api/credits/plans/'
-            }, status=403)
-
-        # Dynamic GlobalSettings calculations
-        gs = GlobalSettings.objects.first()
-        comm_pct = Decimal(str(gs.platform_commission_percent if gs and gs.platform_commission_percent is not None else '10.00'))
-        cgst_pct = Decimal(str(gs.cgst_percent if gs and gs.cgst_percent is not None else '9.00'))
-        sgst_pct = Decimal(str(gs.sgst_percent if gs and gs.sgst_percent is not None else '9.00'))
-        flat_fee = Decimal(str(gs.platform_flat_fee if gs and gs.platform_flat_fee is not None else '0.00'))
-        tax_mode = gs.tax_calculation_mode if gs and gs.tax_calculation_mode else 'commission_only'
-
-        vendor_base = Decimal(str(amount_float)).quantize(Decimal('0.01'))
-        comm_amount = ((vendor_base * comm_pct) / Decimal('100.00') + flat_fee).quantize(Decimal('0.01'))
-
-        if tax_mode == 'commission_only':
-            cgst_amount = ((comm_amount * cgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-            sgst_amount = ((comm_amount * sgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-        else:
-            taxable_base = vendor_base + comm_amount
-            cgst_amount = ((taxable_base * cgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-            sgst_amount = ((taxable_base * sgst_pct) / Decimal('100.00')).quantize(Decimal('0.01'))
-
-        total_customer = (vendor_base + comm_amount + cgst_amount + sgst_amount).quantize(Decimal('0.01'))
-
-        job = None
-        qs = None
-        if job_id:
-            try:
-                job = Job.objects.get(id=int(job_id))
-            except (Job.DoesNotExist, ValueError):
-                return JsonResponse({'status': 'error', 'message': f'Job #{job_id} not found.'}, status=404)
-
-            if job.status not in ['open', 'Open']:
-                return JsonResponse({'status': 'error', 'message': f'This job is currently {job.status} and not accepting bids.'}, status=400)
-
-            if job.max_bids and job.bids.count() >= job.max_bids:
-                return JsonResponse({'status': 'error', 'message': f'Job #{job_id} has reached its maximum limit of {job.max_bids} bids.'}, status=400)
-
-            if job.min_bid_amount and amount_float < float(job.min_bid_amount):
-                return JsonResponse({'status': 'error', 'message': f'Minimum quotation allowed is â‚¹{int(job.min_bid_amount):,}.'}, status=400)
-
-            if job.max_bid_amount and amount_float > float(job.max_bid_amount):
-                return JsonResponse({'status': 'error', 'message': f'Maximum quotation allowed is â‚¹{int(job.max_bid_amount):,}.'}, status=400)
-
-            if Bid.objects.filter(job=job, vendor=user).exclude(status='withdrawn').exists():
-                return JsonResponse({'status': 'error', 'message': 'You have already submitted an active bid for this job.'}, status=400)
-
-        elif quick_service_id:
-            try:
-                qs = QuickService.objects.get(id=int(quick_service_id))
-            except (QuickService.DoesNotExist, ValueError):
-                return JsonResponse({'status': 'error', 'message': f'QuickService #{quick_service_id} not found.'}, status=404)
-
-            if Bid.objects.filter(quick_service=qs, vendor=user).exclude(status='withdrawn').exists():
-                return JsonResponse({'status': 'error', 'message': 'You have already submitted an active bid for this service request.'}, status=400)
-        else:
-            return JsonResponse({'status': 'error', 'message': 'Either job_id or quick_service_id is required.'}, status=400)
-
-        # Create Bid record
-        bid = Bid.objects.create(
-            vendor=user,
-            job=job,
-            quick_service=qs,
-            amount=total_customer,
-            vendor_base_amount=vendor_base,
-            commission_percent_applied=comm_pct,
-            commission_amount=comm_amount,
-            cgst_percent_applied=cgst_pct,
-            cgst_amount=cgst_amount,
-            sgst_percent_applied=sgst_pct,
-            sgst_amount=sgst_amount,
-            flat_fee_amount=flat_fee,
-            total_customer_amount=total_customer,
-            estimated_time=estimated_time,
-            proposal=proposal,
-            message=proposal,
-            attachment=attachment,
-            status='submitted'
-        )
-
-        # Deduct 1 credit & log transaction
-        vp.available_bids = max(0, available_credits - 1)
-        vp.save(update_fields=['available_bids'])
-
-        if job:
-            job.bids_count = job.bids.count()
-            job.save(update_fields=['bids_count'])
-
-        target_title = job.title if job else (qs.title if qs else 'Service')
-        BidCreditTransaction.objects.create(
-            vendor=user,
-            transaction_type='used',
-            credits=-1,
-            description=f"Quotation placed on {target_title}",
-            related_job=job
-        )
-
-        return JsonResponse({
-            'status': 'success',
-            'message': f'Bid submitted successfully! 1 credit deducted ({vp.available_bids} remaining).',
-            'bid_id': bid.id,
-            'remaining_credits': vp.available_bids,
-            'vendor_payout': float(vendor_base),
-            'customer_total': float(total_customer),
-            'bid': _serialize_bid_detail(bid, request=request)
-        }, status=201)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-def bids_list_api(request):
-    """
-    Dedicated API to list all bids submitted by the authenticated vendor with dynamic stats.
-    URL: /api/bids/ or /api/bids/my-bids/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    Query: status=pending|accepted|rejected|withdrawn|all, search=...
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        all_user_bids = Bid.objects.filter(vendor=user).select_related(
-            'job', 'job__category', 'job__user', 'quick_service', 'quick_service__category'
-        ).order_by('-created_at')
-
-        # Dynamic Stats
-        total_bids = all_user_bids.count()
-        pending_bids = all_user_bids.filter(status='submitted').count()
-        accepted_bids = all_user_bids.filter(status='selected').count()
-        rejected_bids = all_user_bids.filter(status__in=['rejected', 'withdrawn']).count()
-        potential_earnings = sum(float(b.vendor_base_amount or b.amount) for b in all_user_bids.filter(status__in=['submitted', 'selected']))
-
-        vp = getattr(user, 'vendor_profile', None)
-        remaining_credits = vp.available_bids if vp else 0
-
-        # Filter by status
-        bids_qs = all_user_bids
-        status_filter = request.GET.get('status', '').strip().lower()
-        if status_filter and status_filter != 'all':
-            if status_filter in ['accepted', 'selected']:
-                bids_qs = bids_qs.filter(status='selected')
-            elif status_filter in ['pending', 'submitted']:
-                bids_qs = bids_qs.filter(status='submitted')
-            elif status_filter == 'rejected':
-                bids_qs = bids_qs.filter(status='rejected')
-            elif status_filter == 'withdrawn':
-                bids_qs = bids_qs.filter(status='withdrawn')
-
-        # Filter by search
-        search = request.GET.get('search', '').strip().lower()
-        if search:
-            bids_qs = bids_qs.filter(
-                Q(job__title__icontains=search) |
-                Q(quick_service__title__icontains=search) |
-                Q(proposal__icontains=search)
-            )
-
-        serialized_bids = [_serialize_bid_detail(b, request=request) for b in bids_qs]
-
-        return JsonResponse({
-            'status': 'success',
-            'stats': {
-                'total_bids': total_bids,
-                'pending_bids': pending_bids,
-                'accepted_bids': accepted_bids,
-                'rejected_bids': rejected_bids,
-                'potential_earnings': potential_earnings,
-                'remaining_credits': remaining_credits,
-            },
-            'count': len(serialized_bids),
-            'bids': serialized_bids
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-def bid_detail_api(request, bid_id):
-    """
-    Dedicated API to fetch detailed information of a single bid.
-    URL: /api/bids/<bid_id>/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        # Accessible if user is the bidding vendor, or the customer who posted the job, or admin
-        bid = Bid.objects.select_related(
-            'job', 'job__category', 'job__user', 'quick_service', 'quick_service__category', 'vendor', 'vendor__vendor_profile'
-        ).get(id=bid_id)
-
-        is_owner_vendor = (bid.vendor_id == user.id)
-        is_job_customer = (bid.job and bid.job.user_id == user.id)
-        if not (is_owner_vendor or is_job_customer or user.is_superuser):
-            return JsonResponse({'status': 'error', 'message': 'Unauthorized to view this bid.'}, status=403)
-
-        return JsonResponse({
-            'status': 'success',
-            'bid': _serialize_bid_detail(bid, request=request)
-        }, status=200)
-    except Bid.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': f'Bid #{bid_id} not found.'}, status=404)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-@require_POST
-def bid_withdraw_api(request, bid_id):
-    """
-    Dedicated API for a vendor to withdraw a submitted bid and receive 1 credit refund.
-    URL: /api/bids/<bid_id>/withdraw/
-    Method: POST
-    Header: Authorization: Bearer <token>
-    """
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        bid = Bid.objects.select_related('job', 'quick_service').get(id=bid_id, vendor=user)
-        if bid.status != 'submitted':
-            return JsonResponse({
-                'status': 'error',
-                'message': f"Cannot withdraw bid #{bid_id} because its current status is '{bid.status}'."
-            }, status=400)
-
-        bid.status = 'withdrawn'
-        bid.save(update_fields=['status'])
-
-        # Refund 1 credit to vendor
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp:
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        vp.available_bids = (vp.available_bids or 0) + 1
-        vp.save(update_fields=['available_bids'])
-
-        target_title = bid.job.title if bid.job else (bid.quick_service.title if bid.quick_service else 'Service')
-        BidCreditTransaction.objects.create(
-            vendor=user,
-            transaction_type='refund',
-            credits=1,
-            description=f"Refund for withdrawn quotation #{bid.id} on {target_title}",
-            related_job=bid.job
-        )
-
-        return JsonResponse({
-            'status': 'success',
-            'message': f'Bid #{bid_id} withdrawn successfully. 1 credit has been refunded to your account.',
-            'remaining_credits': vp.available_bids
-        }, status=200)
-    except Bid.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': f'Bid #{bid_id} not found or unauthorized.'}, status=404)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-def job_bids_api(request, job_id):
-    """
-    Dedicated API for job poster (Customer) to view all bids on their job.
-    URL: /api/bids/job/<job_id>/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        job = Job.objects.get(id=job_id)
-        if job.user_id != user.id and not user.is_superuser:
-            return JsonResponse({'status': 'error', 'message': 'Unauthorized to view bids for this job.'}, status=403)
-
-        bids = Bid.objects.filter(job=job).select_related('vendor', 'vendor__vendor_profile').order_by('-created_at')
-        bids_data = []
-        for b in bids:
-            vp = getattr(b.vendor, 'vendor_profile', None)
-            profile_img_url = ""
-            if vp and vp.profile_image:
-                profile_img_url = _build_absolute_image_url(request, vp.profile_image)
-
-            bids_data.append({
-                'bid_id': b.id,
-                'vendor_id': b.vendor.id,
-                'vendor_name': b.vendor.get_full_name() or b.vendor.username,
-                'vendor_company': vp.company_name if vp else '',
-                'vendor_rating': float(vp.rating) if vp and vp.rating else 0.0,
-                'profile_image': profile_img_url,
-                'amount': float(b.amount),
-                'vendor_payout': float(b.vendor_base_amount or b.amount),
-                'estimated_time': b.estimated_time or 'Standard delivery',
-                'proposal': b.proposal or b.message or '',
-                'status': b.status,
-                'created_at': b.created_at.strftime('%Y-%m-%d %H:%M:%S'),
-            })
-
-        return JsonResponse({
-            'status': 'success',
-            'job_id': job.id,
-            'job_title': job.title,
-            'job_status': job.status,
-            'count': len(bids_data),
-            'bids': bids_data
-        }, status=200)
-    except Job.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': f'Job #{job_id} not found.'}, status=404)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-@require_POST
-def bid_action_api(request, bid_id):
-    """
-    Dedicated API for job poster (Customer) to accept or reject a specific bid.
-    URL: /api/bids/<bid_id>/action/
-    Method: POST
-    Header: Authorization: Bearer <token>
-    Payload: { 'action': 'accept' | 'reject' }
-    """
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        data = _parse_api_request(request)
-        action = (data.get('action') or '').strip().lower()
-        if action not in ['accept', 'reject']:
-            return JsonResponse({'status': 'error', 'message': "Field 'action' must be 'accept' or 'reject'."}, status=400)
-
-        bid = Bid.objects.select_related('job', 'job__user').get(id=bid_id)
-        if not bid.job or (bid.job.user_id != user.id and not user.is_superuser):
-            return JsonResponse({'status': 'error', 'message': 'Unauthorized or job not associated with this bid.'}, status=403)
-
-        job = bid.job
-        if action == 'accept':
-            if job.status in ['selected', 'Selected', 'completed', 'Completed']:
-                return JsonResponse({'status': 'error', 'message': f'Job is already {job.status}.'}, status=400)
-
-            bid.status = 'selected'
-            bid.save(update_fields=['status'])
-
-            job.status = 'selected'
-            job.assigned_vendor = bid.vendor
-            job.save(update_fields=['status', 'assigned_vendor'])
-
-            # Reject other pending bids on this job
-            Bid.objects.filter(job=job).exclude(id=bid.id).filter(status='submitted').update(status='rejected')
-
-            return JsonResponse({
-                'status': 'success',
-                'message': f'Bid #{bid.id} accepted. Vendor has been assigned to job #{job.id}.',
-                'job_status': 'selected',
-                'assigned_vendor': bid.vendor.get_full_name() or bid.vendor.username
-            }, status=200)
-
-        elif action == 'reject':
-            bid.status = 'rejected'
-            bid.save(update_fields=['status'])
-            return JsonResponse({'status': 'success', 'message': f'Bid #{bid.id} has been rejected.'}, status=200)
-
-    except Bid.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': f'Bid #{bid_id} not found.'}, status=404)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-# DYNAMIC CREDIT SYSTEM APIS (DEDICATED ENDPOINTS)
-
-@csrf_exempt
-def credit_balance_api(request):
-    """
-    Dedicated API to fetch real-time bid credit balance and statistics for authenticated vendor.
-    URL: /api/credits/balance/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp:
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        txns = BidCreditTransaction.objects.filter(vendor=user)
-        total_purchased = sum(t.credits for t in txns.filter(transaction_type='purchased'))
-        total_used = abs(sum(t.credits for t in txns.filter(transaction_type='used')))
-        total_refunded = sum(t.credits for t in txns.filter(transaction_type='refund'))
-        total_bonus = sum(t.credits for t in txns.filter(transaction_type='bonus'))
-
-        last_txn = txns.order_by('-created_at').first()
-        last_txn_data = None
-        if last_txn:
-            last_txn_data = {
-                'id': last_txn.id,
-                'type': last_txn.transaction_type,
-                'credits': last_txn.credits,
-                'description': last_txn.description,
-                'date': last_txn.created_at.strftime('%d %b %Y, %I:%M %p')
-            }
-
-        curr_credits = vp.available_bids if vp.available_bids is not None else 0
-
-        return JsonResponse({
-            'status': 'success',
-            'vendor_id': user.id,
-            'vendor_code': vp.vendor_code or f"VEN{user.id:03d}",
-            'available_credits': curr_credits,
-            'can_bid': curr_credits > 0,
-            'stats': {
-                'total_purchased': total_purchased,
-                'total_used': total_used,
-                'total_refunded': total_refunded,
-                'total_bonus': total_bonus,
-            },
-            'last_transaction': last_txn_data
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-def credit_plans_api(request):
-    """
-    Dedicated API to fetch dynamic credit plans / packages available for purchase.
-    URL: /api/credits/plans/ or /api/credits/packages/
-    Method: GET
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    try:
-        # Load from database BidPlan
-        db_plans = BidPlan.objects.filter(is_active=True).order_by('order', 'price')
-        plans_list = []
-
-        if db_plans.exists():
-            for p in db_plans:
-                orig_price = float(p.original_price) if p.original_price else None
-                cur_price = float(p.price)
-                discount_pct = round(((orig_price - cur_price) / orig_price) * 100) if (orig_price and orig_price > cur_price) else 0
-
-                plans_list.append({
-                    'id': p.id,
-                    'package_id': str(p.id),
-                    'name': p.name,
-                    'tagline': p.tagline or f"{p.credits} Bids Pack",
-                    'credits': p.credits,
-                    'price': cur_price,
-                    'original_price': orig_price,
-                    'discount_percent': discount_pct,
-                    'cost_per_credit': float(p.cost_per_bid),
-                    'is_popular': p.is_popular,
-                    'features': [
-                        f"{p.credits} Bid Credits",
-                        "Credits never expire",
-                        "Use on any open customer job",
-                        "Instant account activation"
-                    ]
-                })
-        else:
-            # Dynamic fallback standard plans
-            plans_list = [
-                {
-                    'id': 1,
-                    'package_id': 'starter',
-                    'name': 'Starter Pack',
-                    'tagline': '5 bids for â‚¹100',
-                    'credits': 5,
-                    'price': 100.0,
-                    'original_price': 150.0,
-                    'discount_percent': 33,
-                    'cost_per_credit': 20.0,
-                    'is_popular': False,
-                    'features': ['5 Bid Credits', 'Credits never expire', 'Use on any open job', 'Instant activation']
-                },
-                {
-                    'id': 2,
-                    'package_id': 'value',
-                    'name': 'Value Pack',
-                    'tagline': '10 bids for â‚¹200',
-                    'credits': 10,
-                    'price': 200.0,
-                    'original_price': 300.0,
-                    'discount_percent': 33,
-                    'cost_per_credit': 20.0,
-                    'is_popular': True,
-                    'features': ['10 Bid Credits', 'Credits never expire', 'Best value for active pros', 'Instant activation']
-                },
-                {
-                    'id': 3,
-                    'package_id': 'pro',
-                    'name': 'Pro Contractor Pack',
-                    'tagline': '30 bids for â‚¹500',
-                    'credits': 30,
-                    'price': 500.0,
-                    'original_price': 750.0,
-                    'discount_percent': 33,
-                    'cost_per_credit': 16.67,
-                    'is_popular': False,
-                    'features': ['30 Bid Credits', 'Credits never expire', 'Lowest price per bid', 'Priority placement badge']
-                }
-            ]
-
-        return JsonResponse({
-            'status': 'success',
-            'count': len(plans_list),
-            'plans': plans_list
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-@require_POST
-def credit_purchase_api(request):
-    """
-    Dedicated API to dynamically purchase a credit plan or package.
-    URL: /api/credits/purchase/ or /api/vendor/bid-credits/purchase/
-    Method: POST
-    Header: Authorization: Bearer <token>
-    Payload: {
-        "plan_id": int | str,
-        "payment_method": str (optional, default "UPI"),
-        "transaction_id": str (optional),
-        "credits": int (optional fallback),
-        "amount": float (optional fallback)
-    }
-    """
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Only registered vendors can purchase bid credits.'}, status=403)
-
-    try:
-        data = _parse_api_request(request)
-        plan_id = data.get('plan_id') or data.get('package_id')
-        payment_method = data.get('payment_method') or 'UPI'
-        txn_ref = data.get('transaction_id') or f"PAY_{random.randint(100000, 999999)}"
-
-        credits_to_add = None
-        price_charged = None
-        plan_name = "Custom Credits Package"
-
-        # 1. Try finding from BidPlan table
-        if plan_id:
-            try:
-                p = BidPlan.objects.filter(id=int(plan_id)).first()
-                if p:
-                    credits_to_add = p.credits
-                    price_charged = float(p.price)
-                    plan_name = p.name
-            except (ValueError, TypeError):
-                key = str(plan_id).lower().strip()
-                if key == 'starter':
-                    credits_to_add, price_charged, plan_name = 5, 100.0, "Starter Pack"
-                elif key == 'value':
-                    credits_to_add, price_charged, plan_name = 10, 200.0, "Value Pack"
-                elif key == 'pro':
-                    credits_to_add, price_charged, plan_name = 30, 500.0, "Pro Contractor Pack"
-
-        # 2. Fallback to direct credits and amount in payload
-        if credits_to_add is None:
-            raw_c = data.get('credits')
-            raw_a = data.get('amount')
-            if raw_c and raw_a:
-                credits_to_add = int(raw_c)
-                price_charged = float(raw_a)
-                plan_name = f"{credits_to_add} Credits Top-up"
-
-        if not credits_to_add or credits_to_add <= 0:
-            return JsonResponse({'status': 'error', 'message': 'Valid plan_id or credits count is required.'}, status=400)
-
-        price_charged = price_charged or float(credits_to_add * 20.0)
-
-        # Log Subscription
-        sub = Subscription.objects.create(
-            vendor=user,
-            package_name=f"{plan_name} ({credits_to_add} Credits)",
-            amount=Decimal(str(price_charged)).quantize(Decimal('0.01')),
-            credits_added=credits_to_add,
-            status='success'
-        )
-
-        # Update Vendor Profile credits
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp:
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        current_val = vp.available_bids if vp.available_bids is not None else 0
-        new_val = current_val + credits_to_add
-        vp.available_bids = new_val
-        vp.save(update_fields=['available_bids'])
-
-        # Record BidCreditTransaction
-        txn = BidCreditTransaction.objects.create(
-            vendor=user,
-            transaction_type='purchased',
-            credits=credits_to_add,
-            description=f"Purchased {plan_name} via {payment_method} ({txn_ref})",
-            related_subscription=sub
-        )
-
-        return JsonResponse({
-            'status': 'success',
-            'message': f'Payment of â‚¹{int(price_charged):,} successful! {credits_to_add} bid credits added to your account instantly.',
-            'credits_added': credits_to_add,
-            'remaining_credits': new_val,
-            'amount_paid': price_charged,
-            'transaction_id': txn.id,
-            'subscription_id': sub.id
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-def credit_transactions_api(request):
-    """
-    Dedicated API to fetch transaction history of credits for authenticated vendor.
-    URL: /api/credits/transactions/ or /api/credits/history/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    Query: type=all|purchased|used|refund|bonus, limit=50
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        txns_qs = BidCreditTransaction.objects.filter(vendor=user).select_related('related_job', 'related_subscription').order_by('-created_at')
-
-        type_filter = request.GET.get('type', '').strip().lower()
-        if type_filter and type_filter != 'all':
-            txns_qs = txns_qs.filter(transaction_type=type_filter)
-
-        try:
-            limit = int(request.GET.get('limit', 50))
-        except (ValueError, TypeError):
-            limit = 50
-
-        txns_qs = txns_qs[:limit]
-
-        transactions_data = []
-        for t in txns_qs:
-            transactions_data.append({
-                'id': t.id,
-                'transaction_type': t.transaction_type,
-                'type_label': t.get_transaction_type_display(),
-                'credits': t.credits,
-                'is_addition': t.credits > 0,
-                'description': t.description,
-                'related_job_id': t.related_job_id,
-                'related_job_title': t.related_job.title if t.related_job else None,
-                'created_at': t.created_at.isoformat(),
-                'formatted_date': t.created_at.strftime('%d %b %Y, %I:%M %p')
-            })
-
-        vp = getattr(user, 'vendor_profile', None)
-        curr_balance = vp.available_bids if vp else 0
-
-        return JsonResponse({
-            'status': 'success',
-            'current_balance': curr_balance,
-            'count': len(transactions_data),
-            'transactions': transactions_data
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-@require_POST
-def credit_claim_bonus_api(request):
-    """
-    Dedicated API to claim initial registration / welcome bonus credits.
-    URL: /api/credits/claim-bonus/
-    Method: POST
-    Header: Authorization: Bearer <token>
-    """
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        already_claimed = BidCreditTransaction.objects.filter(vendor=user, transaction_type='bonus').exists()
-        if already_claimed:
-            return JsonResponse({
-                'status': 'error',
-                'message': 'Welcome bonus credits have already been claimed on this account.'
-            }, status=400)
-
-        gs = GlobalSettings.objects.first()
-        bonus_credits = gs.free_starter_bids if (gs and gs.free_starter_bids) else 5
-
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp:
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        vp.available_bids = (vp.available_bids or 0) + bonus_credits
-        vp.save(update_fields=['available_bids'])
-
-        txn = BidCreditTransaction.objects.create(
-            vendor=user,
-            transaction_type='bonus',
-            credits=bonus_credits,
-            description="Welcome bonus credits on registration"
-        )
-
-        return JsonResponse({
-            'status': 'success',
-            'message': f'Congratulations! {bonus_credits} free starter bid credits have been credited to your account.',
-            'credits_claimed': bonus_credits,
-            'remaining_credits': vp.available_bids,
-            'transaction_id': txn.id
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-@csrf_exempt
-def credit_summary_api(request):
-    """
-    Dedicated API to fetch comprehensive credit summary, stats, and top-up recommendations.
-    URL: /api/credits/summary/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        vp = getattr(user, 'vendor_profile', None)
-        if not vp:
-            vp, _ = VendorProfile.objects.get_or_create(user=user)
-
-        txns = BidCreditTransaction.objects.filter(vendor=user).order_by('-created_at')
-
-        recent_txns = []
-        for t in txns[:5]:
-            recent_txns.append({
-                'id': t.id,
-                'type': t.transaction_type,
-                'credits': t.credits,
-                'is_addition': t.credits > 0,
-                'description': t.description,
-                'date': t.created_at.strftime('%d %b %Y, %I:%M %p')
-            })
-
-        balance = vp.available_bids if vp.available_bids is not None else 0
-        total_purchased = sum(t.credits for t in txns.filter(transaction_type='purchased'))
-        total_used = abs(sum(t.credits for t in txns.filter(transaction_type='used')))
-
-        db_plans = BidPlan.objects.filter(is_active=True).order_by('order', 'price')
-        plans = []
-        for p in db_plans:
-            plans.append({
-                'id': p.id,
-                'name': p.name,
-                'credits': p.credits,
-                'price': float(p.price),
-                'cost_per_credit': float(p.cost_per_bid),
-                'is_popular': p.is_popular
-            })
-
-        return JsonResponse({
-            'status': 'success',
-            'balance': balance,
-            'can_bid': balance > 0,
-            'stats': {
-                'total_purchased': total_purchased,
-                'total_used': total_used,
-            },
-            'recent_transactions': recent_txns,
-            'available_plans': plans
-        }, status=200)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
-# DYNAMIC QUICK SERVICE COMPLETION, UPI QR & REVENUE SPLIT APIS
+# HOME SERVICE COMPLETION, UPI QR & REVENUE SPLIT APIS
 
 def _generate_upi_qr_base64(upi_string):
     """
@@ -7501,7 +5401,6 @@ def vendor_wallet_transactions_api(request):
                 'date': t.created_at.strftime('%d %b %Y, %I:%M %p'),
                 'formatted_date': t.created_at.strftime('%d %b %Y, %I:%M %p'),
                 'related_service_id': t.related_quick_service_id,
-                'related_job_id': t.related_job_id,
                 'created_at': t.created_at.isoformat(),
             })
 
@@ -7513,8 +5412,6 @@ def vendor_wallet_transactions_api(request):
         }, status=200)
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
-
 
 
 
@@ -7676,12 +5573,22 @@ def user_update_profile_api(request):
     except Exception:
         profile = UserProfile.objects.create(user=user)
 
+    if 'name' in data and 'first_name' not in data:
+        full = str(data.get('name', '')).strip()
+        if full:
+            parts = full.split(None, 1)
+            user.first_name = parts[0]
+            if len(parts) > 1 and 'last_name' not in data:
+                user.last_name = parts[1]
     if 'first_name' in data:
-        user.first_name = data.get('first_name', '').strip()
+        user.first_name = str(data.get('first_name', '')).strip()
     if 'last_name' in data:
-        user.last_name = data.get('last_name', '').strip()
+        user.last_name = str(data.get('last_name', '')).strip()
     if 'email' in data:
-        user.email = data.get('email', '').strip()
+        email = str(data.get('email', '')).strip()
+        if email and User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
+            return JsonResponse({'status': 'error', 'message': f"Email '{email}' is already registered."}, status=400)
+        user.email = email
     user.save(update_fields=['first_name', 'last_name', 'email'])
 
     if 'phone_number' in data:
@@ -7715,12 +5622,12 @@ def user_update_profile_api(request):
     })
 
 
-# PHASE 1 APIS: USER DASHBOARD, VENDOR SELECTED JOBS, VENDOR KYC
+# CUSTOMER DASHBOARD & SERVICE PROVIDER KYC APIS
 
 @csrf_exempt
 def user_dashboard_api(request):
     """
-    API for User (Customer) Dashboard Data
+    API for Customer Dashboard Data
     URL: /api/user/dashboard/
     Method: GET
     Header: Authorization: Bearer <token>
@@ -7732,73 +5639,32 @@ def user_dashboard_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'USER' and not user.is_superuser and user.role != 'ADMIN':
+    if user.role not in ('USER', 'CUSTOMER', 'ADMIN') and not user.is_superuser:
         return JsonResponse({'status': 'error', 'message': 'Access denied. Only customers can access user dashboard.'}, status=403)
 
     try:
-        from django.db.models import Sum, Count
-        from .models import Job, ServiceBooking, Bid
+        from django.db.models import Sum
+        from .models import ServiceBooking, ProductOrder
 
-        user_jobs = Job.objects.filter(user=user)
         user_bookings = ServiceBooking.objects.filter(customer=user)
+        user_orders = ProductOrder.objects.filter(customer=user)
 
-        active_jobs_count = user_jobs.filter(status__in=['open', 'progress', 'selected']).count()
-        active_bookings_count = user_bookings.filter(status__in=['pending', 'accepted']).count()
-        pending_bids_count = Bid.objects.filter(
-            job__user=user,
-            job__status__in=['open', 'progress', 'selected'],
-            status='submitted'
-        ).count()
-        selected_vendors_count = user_jobs.filter(assigned_vendor__isnull=False).values('assigned_vendor').distinct().count()
-        completed_jobs_count = user_jobs.filter(status='completed').count()
+        active_bookings_count = user_bookings.filter(status__in=['pending', 'assigned', 'accepted', 'heading', 'in_progress']).count()
         completed_bookings_count = user_bookings.filter(status='completed').count()
+        active_orders_count = user_orders.exclude(order_status__in=['DELIVERED', 'CANCELLED', 'RETURNED']).count()
+        completed_orders_count = user_orders.filter(order_status='DELIVERED').count()
 
-        # Total spent: completed bookings total_amount + completed jobs selected bid amounts
         bookings_spent = user_bookings.filter(status='completed').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
-        jobs_spent = Bid.objects.filter(
-            job__user=user,
-            job__status='completed',
-            status='selected'
-        ).aggregate(total=Sum('total_customer_amount'))['total'] or Decimal('0.00')
-        if not jobs_spent:
-            jobs_spent = Bid.objects.filter(
-                job__user=user,
-                job__status='completed',
-                status='selected'
-            ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
-        total_spent = float(bookings_spent + jobs_spent)
+        orders_spent = user_orders.filter(payment_status='PAID').aggregate(total=Sum('total_amount'))['total'] or Decimal('0.00')
+        total_spent = float(bookings_spent + orders_spent)
 
-        # Recent jobs (last 5)
-        recent_jobs_qs = user_jobs.select_related('category', 'assigned_vendor', 'location').annotate(
-            actual_bids_count=Count('bids')
-        ).order_by('-created_at')[:5]
-
-        recent_jobs_data = []
-        for job in recent_jobs_qs:
-            job_image_url = ""
-            if job.image:
-                job_image_url = _build_absolute_image_url(request, job.image)
-            recent_jobs_data.append({
-                'id': job.id,
-                'title': job.title,
-                'category': job.category.name if job.category else None,
-                'budget': float(job.budget) if job.budget else 0.0,
-                'budget_type': job.budget_type or 'Fixed',
-                'status': job.status,
-                'city': job.city or (job.location.city if job.location else ''),
-                'bids_count': job.actual_bids_count,
-                'assigned_vendor': (job.assigned_vendor.get_full_name() or job.assigned_vendor.username) if job.assigned_vendor else None,
-                'image': job_image_url,
-                'created_at': job.created_at.strftime("%Y-%m-%d %H:%M:%S")
-            })
-
-        # Recent bookings (last 5)
         recent_bookings_qs = user_bookings.select_related('vendor', 'quick_service').order_by('-created_at')[:5]
         recent_bookings_data = []
         for b in recent_bookings_qs:
-            vendor_name = (b.vendor.get_full_name() or b.vendor.username) if b.vendor else 'Unknown'
+            vendor_name = (b.vendor.get_full_name() or b.vendor.username) if b.vendor else 'Unassigned'
             recent_bookings_data.append({
                 'id': b.id,
+                'booking_number': b.booking_number,
                 'service_title': b.quick_service.title if b.quick_service else 'Service',
                 'package_name': b.package_name,
                 'vendor_name': vendor_name,
@@ -7812,94 +5678,18 @@ def user_dashboard_api(request):
         return JsonResponse({
             'status': 'success',
             'data': {
-                'active_jobs_count': active_jobs_count,
                 'active_bookings_count': active_bookings_count,
-                'pending_bids_count': pending_bids_count,
-                'selected_vendors_count': selected_vendors_count,
-                'completed_jobs_count': completed_jobs_count,
                 'completed_bookings_count': completed_bookings_count,
+                'active_orders_count': active_orders_count,
+                'completed_orders_count': completed_orders_count,
                 'total_spent': total_spent,
-                'recent_jobs': recent_jobs_data,
-                'recent_bookings': recent_bookings_data
+                'recent_bookings': recent_bookings_data,
             }
         })
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def vendor_selected_jobs_api(request):
-    """
-    API for Vendor Selected Jobs (Jobs where this vendor was chosen)
-    URL: /api/vendor/selected-jobs/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    if user.role != 'VENDOR' and not user.is_superuser and user.role != 'ADMIN':
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only vendors can view selected jobs.'}, status=403)
-
-    try:
-        from .models import Job
-
-        jobs_qs = Job.objects.filter(assigned_vendor=user).select_related(
-            'category', 'user', 'location'
-        ).prefetch_related('bids').order_by('-created_at')
-
-        jobs_list = []
-        for job in jobs_qs:
-            winning_bid = job.bids.filter(vendor=user, status='selected').first()
-            if not winning_bid:
-                winning_bid = job.bids.filter(vendor=user).order_by('-created_at').first()
-
-            bid_amount = float(winning_bid.amount) if winning_bid else float(job.budget or 0.0)
-
-            customer = job.user
-            customer_name = job.contact_name or customer.get_full_name() or customer.username
-            customer_phone = job.contact_mobile or ''
-            if not customer_phone and hasattr(customer, 'user_profile') and customer.user_profile:
-                customer_phone = customer.user_profile.phone_number or ''
-
-            site_address = job.address or job.locality or ''
-
-            image_url = ""
-            if job.image:
-                image_url = _build_absolute_image_url(request, job.image)
-
-            jobs_list.append({
-                'job_id': job.id,
-                'title': job.title,
-                'category': job.category.name if job.category else 'General',
-                'budget': float(job.budget) if job.budget else 0.0,
-                'budget_type': job.budget_type or 'Fixed',
-                'status': job.status,
-                'bid_amount': bid_amount,
-                'customer_name': customer_name,
-                'customer_phone': customer_phone,
-                'site_address': site_address,
-                'locality': job.locality or '',
-                'city': job.city or (job.location.city if job.location else ''),
-                'state': job.state or (job.location.state if job.location else ''),
-                'pincode': job.pincode or '',
-                'image': image_url,
-                'started_at': str(job.preferred_start_date) if job.preferred_start_date else None,
-                'expected_completion': str(job.expected_completion) if job.expected_completion else None,
-                'created_at': job.created_at.strftime("%Y-%m-%d %H:%M:%S")
-            })
-
-        return JsonResponse({
-            'status': 'success',
-            'count': len(jobs_list),
-            'data': jobs_list
-        })
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
 @csrf_exempt
@@ -7917,8 +5707,8 @@ def vendor_kyc_submit_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only vendors can submit KYC.'}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': 'Access denied. Only service providers can submit KYC.'}, status=403)
 
     try:
         from .models import VendorKYC
@@ -7996,8 +5786,8 @@ def vendor_kyc_status_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only vendors can view KYC status.'}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': 'Access denied. Only service providers can view KYC status.'}, status=403)
 
     try:
         from .models import VendorKYC
@@ -8047,7 +5837,7 @@ def vendor_kyc_status_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# PHASE 2 APIS: VENDOR PAYOUTS, DISPUTES, JOB COMPLETION PROOF
+# SERVICE PROVIDER PAYOUTS & DISPUTES APIS
 
 @csrf_exempt
 def vendor_payout_request_api(request):
@@ -8064,8 +5854,8 @@ def vendor_payout_request_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only vendors can request payouts.'}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': 'Access denied. Only service providers can request payouts.'}, status=403)
 
     try:
         from .wallet_services import request_payout
@@ -8145,8 +5935,8 @@ def vendor_payout_history_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only vendors can view payout history.'}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': 'Access denied. Only service providers can view payout history.'}, status=403)
 
     try:
         from .models import PayoutRequest
@@ -8192,7 +5982,7 @@ def dispute_create_api(request):
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
     try:
-        from .models import DisputeTicket, Job, QuickService
+        from .models import DisputeTicket, QuickService
 
         data = _parse_api_request(request)
         subject = (data.get('subject') or request.POST.get('subject') or '').strip()
@@ -8219,13 +6009,6 @@ def dispute_create_api(request):
         if against_user_id:
             against_user = User.objects.filter(id=against_user_id).first()
 
-        job = None
-        job_id = data.get('job_id') or request.POST.get('job_id')
-        if job_id:
-            job = Job.objects.filter(id=job_id).first()
-            if job and not against_user:
-                against_user = job.assigned_vendor if user == job.user else job.user
-
         quick_service = None
         qs_id = data.get('quick_service_id') or request.POST.get('quick_service_id')
         if qs_id:
@@ -8233,10 +6016,17 @@ def dispute_create_api(request):
             if quick_service and not against_user:
                 against_user = quick_service.vendor
 
+        booking_id = data.get('booking_id') or request.POST.get('booking_id')
+        if booking_id and not against_user:
+            bk = ServiceBooking.objects.filter(id=booking_id).first()
+            if bk:
+                against_user = bk.vendor if user == bk.customer else bk.customer
+                if not quick_service:
+                    quick_service = bk.quick_service
+
         ticket = DisputeTicket(
             raised_by=user,
             against_user=against_user,
-            job=job,
             quick_service=quick_service,
             category=category,
             priority=priority,
@@ -8281,11 +6071,11 @@ def dispute_list_api(request):
         from .models import DisputeTicket
 
         if user.is_superuser or user.role == 'ADMIN':
-            tickets = DisputeTicket.objects.all().select_related('raised_by', 'against_user', 'job', 'quick_service').order_by('-created_at')
+            tickets = DisputeTicket.objects.all().select_related('raised_by', 'against_user', 'quick_service').order_by('-created_at')
         else:
             tickets = DisputeTicket.objects.filter(
                 Q(raised_by=user) | Q(against_user=user)
-            ).select_related('raised_by', 'against_user', 'job', 'quick_service').order_by('-created_at')
+            ).select_related('raised_by', 'against_user', 'quick_service').order_by('-created_at')
 
         tickets_list = []
         for t in tickets:
@@ -8327,7 +6117,7 @@ def dispute_detail_api(request, ticket_id):
         from .models import DisputeTicket
 
         ticket = DisputeTicket.objects.filter(ticket_id__iexact=str(ticket_id).strip()).select_related(
-            'raised_by', 'against_user', 'job', 'quick_service'
+            'raised_by', 'against_user', 'quick_service'
         ).first()
 
         if not ticket:
@@ -8363,14 +6153,6 @@ def dispute_detail_api(request, ticket_id):
                 'role': ticket.against_user.role
             }
 
-        job_data = None
-        if ticket.job:
-            job_data = {
-                'id': ticket.job.id,
-                'title': ticket.job.title,
-                'budget': float(ticket.job.budget or 0.0)
-            }
-
         qs_data = None
         if ticket.quick_service:
             qs_data = {
@@ -8393,7 +6175,6 @@ def dispute_detail_api(request, ticket_id):
                     'role': ticket.raised_by.role
                 },
                 'against_user': against_user_data,
-                'related_job': job_data,
                 'related_quick_service': qs_data,
                 'evidence_image_url': evidence_url,
                 'resolution_notes': ticket.resolution_notes or '',
@@ -8462,145 +6243,16 @@ def dispute_message_api(request, ticket_id):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def vendor_submit_completion_proof_api(request, job_id):
-    """
-    API for Vendor to Submit Job Completion Proof Photos & Summary
-    URL: /api/vendor/jobs/<job_id>/submit-proof/
-    Method: POST (multipart/form-data)
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use POST.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only vendors can submit completion proof.'}, status=403)
-
-    try:
-        from .models import Job, JobCompletionProof
-
-        job = Job.objects.filter(id=job_id).first()
-        if not job:
-            return JsonResponse({'status': 'error', 'message': 'Job not found.'}, status=404)
-
-        # Ensure vendor is assigned to this job or has selected bid
-        is_assigned = (job.assigned_vendor == user)
-        if not is_assigned:
-            has_sel_bid = job.bids.filter(vendor=user, status__in=['selected', 'completed']).exists()
-            if not has_sel_bid and not user.is_superuser:
-                return JsonResponse({'status': 'error', 'message': 'You are not assigned to this job.'}, status=403)
-
-        data = _parse_api_request(request)
-        work_summary = (data.get('work_summary') or request.POST.get('work_summary') or '').strip()
-
-        proof = JobCompletionProof.objects.filter(job=job).first()
-
-        # photo_1 is required if creating new proof
-        if not proof and 'photo_1' not in request.FILES:
-            return JsonResponse({'status': 'error', 'message': "Field 'photo_1' (image file) is required."}, status=400)
-
-        if not proof:
-            proof = JobCompletionProof(job=job, vendor=user)
-
-        if work_summary:
-            proof.work_summary = work_summary
-        elif not proof.work_summary:
-            proof.work_summary = "Work completed successfully as per scope."
-
-        if 'photo_1' in request.FILES:
-            proof.photo_1 = request.FILES['photo_1']
-        if 'photo_2' in request.FILES:
-            proof.photo_2 = request.FILES['photo_2']
-
-        proof.completed_at = timezone.now()
-        proof.save()
-
-        # Update job status to progress if open
-        if job.status == 'open':
-            job.status = 'progress'
-            job.save(update_fields=['status'])
-
-        return JsonResponse({
-            'status': 'success',
-            'message': 'Completion proof submitted successfully',
-            'data': {
-                'proof_id': proof.id,
-                'completed_at': proof.completed_at.strftime("%Y-%m-%d %H:%M:%S")
-            }
-        }, status=200 if proof.id else 201)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def user_view_completion_proof_api(request, job_id):
-    """
-    API for User to View Submitted Completion Proof for Their Job
-    URL: /api/user/jobs/<job_id>/proof/
-    Method: GET
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        from .models import Job, JobCompletionProof
-
-        job = Job.objects.filter(id=job_id).first()
-        if not job:
-            return JsonResponse({'status': 'error', 'message': 'Job not found.'}, status=404)
-
-        # Access check: user owns job or is assigned vendor or admin
-        if not (user.is_superuser or user.role == 'ADMIN' or job.user == user or job.assigned_vendor == user):
-            return JsonResponse({'status': 'error', 'message': 'Access denied to this job completion proof.'}, status=403)
-
-        proof = JobCompletionProof.objects.filter(job=job).select_related('vendor').first()
-        if not proof:
-            return JsonResponse({
-                'status': 'success',
-                'data': {
-                    'has_proof': False,
-                    'photo_1_url': '',
-                    'photo_2_url': '',
-                    'work_summary': '',
-                    'vendor_name': '',
-                    'completed_at': None
-                }
-            })
-
-        p1_url = _build_absolute_image_url(request, proof.photo_1) if proof.photo_1 else ''
-        p2_url = _build_absolute_image_url(request, proof.photo_2) if proof.photo_2 else ''
-        vendor_name = proof.vendor.get_full_name() or proof.vendor.username
-
-        return JsonResponse({
-            'status': 'success',
-            'data': {
-                'has_proof': True,
-                'photo_1_url': p1_url,
-                'photo_2_url': p2_url,
-                'work_summary': proof.work_summary,
-                'vendor_name': vendor_name,
-                'completed_at': proof.completed_at.strftime("%Y-%m-%d %H:%M:%S")
-            }
-        })
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-# PHASE 3 APIS: VENDOR EARNINGS SUMMARY & JOB IMAGE GALLERY
+# PHASE 3 APIS: SERVICE PROVIDER EARNINGS SUMMARY
 
 @csrf_exempt
 def vendor_earnings_summary_api(request):
     """
-    API for Vendor Detailed Earnings Summary & Financial Breakdown
+    API for Service Provider Detailed Earnings Summary & Financial Breakdown
     URL: /api/vendor/earnings/
     Method: GET
     Header: Authorization: Bearer <token>
@@ -8612,14 +6264,14 @@ def vendor_earnings_summary_api(request):
     if err:
         return JsonResponse({'status': 'error', 'message': err}, status=401)
 
-    if user.role != 'VENDOR' and not user.is_superuser:
-        return JsonResponse({'status': 'error', 'message': 'Access denied. Only vendors can view earnings.'}, status=403)
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': 'Access denied. Only service providers can view earnings.'}, status=403)
 
     try:
         from django.db.models import Sum, Count
         from datetime import datetime
         from .wallet_services import get_or_create_wallet
-        from .models import PlatformRevenueLedger, Job, ServiceBooking, WalletTransaction
+        from .models import PlatformRevenueLedger, ServiceBooking, WalletTransaction
 
         wallet = get_or_create_wallet(user)
 
@@ -8639,11 +6291,8 @@ def vendor_earnings_summary_api(request):
         ledger_earned = float(ledger_totals['total_payout'] or Decimal('0.00'))
         total_earned = max(wallet_earned, ledger_earned)
 
-        completed_jobs_count = Job.objects.filter(assigned_vendor=user, status='completed').count()
         completed_services_count = ServiceBooking.objects.filter(vendor=user, status='completed').count()
-        total_completed = completed_jobs_count + completed_services_count
-
-        average_job_value = round(total_earned / total_completed, 2) if total_completed > 0 else 0.0
+        average_booking_value = round(total_earned / completed_services_count, 2) if completed_services_count > 0 else 0.0
 
         # Monthly breakdown for last 6 months
         monthly_breakdown = []
@@ -8689,7 +6338,7 @@ def vendor_earnings_summary_api(request):
                 'month': month_start.strftime("%b %Y"),
                 'year_month': month_start.strftime("%Y-%m"),
                 'earned': m_earned,
-                'jobs_count': m_count,
+                'bookings_count': m_count,
                 'commission': float(m_totals['commission'] or Decimal('0.00'))
             })
 
@@ -8712,10 +6361,9 @@ def vendor_earnings_summary_api(request):
                 'total_withdrawn': float(wallet.total_withdrawn or Decimal('0.00')),
                 'total_commission_paid': total_commission_paid,
                 'total_tax_paid': total_tax_paid,
-                'completed_jobs_count': completed_jobs_count,
+                'completed_bookings_count': completed_services_count,
                 'completed_services_count': completed_services_count,
-                'total_completed_orders': total_completed,
-                'average_job_value': average_job_value,
+                'average_booking_value': average_booking_value,
                 'monthly_breakdown': monthly_breakdown,
                 'recent_transactions': recent_txns
             }
@@ -8724,143 +6372,10 @@ def vendor_earnings_summary_api(request):
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def user_job_images_upload_api(request, job_id):
-    """
-    API for User to Upload Gallery Images for a Job
-    URL: /api/user/jobs/<job_id>/images/upload/
-    Method: POST (multipart/form-data)
-    Header: Authorization: Bearer <token>
-    """
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use POST.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        from .models import Job, JobImage
-
-        job = Job.objects.filter(id=job_id).first()
-        if not job:
-            return JsonResponse({'status': 'error', 'message': 'Job not found.'}, status=404)
-
-        if not (user.is_superuser or user.role == 'ADMIN' or job.user == user):
-            return JsonResponse({'status': 'error', 'message': 'Access denied. You do not own this job.'}, status=403)
-
-        uploaded_files = []
-        # Support multiple file fields: 'images', 'files', or single 'image'
-        if 'images' in request.FILES:
-            uploaded_files = request.FILES.getlist('images')
-        elif 'files' in request.FILES:
-            uploaded_files = request.FILES.getlist('files')
-        elif 'image' in request.FILES:
-            uploaded_files = [request.FILES['image']]
-
-        if not uploaded_files:
-            return JsonResponse({'status': 'error', 'message': "No image files found in request. Provide 'images' or 'image'."}, status=400)
-
-        created_images = []
-        for f in uploaded_files:
-            img_obj = JobImage.objects.create(job=job, image=f)
-            created_images.append({
-                'id': img_obj.id,
-                'image_url': _build_absolute_image_url(request, img_obj.image),
-                'created_at': img_obj.created_at.strftime("%Y-%m-%d %H:%M:%S")
-            })
-
-        return JsonResponse({
-            'status': 'success',
-            'message': f"{len(created_images)} gallery image(s) uploaded successfully",
-            'count': len(created_images),
-            'data': created_images
-        }, status=201)
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def user_job_images_list_api(request, job_id):
-    """
-    API to List Gallery Images for a Specific Job
-    URL: /api/user/jobs/<job_id>/images/
-    Method: GET
-    Header: Authorization: Bearer <token> (Optional)
-    """
-    if request.method != 'GET':
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use GET.'}, status=405)
-
-    try:
-        from .models import Job, JobImage
-
-        job = Job.objects.filter(id=job_id).first()
-        if not job:
-            return JsonResponse({'status': 'error', 'message': 'Job not found.'}, status=404)
-
-        images = JobImage.objects.filter(job=job).order_by('id')
-        images_data = []
-        for img in images:
-            images_data.append({
-                'id': img.id,
-                'image_url': _build_absolute_image_url(request, img.image),
-                'created_at': img.created_at.strftime("%Y-%m-%d %H:%M:%S")
-            })
-
-        return JsonResponse({
-            'status': 'success',
-            'job_id': job.id,
-            'count': len(images_data),
-            'data': images_data
-        })
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
-@csrf_exempt
-def user_job_image_delete_api(request, job_id, image_id):
-    """
-    API to Delete a Specific Gallery Image from a Job
-    URL: /api/user/jobs/<job_id>/images/<image_id>/ or /api/user/jobs/<job_id>/images/<image_id>/delete/
-    Method: DELETE or POST
-    Header: Authorization: Bearer <token>
-    """
-    if request.method not in ['DELETE', 'POST']:
-        return JsonResponse({'status': 'error', 'message': 'Method not allowed. Use DELETE or POST.'}, status=405)
-
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
-
-    try:
-        from .models import Job, JobImage
-
-        job = Job.objects.filter(id=job_id).first()
-        if not job:
-            return JsonResponse({'status': 'error', 'message': 'Job not found.'}, status=404)
-
-        if not (user.is_superuser or user.role == 'ADMIN' or job.user == user):
-            return JsonResponse({'status': 'error', 'message': 'Access denied. You do not own this job.'}, status=403)
-
-        img_obj = JobImage.objects.filter(id=image_id, job=job).first()
-        if not img_obj:
-            return JsonResponse({'status': 'error', 'message': 'Gallery image not found for this job.'}, status=404)
-
-        # Remove file from storage if present
-        if img_obj.image:
-            try:
-                img_obj.image.delete(save=False)
-            except Exception:
-                pass
-
-        img_obj.delete()
-
-        return JsonResponse({
-            'status': 'success',
-            'message': 'Gallery image deleted successfully'
-        })
-    except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
 

@@ -1,4 +1,4 @@
-from django.urls import re_path, path
+from django.urls import re_path, path, include
 from django.views.generic import RedirectView
 from . import views
 from . import Api_views
@@ -8,9 +8,12 @@ from . import sindhiga_delivery_views as delivery_api
 from . import sindhiga_provider_views as provider_api
 from . import sindhiga_services_views as services_api
 from . import sindhiga_admin_views as admin_api
+from . import customer_views as customer_api
 
 urlpatterns = [
-    path('', RedirectView.as_view(pattern_name='super_admin_dashboard', permanent=False), name='home'),
+    path("api/admin/portal/", include("myapp.react_admin_urls")),
+    path("api/customer/", include("myapp.customer_urls")),
+    path('', RedirectView.as_view(url='/super-admin/dashboard', permanent=False), name='home'),
     path('api/manage-location/', views.manage_location_view, name='manage_location_view'),
     path('api/categories/', Api_views.get_categories_api, name='get_categories_api'),
     path('api/categories/<int:category_id>/subcategories/', Api_views.get_subcategories_api, name='get_subcategories_api'),
@@ -73,6 +76,7 @@ urlpatterns = [
     path('super-admin/services/catalog/<int:service_id>/toggle/', admin_views.super_admin_service_catalog_toggle, name='super_admin_service_catalog_toggle'),
     path('super-admin/services/catalog/<int:service_id>/delete/', admin_views.super_admin_service_catalog_delete, name='super_admin_service_catalog_delete'),
     path('super-admin/services/providers/', admin_views.super_admin_service_providers, name='super_admin_service_providers'),
+    path('super-admin/services/providers/<int:user_id>/verify/', admin_views.super_admin_service_provider_verify, name='super_admin_service_provider_verify'),
     path('super-admin/services/providers/<int:user_id>/toggle/', admin_views.super_admin_service_provider_toggle, name='super_admin_service_provider_toggle'),
     path('super-admin/services/bookings/', admin_views.super_admin_service_bookings, name='super_admin_service_bookings'),
     path('super-admin/services/bookings/<int:booking_id>/assign/', admin_views.super_admin_service_booking_assign, name='super_admin_service_booking_assign'),
@@ -125,21 +129,14 @@ urlpatterns = [
     path('api/user/profile/update/', Api_views.user_update_profile_api, name='user_update_profile_api'),
     path('api/user/profile/update', Api_views.user_update_profile_api),
 
-    # Service Booking API
+    # Service Booking APIs
     path('api/user/services/book/', Api_views.book_service_api, name='book_service_api'),
     path('api/user/services/book', Api_views.book_service_api),
     
     path('api/user/bookings/', Api_views.user_bookings_api, name='user_bookings_api'),
     path('api/user/bookings', Api_views.user_bookings_api),
 
-    # Jobs API
-    path('api/user/jobs/', Api_views.get_user_jobs_api, name='get_user_jobs_api'),
-    path('api/user/jobs', Api_views.get_user_jobs_api),
-    path('api/user/jobs/<int:job_id>/complete/', Api_views.user_mark_job_complete_api, name='user_mark_job_complete_api'),
-    path('api/user/jobs/<int:job_id>/complete', Api_views.user_mark_job_complete_api),
-
-
-    # Auth APIs for User (Customer) and Vendor (from Api_views.py)
+    # Auth APIs for User (Customer) and Service Provider (from Api_views.py)
     path('api/user/signup/', Api_views.user_signup_api, name='user_signup_api'),
     path('api/user/signup', Api_views.user_signup_api),
     path('api/user/login/', Api_views.user_login_api, name='user_login_api'),
@@ -183,11 +180,9 @@ urlpatterns = [
     path('api/vendor/<int:vendor_id>/available-slots/', Api_views.vendor_available_slots_api, name='vendor_available_slots_api'),
     path('api/vendor/<int:vendor_id>/available-slots', Api_views.vendor_available_slots_api),
 
-    # Vendor Dashboard & Jobs APIs (Bearer Token Protected)
+    # Service Provider Dashboard & Services APIs (Bearer Token Protected)
     path('api/vendor/dashboard/', Api_views.vendor_dashboard_api, name='vendor_dashboard_api'),
     path('api/vendor/dashboard', Api_views.vendor_dashboard_api),
-    path('api/vendor/jobs/', Api_views.vendor_jobs_api, name='vendor_jobs_api'),
-    path('api/vendor/jobs', Api_views.vendor_jobs_api),
     path('api/vendor/services/', Api_views.vendor_services_api, name='vendor_services_api'),
     path('api/vendor/services', Api_views.vendor_services_api),
     path('api/vendor/services/<int:service_id>/', Api_views.vendor_services_api, name='vendor_service_detail_api'),
@@ -210,15 +205,7 @@ urlpatterns = [
     path('api/user/reviews/pending/', Api_views.user_pending_reviews_api, name='user_pending_reviews_api'),
     path('api/user/reviews/pending', Api_views.user_pending_reviews_api),
 
-    # User Job & Service APIs (Bearer Token Protected)
-    path('api/jobs/browse/', Api_views.browse_jobs_api, name='browse_jobs_api'),
-    path('api/jobs/browse', Api_views.browse_jobs_api),
-    path('api/jobs/', Api_views.browse_jobs_api, name='jobs_list_api'),
-    path('api/jobs', Api_views.browse_jobs_api),
-    path('api/user/post-job/', Api_views.user_post_job_api, name='user_post_job_api'),
-    path('api/user/post-job', Api_views.user_post_job_api),
-    path('api/user/jobs/create/', Api_views.user_post_job_api, name='user_jobs_create_api'),
-    path('api/user/jobs/create', Api_views.user_post_job_api),
+    # Home Service Catalog Listing APIs (deprecated customer creation stub)
     path('api/user/post-quick-service/', Api_views.user_post_quick_service_api, name='user_post_quick_service_api'),
     path('api/user/post-quick-service', Api_views.user_post_quick_service_api),
     path('api/user/quick-services/create/', Api_views.user_post_quick_service_api, name='user_quick_services_create_api'),
@@ -253,7 +240,7 @@ urlpatterns = [
     path('api/admin/kyc/<int:kyc_id>/reject/', views.reject_kyc_view, name='reject_kyc_view'),
     path('api/admin/quick-services/<int:service_id>/status/', views.update_quick_service_status_view, name='update_quick_service_status_view'),
 
-    # Quick Service Job Completion, Dynamic UPI QR Billing & Revenue Split APIs
+    # Home Service Billing, Dynamic UPI QR & Revenue Split APIs
     path('api/quick-services/bookings/<int:booking_id>/generate-bill/', Api_views.generate_booking_bill_api, name='generate_booking_bill_api'),
     path('api/quick-services/bookings/<int:booking_id>/generate-bill', Api_views.generate_booking_bill_api),
     path('api/quick-services/bookings/<int:booking_id>/payment-qr/', Api_views.booking_payment_qr_api, name='booking_payment_qr_api'),
@@ -272,14 +259,12 @@ urlpatterns = [
     # Phase 1 APIs
     path('api/user/dashboard/', Api_views.user_dashboard_api, name='user_dashboard_api'),
     path('api/user/dashboard', Api_views.user_dashboard_api),
-    path('api/vendor/selected-jobs/', Api_views.vendor_selected_jobs_api, name='vendor_selected_jobs_api'),
-    path('api/vendor/selected-jobs', Api_views.vendor_selected_jobs_api),
     path('api/vendor/kyc/submit/', Api_views.vendor_kyc_submit_api, name='vendor_kyc_submit_api'),
     path('api/vendor/kyc/submit', Api_views.vendor_kyc_submit_api),
     path('api/vendor/kyc/status/', Api_views.vendor_kyc_status_api, name='vendor_kyc_status_api'),
     path('api/vendor/kyc/status', Api_views.vendor_kyc_status_api),
 
-    # Phase 2 APIs: Payouts, Disputes, Job Completion Proof
+    # Payouts & Support Disputes APIs
     path('api/vendor/wallet/payout/request/', Api_views.vendor_payout_request_api, name='vendor_payout_request_api'),
     path('api/vendor/wallet/payout/request', Api_views.vendor_payout_request_api),
     path('api/vendor/wallet/payout/history/', Api_views.vendor_payout_history_api, name='vendor_payout_history_api'),
@@ -292,22 +277,10 @@ urlpatterns = [
     path('api/disputes/<str:ticket_id>/message', Api_views.dispute_message_api),
     path('api/disputes/<str:ticket_id>/', Api_views.dispute_detail_api, name='dispute_detail_api'),
     path('api/disputes/<str:ticket_id>', Api_views.dispute_detail_api),
-    path('api/vendor/jobs/<int:job_id>/submit-proof/', Api_views.vendor_submit_completion_proof_api, name='vendor_submit_completion_proof_api'),
-    path('api/vendor/jobs/<int:job_id>/submit-proof', Api_views.vendor_submit_completion_proof_api),
-    path('api/user/jobs/<int:job_id>/proof/', Api_views.user_view_completion_proof_api, name='user_view_completion_proof_api'),
-    path('api/user/jobs/<int:job_id>/proof', Api_views.user_view_completion_proof_api),
 
-    # Phase 3 APIs: Vendor Earnings Summary & Job Gallery Images
+    # Service Provider Earnings Summary APIs
     path('api/vendor/earnings/', Api_views.vendor_earnings_summary_api, name='vendor_earnings_summary_api'),
     path('api/vendor/earnings', Api_views.vendor_earnings_summary_api),
-    path('api/user/jobs/<int:job_id>/images/upload/', Api_views.user_job_images_upload_api, name='user_job_images_upload_api'),
-    path('api/user/jobs/<int:job_id>/images/upload', Api_views.user_job_images_upload_api),
-    path('api/user/jobs/<int:job_id>/images/<int:image_id>/delete/', Api_views.user_job_image_delete_api, name='user_job_image_delete_api_post'),
-    path('api/user/jobs/<int:job_id>/images/<int:image_id>/delete', Api_views.user_job_image_delete_api),
-    path('api/user/jobs/<int:job_id>/images/<int:image_id>/', Api_views.user_job_image_delete_api, name='user_job_image_delete_api'),
-    path('api/user/jobs/<int:job_id>/images/<int:image_id>', Api_views.user_job_image_delete_api),
-    path('api/user/jobs/<int:job_id>/images/', Api_views.user_job_images_list_api, name='user_job_images_list_api'),
-    path('api/user/jobs/<int:job_id>/images', Api_views.user_job_images_list_api),
 
         # SINDHIGA ENTERPRISES: E-COMMERCE CUSTOMER APIS
         path('api/ecommerce/categories/', ecom_api.categories_list_api, name='sindhiga_categories_slash'),
@@ -318,6 +291,10 @@ urlpatterns = [
     path('api/ecommerce/products/<int:product_id>', ecom_api.product_detail_api, name='sindhiga_product_detail'),
     path('api/ecommerce/products/<int:product_id>/review/', ecom_api.product_review_add_api, name='sindhiga_product_review_slash'),
     path('api/ecommerce/products/<int:product_id>/review', ecom_api.product_review_add_api, name='sindhiga_product_review'),
+    path('api/ecommerce/products/<int:product_id>/reviews/', ecom_api.product_reviews_list_api, name='sindhiga_product_reviews_slash'),
+    path('api/ecommerce/products/<int:product_id>/reviews', ecom_api.product_reviews_list_api, name='sindhiga_product_reviews'),
+    path('api/ecommerce/reviews/pending/', ecom_api.product_pending_reviews_api, name='sindhiga_ecom_pending_reviews_slash'),
+    path('api/ecommerce/reviews/pending', ecom_api.product_pending_reviews_api, name='sindhiga_ecom_pending_reviews'),
     path('api/ecommerce/cart/', ecom_api.cart_get_api, name='sindhiga_cart_slash'),
     path('api/ecommerce/cart', ecom_api.cart_get_api, name='sindhiga_cart'),
     path('api/ecommerce/cart/add/', ecom_api.cart_add_api, name='sindhiga_cart_add_slash'),
@@ -332,6 +309,8 @@ urlpatterns = [
     path('api/ecommerce/wishlist', ecom_api.wishlist_list_api, name='sindhiga_wishlist'),
     path('api/ecommerce/wishlist/toggle/', ecom_api.wishlist_toggle_api, name='sindhiga_wishlist_toggle_slash'),
     path('api/ecommerce/wishlist/toggle', ecom_api.wishlist_toggle_api, name='sindhiga_wishlist_toggle'),
+    path('api/ecommerce/wishlist/move-to-cart/', ecom_api.wishlist_move_to_cart_api, name='sindhiga_wishlist_move_slash'),
+    path('api/ecommerce/wishlist/move-to-cart', ecom_api.wishlist_move_to_cart_api, name='sindhiga_wishlist_move'),
     path('api/ecommerce/coupons/', ecom_api.coupons_list_api, name='sindhiga_coupons_slash'),
     path('api/ecommerce/coupons', ecom_api.coupons_list_api, name='sindhiga_coupons'),
     path('api/ecommerce/coupons/apply/', ecom_api.coupon_apply_api, name='sindhiga_coupon_apply_slash'),
@@ -342,10 +321,18 @@ urlpatterns = [
     path('api/ecommerce/orders', ecom_api.orders_list_api, name='sindhiga_orders'),
     path('api/ecommerce/orders/<int:order_id>/', ecom_api.order_detail_api, name='sindhiga_order_detail_slash'),
     path('api/ecommerce/orders/<int:order_id>', ecom_api.order_detail_api, name='sindhiga_order_detail'),
+    path('api/ecommerce/orders/<int:order_id>/track/', ecom_api.order_track_api, name='sindhiga_order_track_slash'),
+    path('api/ecommerce/orders/<int:order_id>/track', ecom_api.order_track_api, name='sindhiga_order_track'),
+    path('api/ecommerce/orders/<int:order_id>/payment/confirm/', ecom_api.order_payment_confirm_api, name='sindhiga_order_payment_confirm_slash'),
+    path('api/ecommerce/orders/<int:order_id>/payment/confirm', ecom_api.order_payment_confirm_api, name='sindhiga_order_payment_confirm'),
     path('api/ecommerce/orders/<int:order_id>/cancel/', ecom_api.order_cancel_api, name='sindhiga_order_cancel_slash'),
     path('api/ecommerce/orders/<int:order_id>/cancel', ecom_api.order_cancel_api, name='sindhiga_order_cancel'),
     path('api/ecommerce/orders/<int:order_id>/return/', ecom_api.order_return_api, name='sindhiga_order_return_slash'),
     path('api/ecommerce/orders/<int:order_id>/return', ecom_api.order_return_api, name='sindhiga_order_return'),
+    path('api/ecommerce/returns/', ecom_api.customer_returns_list_api, name='sindhiga_returns_slash'),
+    path('api/ecommerce/returns', ecom_api.customer_returns_list_api, name='sindhiga_returns'),
+    path('api/ecommerce/returns/<int:return_id>/', ecom_api.customer_return_detail_api, name='sindhiga_return_detail_slash'),
+    path('api/ecommerce/returns/<int:return_id>', ecom_api.customer_return_detail_api, name='sindhiga_return_detail'),
 
         # SINDHIGA ENTERPRISES: DELIVERY PARTNER APP APIS
         path('api/delivery/profile/', delivery_api.delivery_profile_api, name='delivery_profile_slash'),
@@ -392,17 +379,27 @@ urlpatterns = [
     path('api/services/time-slots', services_api.service_time_slots_api, name='services_time_slots'),
     path('api/services/catalog/', services_api.service_catalog_api, name='services_catalog_slash'),
     path('api/services/catalog', services_api.service_catalog_api, name='services_catalog'),
+    path('api/services/<int:service_id>/pricing/', services_api.service_pricing_api, name='services_pricing_slash'),
+    path('api/services/<int:service_id>/pricing', services_api.service_pricing_api, name='services_pricing'),
+    path('api/services/<int:service_id>/reviews/', services_api.service_reviews_list_api, name='services_reviews_slash'),
+    path('api/services/<int:service_id>/reviews', services_api.service_reviews_list_api, name='services_reviews'),
     path('api/services/book-with-slot/', services_api.book_service_with_slot_api, name='services_book_slot_slash'),
     path('api/services/book-with-slot', services_api.book_service_with_slot_api, name='services_book_slot'),
     path('api/services/my-bookings/', services_api.customer_bookings_list_api, name='services_my_bookings_slash'),
     path('api/services/my-bookings', services_api.customer_bookings_list_api, name='services_my_bookings'),
     path('api/services/my-bookings/<int:booking_id>/', services_api.customer_booking_detail_api, name='services_booking_detail_slash'),
     path('api/services/my-bookings/<int:booking_id>', services_api.customer_booking_detail_api, name='services_booking_detail'),
+    path('api/services/my-bookings/<int:booking_id>/payment/confirm/', services_api.booking_payment_confirm_api, name='services_booking_payment_confirm_slash'),
+    path('api/services/my-bookings/<int:booking_id>/payment/confirm', services_api.booking_payment_confirm_api, name='services_booking_payment_confirm'),
     path('api/services/my-bookings/<int:booking_id>/cancel/', services_api.customer_booking_cancel_api, name='services_booking_cancel_slash'),
     path('api/services/my-bookings/<int:booking_id>/cancel', services_api.customer_booking_cancel_api, name='services_booking_cancel'),
 
         # SINDHIGA ENTERPRISES: ADMIN MANAGEMENT APIS
         path('api/admin/kpis/', admin_api.admin_kpis_api, name='admin_kpis_slash'),
+    path('api/admin/support-feedback/', customer_api.admin_support_feedback_list_api, name='admin_support_feedback_list_slash'),
+    path('api/admin/support-feedback', customer_api.admin_support_feedback_list_api, name='admin_support_feedback_list'),
+    path('api/admin/support-feedback/<str:ticket_number>/respond/', customer_api.admin_support_feedback_respond_api, name='admin_support_feedback_respond_slash'),
+    path('api/admin/support-feedback/<str:ticket_number>/respond', customer_api.admin_support_feedback_respond_api, name='admin_support_feedback_respond'),
     path('api/admin/kpis', admin_api.admin_kpis_api, name='admin_kpis'),
     path('api/admin/orders/', admin_api.admin_orders_list_api, name='admin_orders_slash'),
     path('api/admin/orders', admin_api.admin_orders_list_api, name='admin_orders'),
@@ -422,4 +419,7 @@ urlpatterns = [
     path('api/admin/delivery-partners', admin_api.admin_delivery_partners_list_api, name='admin_delivery_partners'),
     path('api/admin/delivery-partners/<int:partner_id>/verify/', admin_api.admin_verify_delivery_partner_api, name='admin_verify_delivery_partner_slash'),
     path('api/admin/delivery-partners/<int:partner_id>/verify', admin_api.admin_verify_delivery_partner_api, name='admin_verify_delivery_partner'),
+
+    # React Admin SPA catch-all fallback for browser refreshes & direct client routes
+    re_path(r'^super-admin(?:/.*)?$', admin_views.react_spa_view, name='super_admin_spa_fallback'),
 ]

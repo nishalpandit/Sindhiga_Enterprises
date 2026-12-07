@@ -1,80 +1,317 @@
-import json
 import secrets
+from datetime import date, datetime
 from decimal import Decimal
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Avg, Count, Q
 
 from .models import (
-    CustomUser, AuthToken, CustomerAddress, Category, SubCategory,
-    QuickService, ServiceBooking, ServiceTimeSlot, ServiceReview
+    CustomerAddress,
+    Category,
+    Coupon,
+    QuickService,
+    ServiceBooking,
+    ServiceTimeSlot,
+    ServiceReview,
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
+from .customer_services import (
+    abs_media_url,
+    credit_customer_wallet,
+    debit_customer_wallet,
+    format_address_text,
+    notify_customer,
+    paginate_items,
+)
 
 
-# TIME SLOTS & CATALOG
+def _serialize_service_item(srv, request=None):
+    agg = ServiceReview.objects.filter(
+        Q(quick_service=srv) | Q(vendor=srv.vendor),
+        status='published',
+    ).aggregate(avg=Avg('rating'), cnt=Count('id'))
+    vp = getattr(srv.vendor, 'vendor_profile', None) if srv.vendor_id else None
+    rating = round(float(agg['avg']), 1) if agg['avg'] else (float(vp.rating) if vp and vp.rating else 4.8)
+    return {
+        'id': srv.id,
+        'title': srv.title,
+        'description': srv.description or '',
+        'category_id': srv.category_id,
+        'category_name': srv.category.name if srv.category else 'General',
+        'subcategory_id': srv.subcategory_id,
+        'subcategory_name': srv.subcategory.name if srv.subcategory else '',
+        'price': float(srv.base_price) if srv.base_price else 0.0,
+        'base_price': float(srv.base_price) if srv.base_price else 0.0,
+        'duration': srv.duration or '45 mins',
+        'service_packages': srv.service_packages or [],
+        'inclusions': srv.inclusions or [],
+        'exclusions': srv.exclusions or [],
+        'delivery_mode': srv.delivery_mode,
+        'image': abs_media_url(request, srv.image, srv.image_url),
+        'rating': rating,
+        'reviews_count': agg['cnt'] or 0,
+    }
+
+
+def _parse_slot_start_time(slot_label, slot_obj=None):
+    raw = slot_obj.start_time if slot_obj else (slot_label.split('-')[0].strip() if '-' in str(slot_label) else str(slot_label).strip())
+    for fmt in ('%I:%M %p', '%H:%M', '%H:%M:%S'):
+        try:
+            return datetime.strptime(raw.strip(), fmt).time()
+        except ValueError:
+            continue
+    return None
+
+
+def _serialize_booking_detail(booking, request=None):
+    provider_info = None
+    if booking.vendor:
+        vp = getattr(booking.vendor, 'vendor_profile', None)
+        vp_img = (vp.image or vp.profile_image) if vp else None
+        photo_url = abs_media_url(request, vp_img) if vp_img else None
+        provider_info = {
+            'id': booking.vendor_id,
+            'name': (vp.company_name if vp and vp.company_name else None) or booking.vendor.get_full_name() or booking.vendor.username,
+            'phone': vp.mobile if vp and vp.mobile else '',
+            'image': photo_url,
+            'photo': photo_url,
+            'rating': float(vp.rating) if vp and vp.rating else 4.8,
+            'experience': f"{vp.experience} years" if vp and vp.experience else 'Certified Expert',
+        }
+
+    status_weights = {
+        'pending': 1,
+        'assigned': 2,
+        'accepted': 3,
+        'heading': 4,
+        'in_progress': 5,
+        'completed': 6,
+    }
+    cur_w = status_weights.get(booking.status, 0)
+
+    timeline = [
+        {'step': 'Booking Placed', 'code': 'pending', 'done': cur_w >= 1 or booking.status in ('cancelled', 'rejected')},
+        {'step': 'Provider Assigned', 'code': 'assigned', 'done': cur_w >= 2},
+        {'step': 'Provider Accepted', 'code': 'accepted', 'done': cur_w >= 3},
+        {'step': 'On The Way', 'code': 'heading', 'done': cur_w >= 4},
+        {'step': 'Work In Progress', 'code': 'in_progress', 'done': cur_w >= 5},
+        {'step': 'Completed', 'code': 'completed', 'done': cur_w >= 6},
+    ]
+    if booking.status == 'cancelled':
+        timeline.append({'step': 'Cancelled', 'code': 'cancelled', 'done': True})
+    elif booking.status == 'rejected':
+        timeline.append({'step': 'Provider Rejected (Reassigning)', 'code': 'rejected', 'done': True})
+
+    review_obj = getattr(booking, 'review', None)
+    review_data = None
+    if review_obj:
+        review_data = {
+            'id': review_obj.id,
+            'rating': review_obj.rating,
+            'title': review_obj.review_title or '',
+            'comment': review_obj.comment or '',
+            'created_at': review_obj.created_at.strftime('%Y-%m-%d %H:%M'),
+        }
+
+    return {
+        'booking_id': booking.id,
+        'booking_number': booking.booking_number,
+        'service_id': booking.quick_service_id,
+        'service_title': booking.package_name or (booking.quick_service.title if booking.quick_service else 'Home Service'),
+        'service_image': abs_media_url(request, booking.quick_service.image, booking.quick_service.image_url) if booking.quick_service else '',
+        'booking_date': booking.scheduled_date.strftime('%Y-%m-%d') if booking.scheduled_date else '',
+        'time_slot': booking.time_slot or (booking.scheduled_time.strftime('%I:%M %p') if booking.scheduled_time else 'Standard Slot'),
+        'status': booking.status,
+        'status_display': booking.get_status_display(),
+        'total_amount': float(booking.total_amount),
+        'additional_charges': float(booking.additional_charges or 0),
+        'additional_notes': booking.additional_notes or '',
+        'customer_notes': booking.customer_notes or '',
+        'rejection_reason': booking.rejection_reason or '',
+        'otp_code': booking.otp_code,
+        'payment_method': booking.payment_method or 'COD',
+        'payment_status': booking.payment_status or 'pending',
+        'transaction_reference': booking.transaction_reference or '',
+        'service_location': booking.service_address,
+        'provider': provider_info,
+        'timeline': timeline,
+        'review': review_data,
+        'can_cancel': booking.status in ('pending', 'assigned', 'accepted'),
+        'can_review': booking.status == 'completed' and review_obj is None and booking.vendor_id is not None,
+        'can_confirm_payment': (booking.payment_method or '').upper() == 'ONLINE' and (booking.payment_status or '').lower() != 'paid' and booking.status != 'cancelled',
+        'completed_at': booking.completed_at.strftime('%Y-%m-%d %H:%M') if booking.completed_at else None,
+        'created_at': booking.created_at.strftime('%Y-%m-%d %H:%M'),
+    }
+
+
+# TIME SLOTS, CATALOG & PRICING
 
 def service_time_slots_api(request):
-    """List available service booking time slots."""
+    """List available service booking time slots, optionally checked against a date."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+
+    req_date = None
+    raw_date = (request.GET.get('date') or '').strip()
+    if raw_date:
+        try:
+            req_date = date.fromisoformat(raw_date)
+        except ValueError:
+            return JsonResponse({'status': 'error', 'message': 'date must use YYYY-MM-DD format.'}, status=400)
+
+    now = timezone.localtime(timezone.now()) if timezone.is_aware(timezone.now()) else timezone.now()
+    today = now.date()
+    now_time = now.time().replace(tzinfo=None)
+
     slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'start_time')
     result = []
     for s in slots:
+        start_t = _parse_slot_start_time(s.label, s)
+        is_past = False
+        if req_date:
+            is_past = req_date < today or (req_date == today and start_t is not None and start_t <= now_time)
         result.append({
             'id': s.id,
             'start_time': s.start_time,
             'end_time': s.end_time,
-            'label': s.label
+            'label': s.label,
+            'is_past': is_past,
+            'available': not is_past,
         })
-    return JsonResponse({'status': 'success', 'time_slots': result})
+    return JsonResponse({'status': 'success', 'date': raw_date or None, 'time_slots': result})
 
 
 def service_catalog_api(request):
-    """List active service categories, subcategories, and offerings."""
-    categories = Category.objects.filter(is_active=True).order_by('order', 'name')
+    """List active home service categories, subcategories, and category/subcategory offerings."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+
+    categories = Category.objects.filter(
+        status='active',
+        service_type__in=['quick_service', 'both'],
+    ).order_by('name')
+
     cat_list = []
     for cat in categories:
-        subs = cat.subcategories.filter(is_active=True).order_by('order', 'name')
+        subs = cat.subcategories.filter(status='active').order_by('name')
         sub_list = []
+        sub_service_ids = set()
         for s in subs:
-            services_qs = QuickService.objects.filter(subcategory=s, status='active')
+            services_qs = QuickService.objects.filter(
+                subcategory=s, status='active'
+            ).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile')
             srv_list = []
             for srv in services_qs:
-                srv_list.append({
-                    'id': srv.id,
-                    'title': srv.title,
-                    'price': float(srv.base_price) if srv.base_price else 0.0,
-                    'duration': srv.duration or '45 mins',
-                    'rating': 4.8
-                })
+                sub_service_ids.add(srv.id)
+                srv_list.append(_serialize_service_item(srv, request=request))
             sub_list.append({
                 'id': s.id,
                 'name': s.name,
-                'services': srv_list
+                'services': srv_list,
             })
+
+        direct_qs = QuickService.objects.filter(
+            category=cat, status='active'
+        ).exclude(id__in=sub_service_ids).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile')
+        direct_services = [_serialize_service_item(srv, request=request) for srv in direct_qs]
+
+        total_services = len(sub_service_ids) + len(direct_services)
         cat_list.append({
             'id': cat.id,
             'name': cat.name,
-            'icon': cat.icon_class or 'bi-wrench',
-            'subcategories': sub_list
+            'icon': cat.icon_class or 'fa-screwdriver-wrench',
+            'icon_color': cat.icon_color,
+            'image': abs_media_url(request, cat.image) or None,
+            'services_count': total_services,
+            'subcategories': sub_list,
+            'services': direct_services,
         })
     return JsonResponse({'status': 'success', 'catalog': cat_list})
 
 
-# SERVICE BOOKING & TRACKING APIS
+def service_pricing_api(request, service_id):
+    """Return upfront pricing, packages, inclusions/exclusions, and optional coupon discount estimate."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+
+    service = QuickService.objects.filter(
+        id=service_id,
+        status='active',
+    ).filter(
+        Q(category__isnull=True) | Q(category__service_type__in=['quick_service', 'both'])
+    ).select_related('category', 'subcategory').first()
+    if not service:
+        return JsonResponse({'status': 'error', 'message': 'Home service not found.'}, status=404)
+
+    packages = service.service_packages or []
+    selected_pkg_name = (request.GET.get('package_name') or '').strip()
+    pkg_idx = request.GET.get('package_index')
+
+    base_amount = Decimal(str(service.base_price or '0.00'))
+    chosen_package = None
+    if selected_pkg_name and isinstance(packages, list):
+        for pkg in packages:
+            if isinstance(pkg, dict) and str(pkg.get('name', '')).strip().lower() == selected_pkg_name.lower():
+                chosen_package = pkg
+                break
+    elif pkg_idx is not None and str(pkg_idx).isdigit() and isinstance(packages, list):
+        idx = int(pkg_idx)
+        if 0 <= idx < len(packages) and isinstance(packages[idx], dict):
+            chosen_package = packages[idx]
+
+    if chosen_package and chosen_package.get('price') is not None:
+        try:
+            base_amount = Decimal(str(chosen_package['price']))
+        except Exception:
+            pass
+
+    coupon_code = (request.GET.get('coupon_code') or '').strip().upper()
+    discount_amount = Decimal('0.00')
+    coupon_error = None
+    if coupon_code:
+        coupon = Coupon.objects.filter(code__iexact=coupon_code).first()
+        if not coupon:
+            coupon_error = 'Invalid coupon code.'
+        else:
+            valid, reason = coupon.is_valid_for_amount(base_amount)
+            if valid:
+                discount_amount = Decimal(str(coupon.calculate_discount(base_amount)))
+            else:
+                coupon_error = reason
+
+    final_amount = max(Decimal('0.00'), base_amount - discount_amount)
+
+    return JsonResponse({
+        'status': 'success',
+        'pricing': {
+            'service_id': service.id,
+            'title': service.title,
+            'category_name': service.category.name if service.category else 'General',
+            'duration': service.duration or '45 mins',
+            'base_price': float(service.base_price or 0),
+            'selected_package': chosen_package,
+            'packages': packages,
+            'inclusions': service.inclusions or [],
+            'exclusions': service.exclusions or [],
+            'subtotal': float(base_amount),
+            'coupon_code': coupon_code if coupon_code and not coupon_error else None,
+            'discount_amount': float(discount_amount),
+            'coupon_error': coupon_error,
+            'final_amount': float(final_amount),
+            'payment_methods': ['COD', 'ONLINE', 'WALLET'],
+        },
+    })
+
+
+# SERVICE BOOKING, TRACKING & CANCELLATION APIS
 
 @csrf_exempt
 @transaction.atomic
 def book_service_with_slot_api(request):
     """
-    Creates a new home service booking with date and time slot selection.
-    Parameters:
-    - service_id: int (QuickService ID)
-    - booking_date: YYYY-MM-DD
-    - time_slot_id: int (or time_slot_label)
-    - address_id: int (CustomerAddress ID)
-    - payment_method: 'COD' or 'ONLINE' (default 'COD')
-    - customer_notes: str (optional)
+    Creates a new home service booking with validated date, time slot, address, pricing, and payment.
     """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'POST method required'}, status=405)
@@ -87,183 +324,381 @@ def book_service_with_slot_api(request):
     if not service_id:
         return JsonResponse({'status': 'error', 'message': 'service_id is required.'}, status=400)
 
-    service = QuickService.objects.filter(id=service_id).first()
+    service = QuickService.objects.filter(
+        id=service_id,
+        status='active',
+    ).filter(
+        Q(category__isnull=True) | Q(category__service_type__in=['quick_service', 'both'])
+    ).first()
     if not service:
         return JsonResponse({'status': 'error', 'message': 'Selected service not found or unavailable.'}, status=404)
 
-    booking_date_str = data.get('booking_date')
+    booking_date_str = str(data.get('booking_date', '')).strip()
     if not booking_date_str:
         return JsonResponse({'status': 'error', 'message': 'booking_date (YYYY-MM-DD) is required.'}, status=400)
+    try:
+        booking_date = date.fromisoformat(booking_date_str)
+    except ValueError:
+        return JsonResponse({'status': 'error', 'message': 'booking_date must use YYYY-MM-DD format.'}, status=400)
+
+    now = timezone.localtime(timezone.now()) if timezone.is_aware(timezone.now()) else timezone.now()
+    today = now.date()
+    if booking_date < today:
+        return JsonResponse({'status': 'error', 'message': 'Cannot book a service in the past.'}, status=400)
 
     time_slot_id = data.get('time_slot_id')
     slot_obj = None
-    slot_label = data.get('time_slot', '')
+    slot_label = str(data.get('time_slot', '')).strip()
 
     if time_slot_id:
-        slot_obj = ServiceTimeSlot.objects.filter(id=time_slot_id).first()
-        if slot_obj:
-            slot_label = slot_obj.label
+        slot_obj = ServiceTimeSlot.objects.filter(id=time_slot_id, is_active=True).first()
+        if not slot_obj:
+            return JsonResponse({'status': 'error', 'message': 'Selected time slot is not available.'}, status=400)
+        slot_label = slot_obj.label
+    elif not slot_label:
+        return JsonResponse({'status': 'error', 'message': 'time_slot_id or time_slot is required.'}, status=400)
+
+    parsed_start = _parse_slot_start_time(slot_label, slot_obj)
+    if booking_date == today and parsed_start is not None and parsed_start <= now.time().replace(tzinfo=None):
+        return JsonResponse({'status': 'error', 'message': 'Selected time slot has already passed for today.'}, status=400)
 
     address_id = data.get('address_id')
     address_obj = None
     if address_id:
         address_obj = CustomerAddress.objects.filter(id=address_id, user=user).first()
-    if not address_obj:
+        if not address_obj:
+            return JsonResponse({'status': 'error', 'message': 'Selected service address not found.'}, status=404)
+    else:
         address_obj = CustomerAddress.objects.filter(user=user, is_default=True).first() or CustomerAddress.objects.filter(user=user).first()
 
-    customer_phone = data.get('customer_phone') or getattr(user, 'phone_number', '') or '9876543210'
-    addr_text = f"{address_obj.address_line_1}, {address_obj.address_line_2 or ''}".strip(', ') if address_obj else data.get('address', 'Customer Address')
+    if address_obj:
+        addr_text = format_address_text(address_obj)
+    else:
+        addr_text = str(data.get('address') or data.get('service_address') or '').strip()
+        if not addr_text:
+            return JsonResponse({'status': 'error', 'message': 'Please add or select a service address.'}, status=400)
 
-    # Generate 6-digit verification OTP
+    # Package / base pricing resolution
+    total_amount = Decimal(str(getattr(service, 'base_price', None) or '299.00'))
+    package_name = service.title
+    req_pkg = str(data.get('package_name', '')).strip()
+    if req_pkg and isinstance(service.service_packages, list):
+        for pkg in service.service_packages:
+            if isinstance(pkg, dict) and str(pkg.get('name', '')).strip().lower() == req_pkg.lower():
+                package_name = f"{service.title} - {pkg.get('name')}"
+                if pkg.get('price') is not None:
+                    total_amount = Decimal(str(pkg['price']))
+                break
+
+    payment_method = str(data.get('payment_method', 'COD')).strip().upper()
+    if payment_method not in ('COD', 'ONLINE', 'WALLET'):
+        return JsonResponse({'status': 'error', 'message': "payment_method must be 'COD', 'ONLINE', or 'WALLET'."}, status=400)
+
+    txn_ref = str(data.get('transaction_id') or data.get('transaction_reference') or '').strip()
+    is_paid_online = payment_method == 'ONLINE' and (
+        bool(txn_ref) or str(data.get('payment_verified', '')).lower() == 'true'
+    )
+    payment_status = 'PAID' if is_paid_online else 'pending'
+
     otp_code = f"{secrets.randbelow(900000) + 100000}"
 
     booking = ServiceBooking.objects.create(
         customer=user,
         vendor=None,
         quick_service=service,
-        package_name=service.title,
-        scheduled_date=booking_date_str,
+        package_name=package_name,
+        scheduled_date=booking_date,
+        scheduled_time=parsed_start,
         time_slot=slot_label,
         service_address=addr_text,
-        total_amount=getattr(service, 'base_price', Decimal('299.00')) or Decimal('299.00'),
-        payment_method=data.get('payment_method', 'COD').upper(),
-        payment_status='PAID' if data.get('payment_method', '').upper() == 'ONLINE' else 'pending',
+        total_amount=total_amount,
+        payment_method=payment_method,
+        payment_status=payment_status,
+        transaction_reference=txn_ref or None,
         status='pending',
         otp_code=otp_code,
-        customer_notes=data.get('customer_notes', '')
+        customer_notes=str(data.get('customer_notes', '')).strip(),
     )
 
+    if payment_method == 'WALLET':
+        ok, res = debit_customer_wallet(
+            user=user,
+            amount=total_amount,
+            source='booking_payment',
+            reference_id=booking.booking_number,
+            booking=booking,
+            description=f"Payment for service booking {booking.booking_number}",
+            notify=False,
+        )
+        if not ok:
+            transaction.set_rollback(True)
+            return JsonResponse({'status': 'error', 'message': res}, status=400)
+        booking.payment_status = 'PAID'
+        booking.transaction_reference = f"WALLET-{res.id}"
+        booking.save(update_fields=['payment_status', 'transaction_reference'])
+
+    notify_customer(
+        user=user,
+        title=f"Booking Confirmed: {booking.booking_number}",
+        message=f"{booking.package_name} scheduled on {booking.scheduled_date} ({booking.time_slot}).",
+        notification_type='booking',
+        reference_id=booking.booking_number,
+        data={'booking_id': booking.id, 'booking_number': booking.booking_number, 'status': booking.status},
+    )
+
+    detail = _serialize_booking_detail(booking, request=request)
     return JsonResponse({
         'status': 'success',
         'message': 'Service booking created successfully! We will assign the nearest professional.',
         'booking_id': booking.id,
+        'booking_number': booking.booking_number,
         'service_title': booking.package_name,
         'booking_date': str(booking.scheduled_date),
         'time_slot': booking.time_slot,
         'otp_code': booking.otp_code,
         'status': booking.status,
         'status_display': booking.get_status_display(),
-        'total_amount': float(booking.total_amount)
-    })
-
-
-def customer_bookings_list_api(request):
-    """List customer service bookings with optional filter by status."""
-    user = _auth_user(request)
-    if not user:
-        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
-
-    qs = ServiceBooking.objects.filter(customer=user)
-    tab = request.GET.get('tab', 'all')
-    if tab == 'pending':
-        qs = qs.filter(status__in=['pending', 'assigned'])
-    elif tab == 'active':
-        qs = qs.filter(status__in=['accepted', 'heading', 'in_progress'])
-    elif tab == 'completed':
-        qs = qs.filter(status='completed')
-
-    bookings = []
-    for b in qs.order_by('-scheduled_date', '-created_at'):
-        bookings.append({
-            'booking_id': b.id,
-            'service_title': b.package_name or (b.quick_service.title if b.quick_service else 'Home Service'),
-            'booking_date': b.scheduled_date.strftime('%Y-%m-%d') if b.scheduled_date else '',
-            'time_slot': b.time_slot or 'Standard Slot',
-            'status': b.status,
-            'status_display': b.get_status_display(),
-            'total_amount': float(b.total_amount),
-            'otp_code': b.otp_code,
-            'created_at': b.created_at.strftime('%Y-%m-%d %H:%M')
-        })
-
-    return JsonResponse({'status': 'success', 'tab': tab, 'bookings': bookings})
-
-
-def customer_booking_detail_api(request, booking_id):
-    """Complete tracking timeline and provider details for a service booking."""
-    user = _auth_user(request)
-    if not user:
-        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
-
-    try:
-        booking = ServiceBooking.objects.get(id=booking_id, customer=user)
-    except ServiceBooking.DoesNotExist:
-        return JsonResponse({'status': 'error', 'message': 'Service booking not found'}, status=404)
-
-    provider_info = None
-    if booking.vendor:
-        vp = getattr(booking.vendor, 'vendor_profile', None)
-        provider_info = {
-            'name': booking.vendor.get_full_name() or booking.vendor.username,
-            'phone': vp.mobile if vp else getattr(booking.vendor, 'phone_number', ''),
-            'photo': vp.profile_image.url if vp and vp.profile_image else None,
-            'rating': float(vp.rating) if vp and vp.rating else 4.8,
-            'experience': f"{vp.experience} years" if vp and vp.experience else 'Certified Expert'
-        }
-
-    status_weights = {
-        'pending': 1,
-        'assigned': 2,
-        'accepted': 3,
-        'heading': 4,
-        'in_progress': 5,
-        'completed': 6,
-        'cancelled': 0,
-        'rejected': 0
-    }
-    cur_w = status_weights.get(booking.status, 1)
-
-    timeline = [
-        {'step': 'Booking Placed', 'code': 'pending', 'done': cur_w >= 1},
-        {'step': 'Provider Assigned', 'code': 'assigned', 'done': cur_w >= 2},
-        {'step': 'Provider Accepted', 'code': 'accepted', 'done': cur_w >= 3},
-        {'step': 'On The Way', 'code': 'heading', 'done': cur_w >= 4},
-        {'step': 'Work In Progress', 'code': 'in_progress', 'done': cur_w >= 5},
-        {'step': 'Completed', 'code': 'completed', 'done': cur_w >= 6},
-    ]
-
-    return JsonResponse({
-        'status': 'success',
-        'booking': {
-            'booking_id': booking.id,
-            'service_title': booking.package_name or (booking.quick_service.title if booking.quick_service else 'Home Service'),
-            'booking_date': booking.scheduled_date.strftime('%Y-%m-%d') if booking.scheduled_date else '',
-            'time_slot': booking.time_slot or 'Standard Slot',
-            'status': booking.status,
-            'status_display': booking.get_status_display(),
-            'total_amount': float(booking.total_amount),
-            'otp_code': booking.otp_code,
-            'payment_method': booking.payment_method or 'COD',
-            'payment_status': booking.payment_status or 'pending',
-            'service_location': booking.service_address,
-            'provider': provider_info,
-            'timeline': timeline,
-            'can_cancel': booking.status in ['pending', 'assigned'],
-            'created_at': booking.created_at.strftime('%Y-%m-%d %H:%M')
-        }
-    })
+        'payment_method': booking.payment_method,
+        'payment_status': booking.payment_status,
+        'total_amount': float(booking.total_amount),
+        'booking': detail,
+    }, status=201)
 
 
 @csrf_exempt
-def customer_booking_cancel_api(request, booking_id):
-    """Customer cancels service booking before provider accepts/starts."""
+@transaction.atomic
+def booking_payment_confirm_api(request, booking_id):
+    """Confirm ONLINE or WALLET payment for an existing service booking."""
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'POST method required'}, status=405)
     user = _auth_user(request)
     if not user:
         return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
 
-    try:
-        booking = ServiceBooking.objects.get(id=booking_id, customer=user)
-    except ServiceBooking.DoesNotExist:
+    booking = ServiceBooking.objects.select_for_update().filter(id=booking_id, customer=user).first()
+    if not booking:
         return JsonResponse({'status': 'error', 'message': 'Service booking not found'}, status=404)
 
-    if booking.status not in ['pending', 'assigned']:
+    if booking.status == 'cancelled':
+        return JsonResponse({'status': 'error', 'message': 'Cannot pay for a cancelled booking.'}, status=400)
+    if (booking.payment_status or '').upper() == 'PAID':
+        return JsonResponse({
+            'status': 'success',
+            'message': 'Booking payment is already completed.',
+            'payment_status': booking.payment_status,
+        })
+
+    data = _get_payload(request)
+    method = str(data.get('payment_method') or booking.payment_method or 'ONLINE').strip().upper()
+    if method == 'WALLET':
+        ok, res = debit_customer_wallet(
+            user=user,
+            amount=booking.total_amount,
+            source='booking_payment',
+            reference_id=booking.booking_number,
+            booking=booking,
+            description=f"Wallet payment for booking {booking.booking_number}",
+        )
+        if not ok:
+            return JsonResponse({'status': 'error', 'message': res}, status=400)
+        booking.payment_method = 'WALLET'
+        booking.transaction_reference = f"WALLET-{res.id}"
+    else:
+        txn_ref = str(data.get('transaction_id') or data.get('transaction_reference') or '').strip()
+        if not txn_ref:
+            return JsonResponse({'status': 'error', 'message': 'transaction_id is required to confirm online payment.'}, status=400)
+        booking.payment_method = 'ONLINE'
+        booking.transaction_reference = txn_ref
+
+    booking.payment_status = 'PAID'
+    booking.save(update_fields=['payment_method', 'payment_status', 'transaction_reference'])
+
+    notify_customer(
+        user=user,
+        title=f"Booking Payment Confirmed: {booking.booking_number}",
+        message=f"Payment of ₹{booking.total_amount:.2f} received via {booking.payment_method}.",
+        notification_type='booking',
+        reference_id=booking.booking_number,
+        data={'booking_id': booking.id, 'payment_status': 'PAID'},
+    )
+
+    return JsonResponse({
+        'status': 'success',
+        'message': 'Booking payment confirmed successfully.',
+        'booking': _serialize_booking_detail(booking, request=request),
+    })
+
+
+def customer_bookings_list_api(request):
+    """List customer service bookings with status tab filtering and pagination."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+    user = _auth_user(request)
+    if not user:
+        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
+
+    qs = ServiceBooking.objects.filter(customer=user).select_related('quick_service', 'vendor', 'vendor__vendor_profile', 'review')
+    tab = (request.GET.get('tab') or 'all').strip().lower()
+    if tab == 'pending':
+        qs = qs.filter(status__in=['pending', 'assigned', 'rejected'])
+    elif tab == 'active':
+        qs = qs.filter(status__in=['accepted', 'heading', 'in_progress'])
+    elif tab == 'completed':
+        qs = qs.filter(status='completed')
+    elif tab == 'cancelled':
+        qs = qs.filter(status='cancelled')
+
+    qs = qs.order_by('-scheduled_date', '-created_at')
+    page_qs, page_meta = paginate_items(qs, request, default_page_size=20)
+
+    bookings = []
+    for b in page_qs:
+        vp = getattr(b.vendor, 'vendor_profile', None) if b.vendor_id else None
+        bookings.append({
+            'booking_id': b.id,
+            'booking_number': b.booking_number,
+            'service_id': b.quick_service_id,
+            'service_title': b.package_name or (b.quick_service.title if b.quick_service else 'Home Service'),
+            'service_image': abs_media_url(request, b.quick_service.image, b.quick_service.image_url) if b.quick_service else '',
+            'booking_date': b.scheduled_date.strftime('%Y-%m-%d') if b.scheduled_date else '',
+            'time_slot': b.time_slot or 'Standard Slot',
+            'service_location': b.service_address,
+            'status': b.status,
+            'status_display': b.get_status_display(),
+            'payment_method': b.payment_method or 'COD',
+            'payment_status': b.payment_status or 'pending',
+            'total_amount': float(b.total_amount),
+            'otp_code': b.otp_code,
+            'provider_name': ((vp.company_name if vp and vp.company_name else None) or b.vendor.get_full_name() or b.vendor.username) if b.vendor else None,
+            'can_cancel': b.status in ('pending', 'assigned', 'accepted'),
+            'can_review': b.status == 'completed' and getattr(b, 'review', None) is None and b.vendor_id is not None,
+            'created_at': b.created_at.strftime('%Y-%m-%d %H:%M'),
+        })
+
+    return JsonResponse({'status': 'success', 'tab': tab, 'pagination': page_meta, 'bookings': bookings})
+
+
+def customer_booking_detail_api(request, booking_id):
+    """Complete tracking timeline, review status, and provider details for a service booking."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+    user = _auth_user(request)
+    if not user:
+        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
+
+    booking = ServiceBooking.objects.filter(id=booking_id, customer=user).select_related(
+        'quick_service', 'vendor', 'vendor__vendor_profile', 'review'
+    ).first()
+    if not booking:
+        return JsonResponse({'status': 'error', 'message': 'Service booking not found'}, status=404)
+
+    return JsonResponse({
+        'status': 'success',
+        'booking': _serialize_booking_detail(booking, request=request),
+    })
+
+
+@csrf_exempt
+@transaction.atomic
+def customer_booking_cancel_api(request, booking_id):
+    """Customer cancels service booking before provider is on the way, refunding paid wallet/online amounts to wallet."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'POST method required'}, status=405)
+    user = _auth_user(request)
+    if not user:
+        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
+
+    booking = ServiceBooking.objects.select_for_update().filter(id=booking_id, customer=user).first()
+    if not booking:
+        return JsonResponse({'status': 'error', 'message': 'Service booking not found'}, status=404)
+
+    if booking.status not in ['pending', 'assigned', 'accepted']:
         return JsonResponse({'status': 'error', 'message': f'Cannot cancel booking once in {booking.status} status.'}, status=400)
 
     data = _get_payload(request)
     booking.status = 'cancelled'
-    booking.rejection_reason = data.get('reason', 'Cancelled by customer')
-    booking.save(update_fields=['status', 'rejection_reason'])
+    booking.rejection_reason = str(data.get('reason', 'Cancelled by customer')).strip() or 'Cancelled by customer'
+    update_fields = ['status', 'rejection_reason']
 
-    return JsonResponse({'status': 'success', 'message': 'Service booking cancelled successfully.'})
+    refunded = False
+    if (booking.payment_status or '').upper() == 'PAID' and booking.total_amount > 0:
+        credit_customer_wallet(
+            user=user,
+            amount=booking.total_amount,
+            source='booking_refund',
+            reference_id=booking.booking_number,
+            booking=booking,
+            description=f"Refund for cancelled service booking {booking.booking_number}",
+            txn_type='refund',
+            notify=False,
+        )
+        booking.payment_status = 'refunded'
+        update_fields.append('payment_status')
+        refunded = True
+
+    booking.save(update_fields=update_fields)
+
+    notify_customer(
+        user=user,
+        title=f"Booking Cancelled: {booking.booking_number}",
+        message=(
+            f"Booking {booking.booking_number} cancelled and ₹{booking.total_amount:.2f} refunded to your wallet."
+            if refunded
+            else f"Booking {booking.booking_number} has been cancelled."
+        ),
+        notification_type='booking',
+        reference_id=booking.booking_number,
+        data={'booking_id': booking.id, 'refunded': refunded},
+    )
+
+    return JsonResponse({
+        'status': 'success',
+        'message': 'Service booking cancelled successfully.' + (' Amount refunded to wallet.' if refunded else ''),
+        'refunded_to_wallet': refunded,
+        'payment_status': booking.payment_status,
+    })
+
+
+def service_reviews_list_api(request, service_id):
+    """Paginated published customer reviews and breakdown for a Home Service."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+
+    service = QuickService.objects.filter(id=service_id).first()
+    if not service:
+        return JsonResponse({'status': 'error', 'message': 'Service not found'}, status=404)
+
+    qs = ServiceReview.objects.filter(quick_service=service, status='published').select_related('customer').order_by('-created_at')
+    if not qs.exists() and service.vendor_id:
+        qs = ServiceReview.objects.filter(vendor=service.vendor, status='published').select_related('customer').order_by('-created_at')
+
+    agg = qs.aggregate(avg=Avg('rating'), total=Count('id'))
+    breakdown = {str(i): 0 for i in range(1, 6)}
+    for row in qs.values('rating').annotate(c=Count('id')):
+        k = str(row['rating'])
+        if k in breakdown:
+            breakdown[k] = row['c']
+
+    page_qs, page_meta = paginate_items(qs, request, default_page_size=20)
+    reviews = [
+        {
+            'id': r.id,
+            'booking_id': r.booking_id,
+            'customer_name': r.customer.get_full_name() or r.customer.username,
+            'rating': r.rating,
+            'title': r.review_title or '',
+            'comment': r.comment or '',
+            'image': abs_media_url(request, r.review_image) if r.review_image else '',
+            'created_at': r.created_at.strftime('%Y-%m-%d'),
+        }
+        for r in page_qs
+    ]
+
+    return JsonResponse({
+        'status': 'success',
+        'average_rating': round(float(agg['avg']), 1) if agg['avg'] else 0.0,
+        'total_reviews': agg['total'] or 0,
+        'breakdown': breakdown,
+        'pagination': page_meta,
+        'reviews': reviews,
+    })

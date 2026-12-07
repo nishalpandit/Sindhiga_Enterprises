@@ -10,14 +10,21 @@ from .models import (
     ServiceBooking, VendorWallet, WalletTransaction
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
+from .customer_services import (
+    PROVIDER_ROLES,
+    abs_media_url,
+    notify_customer,
+)
 
 
 def _get_provider_profile(request):
-    """Authenticates user and returns their VendorProfile."""
+    """Authenticates user and ensures they have a Service Provider role & VendorProfile."""
     user = _auth_user(request)
     if not user:
         return None, JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
-    
+    if user.role not in PROVIDER_ROLES and not user.is_superuser:
+        return None, JsonResponse({'status': 'error', 'message': 'Access denied. Service Provider account required.'}, status=403)
+
     profile, _ = VendorProfile.objects.get_or_create(user=user)
     return profile, None
 
@@ -46,19 +53,30 @@ def provider_profile_api(request):
             profile.about = data.get('bio') or data.get('about')
         if 'city' in data:
             profile.city = data['city']
-        if 'category' in data:
-            profile.category = data['category']
 
-        if request.FILES.get('profile_image'):
-            profile.profile_image = request.FILES['profile_image']
+        uploaded_image = request.FILES.get('image') or request.FILES.get('profile_image')
+        if uploaded_image:
+            profile.image = uploaded_image
 
         profile.save()
-        return JsonResponse({'status': 'success', 'message': 'Provider profile updated successfully'})
+        if uploaded_image and profile.image:
+            VendorProfile.objects.filter(pk=profile.pk).update(profile_image=profile.image.name)
+            profile.profile_image.name = profile.image.name
+
+        img_field = profile.image or profile.profile_image
+        img_url = abs_media_url(request, img_field) if img_field else None
+        return JsonResponse({
+            'status': 'success',
+            'message': 'Provider profile updated successfully',
+            'image': img_url,
+        })
 
     # GET profile
     u = profile.user
     kyc = VendorKYC.objects.filter(vendor=u).first()
     kyc_status = kyc.status if kyc else 'not_submitted'
+    img_field = profile.image or profile.profile_image
+    img_url = abs_media_url(request, img_field) if img_field else None
 
     return JsonResponse({
         'status': 'success',
@@ -69,14 +87,15 @@ def provider_profile_api(request):
             'email': u.email,
             'phone': profile.mobile or getattr(u, 'phone_number', ''),
             'city': profile.city or 'Ranchi',
-            'category': profile.category or 'General',
             'experience_years': profile.experience,
             'bio': profile.about or '',
-            'profile_image': profile.profile_image.url if profile.profile_image else None,
+            'image': img_url,
+            'profile_image': img_url,
             'is_verified': kyc_status == 'approved',
             'is_available': profile.is_online,
             'kyc_status': kyc_status,
-            'rating': float(profile.rating) if profile.rating else 4.8
+            'rating': float(profile.rating) if profile.rating else 4.8,
+            'role': u.role,
         }
     })
 
@@ -175,6 +194,14 @@ def provider_respond_booking_api(request, booking_id):
     if action == 'accept':
         booking.status = 'accepted'
         booking.save(update_fields=['status'])
+        notify_customer(
+            booking.customer,
+            f"Booking Accepted: {booking.booking_number}",
+            f"Your service provider has accepted booking {booking.booking_number}.",
+            notification_type='booking',
+            reference_id=booking.booking_number,
+            data={'booking_id': booking.id, 'status': 'accepted'},
+        )
         return JsonResponse({'status': 'success', 'message': 'Booking accepted. Customer has been notified.'})
 
     elif action == 'reject':
@@ -214,6 +241,14 @@ def provider_update_job_status_api(request, booking_id):
 
     booking.status = new_status
     booking.save(update_fields=['status'])
+    notify_customer(
+        booking.customer,
+        f"Service Update: {booking.booking_number}",
+        "Your service provider is on the way." if new_status == 'heading' else "Your service has started.",
+        notification_type='booking',
+        reference_id=booking.booking_number,
+        data={'booking_id': booking.id, 'status': new_status},
+    )
 
     status_messages = {
         'heading': 'Status updated: You are on the way to the customer location.',
@@ -253,7 +288,16 @@ def provider_complete_service_api(request, booking_id):
 
     booking.status = 'completed'
     booking.payment_status = 'PAID'
-    booking.save(update_fields=['status', 'payment_status'])
+    booking.completed_at = timezone.now()
+    booking.save(update_fields=['status', 'payment_status', 'completed_at'])
+    notify_customer(
+        booking.customer,
+        f"Service Completed: {booking.booking_number}",
+        f"Your service {booking.booking_number} is completed. Please leave a rating & review!",
+        notification_type='booking',
+        reference_id=booking.booking_number,
+        data={'booking_id': booking.id, 'status': 'completed'},
+    )
 
     # Calculate provider payout (80% of booking amount, 20% platform commission)
     total_val = booking.total_amount or Decimal('500.00')
@@ -318,9 +362,20 @@ def provider_earnings_api(request):
 
 
 def provider_categories_api(request):
-    """List active service categories for provider trade selection."""
-    cats = Category.objects.filter(status='active').order_by('name').values('id', 'name')
-    return JsonResponse({'status': 'success', 'categories': list(cats)})
+    """List active home service categories for provider service category selection."""
+    cats_qs = Category.objects.filter(
+        status='active',
+        service_type__in=['quick_service', 'both'],
+    ).order_by('name')
+    categories = [
+        {
+            'id': c.id,
+            'name': c.name,
+            'image': abs_media_url(request, c.image) or None,
+        }
+        for c in cats_qs
+    ]
+    return JsonResponse({'status': 'success', 'categories': categories})
 
 
 @csrf_exempt

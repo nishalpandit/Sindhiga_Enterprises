@@ -9,6 +9,7 @@ from .models import (
     CustomUser, AuthToken, DeliveryPartnerProfile, ProductOrder, DeliveryPayout
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
+from .customer_services import notify_customer
 
 
 def _get_delivery_partner(request):
@@ -225,6 +226,14 @@ def delivery_mark_picked_up_api(request, order_id):
     order.order_status = 'PICKED_UP'
     order.picked_up_at = timezone.now()
     order.save(update_fields=['order_status', 'picked_up_at'])
+    notify_customer(
+        order.customer,
+        f"Order Picked Up: {order.order_number}",
+        f"Your order #{order.order_number} has been picked up by our delivery partner.",
+        notification_type='order',
+        reference_id=order.order_number,
+        data={'order_id': order.id, 'order_status': 'PICKED_UP'},
+    )
 
     return JsonResponse({
         'status': 'success',
@@ -249,6 +258,14 @@ def delivery_mark_out_for_delivery_api(request, order_id):
 
     order.order_status = 'OUT_FOR_DELIVERY'
     order.save(update_fields=['order_status'])
+    notify_customer(
+        order.customer,
+        f"Out for Delivery: {order.order_number}",
+        f"Your order #{order.order_number} is out for delivery. Share OTP {order.delivery_otp} on arrival.",
+        notification_type='order',
+        reference_id=order.order_number,
+        data={'order_id': order.id, 'order_status': 'OUT_FOR_DELIVERY'},
+    )
 
     return JsonResponse({
         'status': 'success',
@@ -307,6 +324,14 @@ def delivery_verify_and_complete_api(request, order_id):
     profile.wallet_balance += payout_amount
     profile.current_status = 'available'
     profile.save(update_fields=['total_deliveries', 'total_earnings', 'wallet_balance', 'current_status'])
+    notify_customer(
+        order.customer,
+        f"Order Delivered: {order.order_number}",
+        f"Your order #{order.order_number} has been delivered. Share a product rating when ready!",
+        notification_type='order',
+        reference_id=order.order_number,
+        data={'order_id': order.id, 'order_status': 'DELIVERED'},
+    )
 
     return JsonResponse({
         'status': 'success',
