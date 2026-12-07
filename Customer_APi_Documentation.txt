@@ -1,0 +1,1810 @@
+Customer App API Documentation (Android & iOS)
+Base URL: http://127.0.0.1:8000 (or http://192.168.1.36:8000 on LAN)
+Auth Header: Authorization: Bearer <token>
+
+================================================================================
+SECTION A: REGISTRATION, OTP AUTH, PROFILE, ADDRESSES & HISTORY
+================================================================================
+
+API: Check Phone Registration
+url: http://127.0.0.1:8000/api/auth/check-phone/
+method: POST
+status: 200
+params:
+mobile: 9876500111
+role: CUSTOMER
+response:
+{
+  "status": "success",
+  "is_registered": true,
+  "mobile": "9876500111",
+  "message": "Phone number '9876500111' is already registered.",
+  "user": {
+    "user_id": 12,
+    "user_code": "USR012",
+    "name": "Ananya Sen",
+    "role": "CUSTOMER",
+    "email": "ananya@example.com"
+  },
+  "matches_role": true
+}
+
+API: Send OTP (Customer)
+url: http://127.0.0.1:8000/api/customer/auth/send-otp/
+method: POST
+status: 200
+params:
+mobile: 9876500111
+purpose: general (optional: "login", "signup", "general")
+response:
+{
+  "status": "success",
+  "message": "OTP sent successfully to 9876500111",
+  "mobile": "9876500111",
+  "otp": "327403",
+  "purpose": "general",
+  "expires_in_minutes": 10
+}
+
+API: Verify OTP & Login / Auto-Register Customer
+url: http://127.0.0.1:8000/api/customer/auth/verify-otp/
+method: POST
+status: 200
+params:
+mobile: 9876500111
+otp: 327403
+name: Ananya Sen (optional, used when registering new user)
+email: ananya@example.com (optional, used when registering new user)
+response:
+{
+  "status": "success",
+  "message": "Welcome, Ananya Sen!",
+  "is_new_user": true,
+  "token": "f4c9a1d78b2e43f1c8a9123b...",
+  "token_type": "Bearer",
+  "user": {
+    "user_id": 12,
+    "user_code": "USR012",
+    "name": "Ananya Sen",
+    "username": "cust_9876500111",
+    "email": "",
+    "mobile": "9876500111",
+    "role": "CUSTOMER",
+    "wallet_balance": 0.0
+  }
+}
+
+API: Customer Logout (Revoke Bearer Token)
+url: http://127.0.0.1:8000/api/customer/auth/logout/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+device_token: fcm_token_string (optional, deactivates push token on logout)
+response:
+{
+  "status": "success",
+  "message": "Logged out successfully."
+}
+
+API: Get Customer Profile
+url: http://127.0.0.1:8000/api/customer/profile/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "profile": {
+    "user_id": 12,
+    "user_code": "USR012",
+    "name": "Ananya Sen",
+    "first_name": "Ananya",
+    "last_name": "Sen",
+    "email": "ananya@example.com",
+    "phone_number": "9876500111",
+    "city": "Ranchi",
+    "state": "Jharkhand",
+    "role": "CUSTOMER",
+    "profile_image": "",
+    "wallet_balance": 250.0,
+    "addresses_count": 2,
+    "orders_count": 3,
+    "bookings_count": 1,
+    "unread_notifications": 2,
+    "default_address": {
+      "id": 5,
+      "title": "Home",
+      "address_line_1": "12 Main Rd",
+      "address_line_2": "Near Clock Tower",
+      "city": "Ranchi",
+      "state": "Jharkhand",
+      "pincode": "834001",
+      "latitude": 23.3441,
+      "longitude": 85.3096,
+      "is_default": true,
+      "full_address": "12 Main Rd, Near Clock Tower, Ranchi, Jharkhand, 834001"
+    }
+  }
+}
+
+API: Update Customer Profile
+url: http://127.0.0.1:8000/api/customer/profile/
+method: POST (or PUT / PATCH; supports multipart/form-data for profile_image)
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+name: Ananya Roy (or first_name / last_name)
+email: ananya@example.com
+phone_number: 9876500111
+city: Ranchi
+state: Jharkhand
+profile_image: <file> (optional)
+response:
+{
+  "status": "success",
+  "profile": {
+    "user_id": 12,
+    "user_code": "USR012",
+    "name": "Ananya Roy",
+    "first_name": "Ananya",
+    "last_name": "Roy",
+    "email": "ananya@example.com",
+    "phone_number": "9876500111",
+    "city": "Ranchi",
+    "state": "Jharkhand",
+    "role": "CUSTOMER",
+    "profile_image": "http://127.0.0.1:8000/media/user_profiles/avatar.jpg",
+    "wallet_balance": 250.0,
+    "addresses_count": 2,
+    "orders_count": 3,
+    "bookings_count": 1,
+    "unread_notifications": 2,
+    "default_address": null
+  }
+}
+
+API: List Customer Addresses
+url: http://127.0.0.1:8000/api/customer/addresses/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "addresses": [
+    {
+      "id": 5,
+      "title": "Home",
+      "address_line_1": "12 Main Rd",
+      "address_line_2": "",
+      "city": "Ranchi",
+      "state": "Jharkhand",
+      "pincode": "834001",
+      "latitude": 23.3441,
+      "longitude": 85.3096,
+      "is_default": true,
+      "full_address": "12 Main Rd, Ranchi, Jharkhand, 834001"
+    }
+  ]
+}
+
+API: Add Customer Address
+url: http://127.0.0.1:8000/api/customer/addresses/
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+title: Home
+address_line_1: 12 Main Rd
+address_line_2: Near Clock Tower (optional)
+city: Ranchi
+state: Jharkhand
+pincode: 834001
+latitude: 23.3441 (optional)
+longitude: 85.3096 (optional)
+is_default: true (optional; first address is automatically default)
+response:
+{
+  "status": "success",
+  "message": "Address added",
+  "address_id": 5,
+  "address": {
+    "id": 5,
+    "title": "Home",
+    "address_line_1": "12 Main Rd",
+    "address_line_2": "Near Clock Tower",
+    "city": "Ranchi",
+    "state": "Jharkhand",
+    "pincode": "834001",
+    "latitude": 23.3441,
+    "longitude": 85.3096,
+    "is_default": true,
+    "full_address": "12 Main Rd, Near Clock Tower, Ranchi, Jharkhand, 834001"
+  }
+}
+
+API: Update Customer Address
+url: http://127.0.0.1:8000/api/customer/addresses/5/
+method: POST (or PUT / PATCH)
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+title: Work
+address_line_1: Tech Park Tower B
+is_default: true
+response:
+{
+  "status": "success",
+  "message": "Address updated",
+  "address": {
+    "id": 5,
+    "title": "Work",
+    "address_line_1": "Tech Park Tower B",
+    "address_line_2": "Near Clock Tower",
+    "city": "Ranchi",
+    "state": "Jharkhand",
+    "pincode": "834001",
+    "latitude": 23.3441,
+    "longitude": 85.3096,
+    "is_default": true,
+    "full_address": "Tech Park Tower B, Near Clock Tower, Ranchi, Jharkhand, 834001"
+  }
+}
+
+API: Set Default Address
+url: http://127.0.0.1:8000/api/customer/addresses/5/set-default/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "message": "Default address updated.",
+  "address": {
+    "id": 5,
+    "title": "Work",
+    "is_default": true
+  }
+}
+
+API: Delete Customer Address
+url: http://127.0.0.1:8000/api/customer/addresses/5/
+method: DELETE
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "message": "Address deleted"
+}
+
+API: Unified Order & Booking History
+url: http://127.0.0.1:8000/api/customer/history/?type=all&page=1&page_size=20
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+query params:
+type: all | order | booking
+status: optional status filter (e.g. DELIVERED, completed, PENDING)
+page: 1
+page_size: 20
+response:
+{
+  "status": "success",
+  "type": "all",
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 2,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "history": [
+    {
+      "record_type": "order",
+      "id": 14,
+      "reference": "ORD-20261207-0014",
+      "title": "Anchor Roma 6A Switch",
+      "item_count": 2,
+      "image": "http://127.0.0.1:8000/media/products/switch.jpg",
+      "status": "DELIVERED",
+      "status_display": "Delivered",
+      "payment_method": "ONLINE",
+      "payment_status": "PAID",
+      "total_amount": 550.0,
+      "created_at": "2026-12-07 10:15"
+    },
+    {
+      "record_type": "booking",
+      "id": 9,
+      "reference": "BK-0009",
+      "title": "Switchboard Repair - Standard Check",
+      "item_count": 1,
+      "image": "",
+      "status": "completed",
+      "status_display": "Service Completed",
+      "payment_method": "COD",
+      "payment_status": "PAID",
+      "total_amount": 299.0,
+      "scheduled_date": "2026-12-08",
+      "time_slot": "10:00 AM - 12:00 PM (Morning)",
+      "created_at": "2026-12-07 10:10"
+    }
+  ]
+}
+
+
+================================================================================
+SECTION B: E-COMMERCE MODULE
+================================================================================
+
+API: List Product Categories & Subcategories
+url: http://127.0.0.1:8000/api/ecommerce/categories/
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "categories": [
+    {
+      "id": 1,
+      "name": "Switches & Sockets",
+      "slug": "switches-sockets",
+      "description": "",
+      "icon_class": "bi-box-seam",
+      "image": null,
+      "products_count": 5,
+      "subcategories": [
+        {
+          "id": 2,
+          "name": "Modular Switches",
+          "slug": "modular-switches",
+          "image": null,
+          "products_count": 3
+        }
+      ]
+    }
+  ]
+}
+
+API: Product Listing, Search & Filters
+url: http://127.0.0.1:8000/api/ecommerce/products/?category_id=1&search=switch&in_stock=true&sort=price_low_high&page=1
+method: GET
+status: 200
+query params:
+category_id: int (optional)
+subcategory_id: int (optional)
+search / q: keyword (title, brand, description, sku)
+brand: exact brand name (optional)
+min_price, max_price: decimal (optional)
+min_rating: decimal (optional)
+in_stock: true | false
+featured: true
+sort: newest | price_low_high | price_high_low | rating
+page, page_size: pagination controls
+response:
+{
+  "status": "success",
+  "count": 1,
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "filters": {
+    "brands": ["Anchor", "Havells", "Philips"],
+    "min_price": 120.0,
+    "max_price": 4500.0
+  },
+  "products": [
+    {
+      "id": 3,
+      "title": "Anchor Roma 6A Switch",
+      "brand": "Anchor",
+      "category_id": 1,
+      "category_name": "Switches & Sockets",
+      "subcategory_id": 2,
+      "subcategory_name": "Modular Switches",
+      "mrp_price": 500.0,
+      "sale_price": 300.0,
+      "discount_percent": 40,
+      "unit": "Box of 10",
+      "stock_quantity": 5,
+      "in_stock": true,
+      "rating": 4.8,
+      "reviews_count": 12,
+      "image": "https://cdn.example.com/switch-main.jpg",
+      "sku": "ANC-6A-001",
+      "is_featured": true
+    }
+  ]
+}
+
+API: Product Details
+url: http://127.0.0.1:8000/api/ecommerce/products/3/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token> (optional; enables in_wishlist & can_review flags)
+response:
+{
+  "status": "success",
+  "product": {
+    "id": 3,
+    "title": "Anchor Roma 6A Switch",
+    "brand": "Anchor",
+    "category_id": 1,
+    "category_name": "Switches & Sockets",
+    "subcategory_id": 2,
+    "subcategory_name": "Modular Switches",
+    "mrp_price": 500.0,
+    "sale_price": 300.0,
+    "discount_percent": 40,
+    "unit": "Box of 10",
+    "stock_quantity": 5,
+    "in_stock": true,
+    "rating": 4.8,
+    "reviews_count": 1,
+    "rating_breakdown": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 1},
+    "description": "Fire-retardant polycarbonate modular switch.",
+    "specifications": {"Amperage": "6A", "Warranty": "2 Years"},
+    "sku": "ANC-6A-001",
+    "image": "https://cdn.example.com/switch-main.jpg",
+    "gallery": ["https://cdn.example.com/switch-main.jpg"],
+    "in_wishlist": false,
+    "can_review": true,
+    "reviews": [
+      {
+        "id": 4,
+        "customer_name": "Rohan Das",
+        "rating": 5,
+        "review_text": "Solid quality!",
+        "created_at": "2026-12-07"
+      }
+    ],
+    "related_products": []
+  }
+}
+
+API: Get Cart
+url: http://127.0.0.1:8000/api/ecommerce/cart/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "items": [
+    {
+      "cart_item_id": 7,
+      "product_id": 3,
+      "title": "Anchor Roma 6A Switch",
+      "brand": "Anchor",
+      "unit": "Box of 10",
+      "unit_price": 300.0,
+      "mrp_price": 500.0,
+      "quantity": 2,
+      "stock_quantity": 5,
+      "in_stock": true,
+      "total_price": 600.0,
+      "image": "https://cdn.example.com/switch-main.jpg"
+    }
+  ],
+  "item_count": 2,
+  "subtotal": 600.0,
+  "delivery_fee": 0.0,
+  "free_delivery_threshold": 499.0,
+  "grand_total": 600.0
+}
+
+API: Add to Cart
+url: http://127.0.0.1:8000/api/ecommerce/cart/add/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 3
+quantity: 1
+response:
+{
+  "status": "success",
+  "message": "Added Anchor Roma 6A Switch to cart",
+  "cart_item_id": 7,
+  "current_quantity": 1
+}
+
+API: Update Cart Quantity
+url: http://127.0.0.1:8000/api/ecommerce/cart/update/
+method: POST (or PUT / PATCH)
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 3 (or cart_item_id)
+quantity: 2 (0 deletes item)
+response:
+{
+  "status": "success",
+  "message": "Quantity updated",
+  "cart_item_id": 7,
+  "quantity": 2,
+  "total_price": 600.0
+}
+
+API: Remove Item from Cart
+url: http://127.0.0.1:8000/api/ecommerce/cart/remove/
+method: POST (or DELETE)
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 3 (or cart_item_id)
+response:
+{
+  "status": "success",
+  "message": "Item removed from cart"
+}
+
+API: Clear Cart
+url: http://127.0.0.1:8000/api/ecommerce/cart/clear/
+method: POST (or DELETE)
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "message": "Cart emptied successfully"
+}
+
+API: List Wishlist
+url: http://127.0.0.1:8000/api/ecommerce/wishlist/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "wishlist": [
+    {
+      "wishlist_id": 2,
+      "product_id": 3,
+      "title": "Anchor Roma 6A Switch",
+      "brand": "Anchor",
+      "sale_price": 300.0,
+      "mrp_price": 500.0,
+      "discount_percent": 40,
+      "in_stock": true,
+      "image": "https://cdn.example.com/switch-main.jpg"
+    }
+  ]
+}
+
+API: Toggle Wishlist Item
+url: http://127.0.0.1:8000/api/ecommerce/wishlist/toggle/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 3
+response:
+{
+  "status": "success",
+  "is_in_wishlist": true,
+  "message": "Added to wishlist"
+}
+
+API: Move Wishlist Item to Cart
+url: http://127.0.0.1:8000/api/ecommerce/wishlist/move-to-cart/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 3
+response:
+{
+  "status": "success",
+  "message": "Moved Anchor Roma 6A Switch to cart",
+  "cart_item_id": 8,
+  "quantity": 1
+}
+
+API: List Active Coupons
+url: http://127.0.0.1:8000/api/ecommerce/coupons/
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "coupons": [
+    {
+      "code": "SAVE50",
+      "description": "Flat ₹50 off",
+      "discount_type": "fixed",
+      "discount_value": 50.0,
+      "min_order_amount": 200.0,
+      "max_discount_amount": null,
+      "valid_until": "No expiry"
+    }
+  ]
+}
+
+API: Apply Coupon / Calculate Discount
+url: http://127.0.0.1:8000/api/ecommerce/coupons/apply/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token> (optional; auto-reads cart subtotal if order_amount omitted)
+params:
+code: SAVE50
+order_amount: 600.00 (optional if authenticated)
+response:
+{
+  "status": "success",
+  "code": "SAVE50",
+  "discount_type": "fixed",
+  "discount_amount": 50.0,
+  "original_amount": 600.0,
+  "final_amount": 550.0,
+  "message": "Coupon 'SAVE50' applied successfully!"
+}
+
+API: Checkout & Place Order (COD / ONLINE / WALLET)
+url: http://127.0.0.1:8000/api/ecommerce/checkout/
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+address_id: 5 (optional if default saved address exists)
+payment_method: COD | ONLINE | WALLET
+coupon_code: SAVE50 (optional)
+transaction_id: RAZOR_12345 (optional for pre-verified ONLINE payments)
+delivery_notes: Leave at reception (optional)
+response:
+{
+  "status": "success",
+  "message": "Order placed successfully!",
+  "order_id": 14,
+  "order_number": "ORD-20261207-0014",
+  "delivery_otp": "614289",
+  "total_amount": 550.0,
+  "payment_method": "WALLET",
+  "payment_status": "PAID",
+  "order_status": "CONFIRMED",
+  "created_at": "2026-12-07 10:15",
+  "order": {
+    "order_id": 14,
+    "order_number": "ORD-20261207-0014",
+    "order_status": "CONFIRMED",
+    "items_subtotal": 600.0,
+    "coupon_code": "SAVE50",
+    "coupon_discount": 50.0,
+    "delivery_fee": 0.0,
+    "total_amount": 550.0,
+    "items": [
+      {
+        "id": 22,
+        "product_id": 3,
+        "product_title": "Anchor Roma 6A Switch",
+        "product_image": "https://cdn.example.com/switch-main.jpg",
+        "product_images": ["https://cdn.example.com/switch-main.jpg"],
+        "unit_price": 300.0,
+        "quantity": 2,
+        "total_price": 600.0
+      }
+    ]
+  }
+}
+
+API: Confirm Online or Wallet Payment for Pending Order
+url: http://127.0.0.1:8000/api/ecommerce/orders/14/payment/confirm/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+payment_method: ONLINE (or WALLET)
+transaction_id: RAZOR_998877 (required for ONLINE)
+response:
+{
+  "status": "success",
+  "message": "Order payment confirmed successfully.",
+  "order": {
+    "order_id": 14,
+    "order_number": "ORD-20261207-0014",
+    "payment_method": "ONLINE",
+    "payment_status": "PAID",
+    "transaction_id": "RAZOR_998877",
+    "order_status": "CONFIRMED"
+  }
+}
+
+API: List Customer Orders
+url: http://127.0.0.1:8000/api/ecommerce/orders/?status=DELIVERED&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {"page": 1, "page_size": 20, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "orders": [
+    {
+      "order_id": 14,
+      "order_number": "ORD-20261207-0014",
+      "order_status": "DELIVERED",
+      "status_display": "Delivered",
+      "total_amount": 550.0,
+      "item_count": 1,
+      "first_item_title": "Anchor Roma 6A Switch",
+      "first_item_image": "https://cdn.example.com/switch-main.jpg",
+      "payment_method": "ONLINE",
+      "payment_status": "PAID",
+      "delivery_otp": "614289",
+      "can_cancel": false,
+      "can_return": true,
+      "created_at": "2026-12-07 10:15"
+    }
+  ]
+}
+
+API: Get Order Details
+url: http://127.0.0.1:8000/api/ecommerce/orders/14/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "order": {
+    "order_id": 14,
+    "order_number": "ORD-20261207-0014",
+    "order_status": "DELIVERED",
+    "status_display": "Delivered",
+    "delivery_otp": "614289",
+    "customer_name": "Rohan Das",
+    "customer_phone": "9876500222",
+    "delivery_address": "44 Circular Rd, Ranchi, Jharkhand - 834001",
+    "items_subtotal": 600.0,
+    "coupon_code": "SAVE50",
+    "coupon_discount": 50.0,
+    "delivery_fee": 0.0,
+    "total_amount": 550.0,
+    "payment_method": "ONLINE",
+    "payment_status": "PAID",
+    "transaction_id": "RAZOR_998877",
+    "items": [
+      {
+        "id": 22,
+        "product_id": 3,
+        "product_title": "Anchor Roma 6A Switch",
+        "product_image": "https://cdn.example.com/switch-main.jpg",
+        "product_images": ["https://cdn.example.com/switch-main.jpg"],
+        "unit_price": 300.0,
+        "quantity": 2,
+        "total_price": 600.0
+      }
+    ],
+    "delivery_partner": {
+      "id": 4,
+      "name": "Vikash Kumar",
+      "phone": "9876540002",
+      "vehicle": "Bike (JH-01-AB-1234)",
+      "rating": 5.0
+    },
+    "delivery_assignment_status": "COMPLETED",
+    "timeline": [
+      {"step": "Placed", "status": "PENDING", "done": true, "timestamp": "2026-12-07 10:15"},
+      {"step": "Confirmed", "status": "CONFIRMED", "done": true, "timestamp": "2026-12-07 10:15"},
+      {"step": "Packed", "status": "PACKED", "done": true, "timestamp": "2026-12-07 10:18"},
+      {"step": "Picked Up", "status": "PICKED_UP", "done": true, "timestamp": "2026-12-07 10:25"},
+      {"step": "Out for Delivery", "status": "OUT_FOR_DELIVERY", "done": true, "timestamp": null},
+      {"step": "Delivered", "status": "DELIVERED", "done": true, "timestamp": "2026-12-07 10:40"}
+    ],
+    "return_request": null,
+    "can_cancel": false,
+    "can_return": true,
+    "can_confirm_payment": false,
+    "created_at": "2026-12-07 10:15"
+  }
+}
+
+API: Track Order (Live Timeline & Delivery Partner)
+url: http://127.0.0.1:8000/api/ecommerce/orders/14/track/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "tracking": {
+    "order_id": 14,
+    "order_number": "ORD-20261207-0014",
+    "order_status": "DELIVERED",
+    "status_display": "Delivered",
+    "delivery_otp": "614289",
+    "delivery_partner": {
+      "id": 4,
+      "name": "Vikash Kumar",
+      "phone": "9876540002",
+      "vehicle": "Bike (JH-01-AB-1234)",
+      "rating": 5.0
+    },
+    "delivery_assignment_status": "COMPLETED",
+    "timeline": [],
+    "return_request": null
+  }
+}
+
+API: Cancel Order (Restores Stock & Refunds Paid Amount to Wallet)
+url: http://127.0.0.1:8000/api/ecommerce/orders/14/cancel/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+reason: Ordered by mistake
+response:
+{
+  "status": "success",
+  "message": "Order cancelled successfully and stock restored. Amount refunded to wallet.",
+  "refunded_to_wallet": true,
+  "payment_status": "REFUNDED"
+}
+
+API: Request Return & Refund (Delivered Orders Only)
+url: http://127.0.0.1:8000/api/ecommerce/orders/14/return/
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+reason: Wrong variant delivered
+response:
+{
+  "status": "success",
+  "message": "Return request submitted successfully. Our team will review and schedule pickup.",
+  "return_id": 3,
+  "return_status": "REQUESTED"
+}
+
+API: List Customer Return & Refund Requests
+url: http://127.0.0.1:8000/api/ecommerce/returns/ (alias: /api/customer/ecommerce/returns/)
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {"page": 1, "page_size": 20, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "returns": [
+    {
+      "return_id": 3,
+      "order_id": 14,
+      "order_number": "ORD-20261207-0014",
+      "status": "REQUESTED",
+      "status_display": "Return Requested",
+      "reason": "Wrong variant delivered",
+      "refund_amount": 550.0,
+      "admin_notes": "",
+      "items": [
+        {
+          "id": 22,
+          "product_id": 3,
+          "product_title": "Anchor Roma 6A Switch",
+          "product_image": "https://cdn.example.com/switch-main.jpg",
+          "product_images": ["https://cdn.example.com/switch-main.jpg"],
+          "unit_price": 300.0,
+          "quantity": 2,
+          "total_price": 600.0
+        }
+      ],
+      "created_at": "2026-12-07 10:42",
+      "updated_at": "2026-12-07 10:42"
+    }
+  ]
+}
+
+API: Get Return Request Detail
+url: http://127.0.0.1:8000/api/ecommerce/returns/3/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "return_request": {
+    "return_id": 3,
+    "order_id": 14,
+    "order_number": "ORD-20261207-0014",
+    "order_status": "RETURN_REQUESTED",
+    "status": "REQUESTED",
+    "status_display": "Return Requested",
+    "reason": "Wrong variant delivered",
+    "refund_amount": 550.0,
+    "admin_notes": "",
+    "items": [],
+    "created_at": "2026-12-07 10:42",
+    "updated_at": "2026-12-07 10:42"
+  }
+}
+
+API: Submit Product Rating & Review (Verified Delivered Purchases Only)
+url: http://127.0.0.1:8000/api/ecommerce/products/3/review/
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+rating: 5 (1 to 5)
+review_text: Solid quality!
+response:
+{
+  "status": "success",
+  "message": "Review submitted successfully",
+  "review": {
+    "id": 4,
+    "rating": 5,
+    "review_text": "Solid quality!",
+    "created_at": "2026-12-07"
+  },
+  "new_rating": 5.0,
+  "reviews_count": 1
+}
+
+API: List Product Reviews & Rating Breakdown
+url: http://127.0.0.1:8000/api/ecommerce/products/3/reviews/?page=1
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "average_rating": 5.0,
+  "reviews_count": 1,
+  "breakdown": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 1},
+  "pagination": {"page": 1, "page_size": 20, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "reviews": [
+    {
+      "id": 4,
+      "customer_name": "Rohan Das",
+      "rating": 5,
+      "review_text": "Solid quality!",
+      "created_at": "2026-12-07"
+    }
+  ]
+}
+
+API: List Pending Product Reviews (Delivered Items Not Yet Reviewed)
+url: http://127.0.0.1:8000/api/ecommerce/reviews/pending/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "count": 1,
+  "pending_reviews": [
+    {
+      "product_id": 3,
+      "product_title": "Anchor Roma 6A Switch",
+      "product_image": "https://cdn.example.com/switch-main.jpg",
+      "order_id": 14,
+      "order_number": "ORD-20261207-0014",
+      "delivered_at": "2026-12-07 10:40"
+    }
+  ]
+}
+
+
+================================================================================
+SECTION C: HOME SERVICES MODULE
+================================================================================
+
+API: Home Service Categories & Catalog
+url: http://127.0.0.1:8000/api/services/catalog/ (alias: /api/customer/services/catalog/)
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "catalog": [
+    {
+      "id": 1,
+      "name": "Electrician",
+      "icon": "fa-bolt",
+      "icon_color": "#d97706",
+      "image": null,
+      "services_count": 2,
+      "subcategories": [
+        {
+          "id": 1,
+          "name": "Wiring & Switches",
+          "services": [
+            {
+              "id": 10,
+              "title": "Switchboard Repair",
+              "description": "",
+              "category_id": 1,
+              "category_name": "Electrician",
+              "subcategory_id": 1,
+              "subcategory_name": "Wiring & Switches",
+              "price": 299.0,
+              "base_price": 299.0,
+              "duration": "45 mins",
+              "service_packages": [
+                {"name": "Standard Check", "price": 299},
+                {"name": "Full Board Replace", "price": 599}
+              ],
+              "inclusions": ["Safety check", "Testing"],
+              "exclusions": ["Spare hardware cost"],
+              "delivery_mode": "both",
+              "image": "",
+              "rating": 4.8,
+              "reviews_count": 0
+            }
+          ]
+        }
+      ],
+      "services": [
+        {
+          "id": 11,
+          "title": "MCB Trip Inspection",
+          "price": 249.0,
+          "base_price": 249.0,
+          "duration": "30 mins"
+        }
+      ]
+    }
+  ]
+}
+
+API: Browse / Filter Home Services
+url: http://127.0.0.1:8000/api/services/?category_id=1&search=switch&page=1
+method: GET
+status: 200
+query params:
+category_id, category, subcategory_id, subcategory, search / q, city, state, lat, lng, radius, sort (distance|newest|price_asc|price_desc), page, page_size
+response:
+{
+  "status": "success",
+  "total": 2,
+  "page": 1,
+  "page_size": 20,
+  "has_more": false,
+  "city": null,
+  "state": null,
+  "radius_km": null,
+  "services": []
+}
+
+API: Get Home Service Details
+url: http://127.0.0.1:8000/api/services/10/
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "service": {
+    "id": 10,
+    "title": "Switchboard Repair",
+    "description": "",
+    "category": "Electrician",
+    "category_id": 1,
+    "base_price": 299.0,
+    "service_packages": [
+      {"name": "Standard Check", "price": 299},
+      {"name": "Full Board Replace", "price": 599}
+    ],
+    "inclusions": ["Safety check", "Testing"],
+    "exclusions": ["Spare hardware cost"],
+    "duration": "45 mins",
+    "service_reviews": [],
+    "vendor_reviews": []
+  }
+}
+
+API: Get Service Pricing & Package Quote
+url: http://127.0.0.1:8000/api/services/10/pricing/?package_name=Full+Board+Replace&coupon_code=SAVE50
+method: GET
+status: 200
+query params:
+package_name: optional variant name from service_packages
+package_index: optional index in service_packages
+coupon_code: optional promo code
+response:
+{
+  "status": "success",
+  "pricing": {
+    "service_id": 10,
+    "title": "Switchboard Repair",
+    "category_name": "Electrician",
+    "duration": "45 mins",
+    "base_price": 299.0,
+    "selected_package": {"name": "Full Board Replace", "price": 599},
+    "packages": [
+      {"name": "Standard Check", "price": 299},
+      {"name": "Full Board Replace", "price": 599}
+    ],
+    "inclusions": ["Safety check", "Testing"],
+    "exclusions": ["Spare hardware cost"],
+    "subtotal": 599.0,
+    "coupon_code": "SAVE50",
+    "discount_amount": 50.0,
+    "coupon_error": null,
+    "final_amount": 549.0,
+    "payment_methods": ["COD", "ONLINE", "WALLET"]
+  }
+}
+
+API: List Service Time Slots (Date-Aware)
+url: http://127.0.0.1:8000/api/services/time-slots/?date=2026-12-08
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "date": "2026-12-08",
+  "time_slots": [
+    {
+      "id": 1,
+      "start_time": "10:00 AM",
+      "end_time": "12:00 PM",
+      "label": "10:00 AM - 12:00 PM (Morning)",
+      "is_past": false,
+      "available": true
+    }
+  ]
+}
+
+API: Book Home Service (With Date, Slot, Address, Package & Payment)
+url: http://127.0.0.1:8000/api/services/book-with-slot/
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+service_id: 10
+booking_date: 2026-12-08
+time_slot_id: 1 (or time_slot label)
+address_id: 5 (optional if default address saved)
+package_name: Full Board Replace (optional)
+payment_method: COD | ONLINE | WALLET
+transaction_id: optional for pre-verified ONLINE payment
+customer_notes: Call before arriving (optional)
+response:
+{
+  "status": "success",
+  "message": "Service booking created successfully! We will assign the nearest professional.",
+  "booking_id": 9,
+  "booking_number": "BK-0009",
+  "service_title": "Switchboard Repair - Full Board Replace",
+  "booking_date": "2026-12-08",
+  "time_slot": "10:00 AM - 12:00 PM (Morning)",
+  "otp_code": "884312",
+  "status": "pending",
+  "status_display": "Pending Provider Assignment",
+  "payment_method": "WALLET",
+  "payment_status": "PAID",
+  "total_amount": 599.0,
+  "booking": {
+    "booking_id": 9,
+    "booking_number": "BK-0009",
+    "service_location": "44 Circular Rd, Ranchi, Jharkhand, 834001",
+    "can_cancel": true,
+    "can_review": false
+  }
+}
+
+API: Confirm Online or Wallet Payment for Service Booking
+url: http://127.0.0.1:8000/api/services/my-bookings/9/payment/confirm/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+payment_method: ONLINE | WALLET
+transaction_id: RAZOR_SVC_001 (required for ONLINE)
+response:
+{
+  "status": "success",
+  "message": "Booking payment confirmed successfully.",
+  "booking": {
+    "booking_id": 9,
+    "booking_number": "BK-0009",
+    "payment_method": "ONLINE",
+    "payment_status": "PAID",
+    "transaction_reference": "RAZOR_SVC_001"
+  }
+}
+
+API: List My Service Bookings
+url: http://127.0.0.1:8000/api/services/my-bookings/?tab=all&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+query params:
+tab: all | pending | active | completed | cancelled
+response:
+{
+  "status": "success",
+  "tab": "all",
+  "pagination": {"page": 1, "page_size": 20, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "bookings": [
+    {
+      "booking_id": 9,
+      "booking_number": "BK-0009",
+      "service_id": 10,
+      "service_title": "Switchboard Repair - Full Board Replace",
+      "service_image": "",
+      "booking_date": "2026-12-08",
+      "time_slot": "10:00 AM - 12:00 PM (Morning)",
+      "service_location": "44 Circular Rd, Ranchi, Jharkhand, 834001",
+      "status": "pending",
+      "status_display": "Pending Provider Assignment",
+      "payment_method": "WALLET",
+      "payment_status": "PAID",
+      "total_amount": 599.0,
+      "otp_code": "884312",
+      "provider_name": null,
+      "can_cancel": true,
+      "can_review": false,
+      "created_at": "2026-12-07 10:20"
+    }
+  ]
+}
+
+API: Get Service Booking Tracking Details
+url: http://127.0.0.1:8000/api/services/my-bookings/9/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "booking": {
+    "booking_id": 9,
+    "booking_number": "BK-0009",
+    "service_id": 10,
+    "service_title": "Switchboard Repair - Full Board Replace",
+    "service_image": "",
+    "booking_date": "2026-12-08",
+    "time_slot": "10:00 AM - 12:00 PM (Morning)",
+    "status": "completed",
+    "status_display": "Service Completed",
+    "total_amount": 599.0,
+    "additional_charges": 0.0,
+    "additional_notes": "",
+    "customer_notes": "",
+    "rejection_reason": "",
+    "otp_code": "884312",
+    "payment_method": "COD",
+    "payment_status": "PAID",
+    "transaction_reference": "",
+    "service_location": "44 Circular Rd, Ranchi, Jharkhand, 834001",
+    "provider": {
+      "id": 2,
+      "name": "Verma Electricals",
+      "phone": "9876540001",
+      "photo": null,
+      "rating": 4.8,
+      "experience": "6 years"
+    },
+    "timeline": [
+      {"step": "Booking Placed", "code": "pending", "done": true},
+      {"step": "Provider Assigned", "code": "assigned", "done": true},
+      {"step": "Provider Accepted", "code": "accepted", "done": true},
+      {"step": "On The Way", "code": "heading", "done": true},
+      {"step": "Work In Progress", "code": "in_progress", "done": true},
+      {"step": "Completed", "code": "completed", "done": true}
+    ],
+    "review": null,
+    "can_cancel": false,
+    "can_review": true,
+    "can_confirm_payment": false,
+    "completed_at": "2026-12-08 11:30",
+    "created_at": "2026-12-07 10:20"
+  }
+}
+
+API: Cancel Service Booking (Refunds Paid Bookings to Wallet)
+url: http://127.0.0.1:8000/api/services/my-bookings/9/cancel/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+reason: Rescheduling for next week
+response:
+{
+  "status": "success",
+  "message": "Service booking cancelled successfully. Amount refunded to wallet.",
+  "refunded_to_wallet": true,
+  "payment_status": "refunded"
+}
+
+API: Submit Service Rating & Review (Completed Bookings Only)
+url: http://127.0.0.1:8000/api/customer/services/reviews/submit/ (alias: /api/user/reviews/submit/)
+method: POST (JSON or multipart/form-data for image)
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+booking_id: 9
+rating: 5 (1 to 5)
+title: Clean installation (optional)
+comment: Quick fix! (optional)
+image: <file> (optional)
+response:
+{
+  "status": "success",
+  "message": "Thank you! Your review has been submitted.",
+  "review": {
+    "id": 7,
+    "booking_id": 9,
+    "job_id": null,
+    "rating": 5,
+    "title": "Clean installation",
+    "comment": "Quick fix!",
+    "created_at": "2026-12-08T11:35:00+05:30"
+  }
+}
+
+API: List Pending Service Reviews
+url: http://127.0.0.1:8000/api/customer/services/reviews/pending/ (alias: /api/user/reviews/pending/)
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "count": 1,
+  "pending_reviews": [
+    {
+      "booking_id": 9,
+      "booking_number": "BK-0009",
+      "service_title": "Switchboard Repair",
+      "vendor_id": 2,
+      "vendor_name": "Verma Electricals",
+      "total_amount": "599.00",
+      "completed_at": "2026-12-08T11:30:00+05:30"
+    }
+  ]
+}
+
+API: List Service Reviews & Breakdown
+url: http://127.0.0.1:8000/api/services/10/reviews/
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "average_rating": 5.0,
+  "total_reviews": 1,
+  "breakdown": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 1},
+  "pagination": {"page": 1, "page_size": 20, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "reviews": [
+    {
+      "id": 7,
+      "booking_id": 9,
+      "customer_name": "Meera Joshi",
+      "rating": 5,
+      "title": "Clean installation",
+      "comment": "Quick fix!",
+      "image": "",
+      "created_at": "2026-12-08"
+    }
+  ]
+}
+
+
+================================================================================
+SECTION D: COMMON FEATURES (NOTIFICATIONS, OFFERS/BANNERS, WALLET, SUPPORT & FEEDBACK)
+================================================================================
+
+API: Register Device Token for Push Notifications
+url: http://127.0.0.1:8000/api/customer/notifications/register-device/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+token: fcm_device_token_abc123
+platform: android | ios | web
+device_id: pixel-9-xyz (optional)
+response:
+{
+  "status": "success",
+  "message": "Device registered for push notifications.",
+  "device": {
+    "id": 1,
+    "platform": "android",
+    "is_active": true
+  }
+}
+
+API: List Customer Push Notifications
+url: http://127.0.0.1:8000/api/customer/notifications/?unread_only=false&type=&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+query params:
+unread_only: true | false
+type: order | booking | wallet | offer | support | system (optional)
+response:
+{
+  "status": "success",
+  "unread_count": 2,
+  "pagination": {"page": 1, "page_size": 25, "total": 2, "total_pages": 1, "has_next": false, "has_previous": false},
+  "notifications": [
+    {
+      "id": 18,
+      "title": "Order Delivered: ORD-20261207-0014",
+      "message": "Your order #ORD-20261207-0014 has been delivered. Share a product rating when ready!",
+      "type": "order",
+      "reference_id": "ORD-20261207-0014",
+      "data": {"order_id": 14, "order_status": "DELIVERED"},
+      "is_read": false,
+      "created_at": "2026-12-07 10:40"
+    }
+  ]
+}
+
+API: Mark Notification(s) as Read
+url: http://127.0.0.1:8000/api/customer/notifications/read/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+notification_id: 18 (or mark_all: true)
+response:
+{
+  "status": "success",
+  "updated": 1,
+  "unread_count": 1
+}
+
+API: Offers & Promotional Banners
+url: http://127.0.0.1:8000/api/customer/offers/?banner_type=ecommerce (alias: /api/customer/banners/)
+method: GET
+status: 200
+query params:
+banner_type / type: ecommerce | service | general (optional)
+response:
+{
+  "status": "success",
+  "banners": [
+    {
+      "id": 1,
+      "title": "Monsoon Electrical Sale",
+      "subtitle": "Up to 25% OFF on switches",
+      "badge_text": "SALE",
+      "banner_type": "ecommerce",
+      "image": "http://127.0.0.1:8000/media/banners/sale.jpg",
+      "target_type": "coupon",
+      "target_id": null,
+      "coupon_code": "SAVE50",
+      "valid_until": null
+    }
+  ],
+  "offers": [
+    {
+      "code": "SAVE50",
+      "description": "Flat ₹50 off",
+      "discount_type": "fixed",
+      "discount_value": 50.0,
+      "min_order_amount": 200.0,
+      "max_discount_amount": null,
+      "valid_until": "No expiry"
+    }
+  ],
+  "featured_deals": []
+}
+
+API: Get Customer Wallet Balance & Summary
+url: http://127.0.0.1:8000/api/customer/wallet/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "wallet": {
+    "balance": 600.0,
+    "total_credited": 1150.0,
+    "total_spent": 550.0,
+    "updated_at": "2026-12-07 10:18"
+  },
+  "recent_transactions": [
+    {
+      "id": 3,
+      "amount": 550.0,
+      "transaction_type": "refund",
+      "source": "order_refund",
+      "reference_id": "ORD-20261207-0013",
+      "description": "Refund for cancelled order ORD-20261207-0013",
+      "created_at": "2026-12-07 10:18"
+    }
+  ]
+}
+
+API: List Customer Wallet Transactions
+url: http://127.0.0.1:8000/api/customer/wallet/transactions/?type=credit&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+query params:
+type: credit | debit | refund (optional)
+response:
+{
+  "status": "success",
+  "balance": 600.0,
+  "pagination": {"page": 1, "page_size": 25, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "transactions": []
+}
+
+API: Add Money to Customer Wallet
+url: http://127.0.0.1:8000/api/customer/wallet/add-money/
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+amount: 500.00
+reference_id: TOPUP_RAZOR_001 (optional)
+response:
+{
+  "status": "success",
+  "message": "₹500.00 added to your wallet.",
+  "balance": 1100.0,
+  "transaction": {
+    "id": 4,
+    "amount": 500.0,
+    "transaction_type": "credit",
+    "source": "topup",
+    "reference_id": "TOPUP_RAZOR_001",
+    "created_at": "2026-12-07 10:45"
+  }
+}
+
+API: Get Customer Support Contact Info & FAQs
+url: http://127.0.0.1:8000/api/customer/support/info/
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "support": {
+    "contact_email": "support@sindhiga.com",
+    "support_phone": "+91 98765 43210",
+    "working_hours": "9:00 AM - 9:00 PM IST (Mon-Sun)",
+    "ticket_categories": ["order", "service", "payment", "delivery", "refund", "app", "other"],
+    "faqs": [
+      {
+        "q": "When can I cancel an e-commerce order?",
+        "a": "Orders can be cancelled before packing/dispatch (in PENDING or CONFIRMED status). Prepaid amounts are refunded directly to your wallet."
+      }
+    ]
+  }
+}
+
+API: Create Support Ticket
+url: http://127.0.0.1:8000/api/customer/support/tickets/
+method: POST (JSON or multipart/form-data for attachment)
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+category: order | service | payment | delivery | refund | app | other
+subject: Wallet inquiry
+message: Checking my balance
+order_id: 14 (optional)
+booking_id: 9 (optional)
+attachment: <file> (optional)
+response:
+{
+  "status": "success",
+  "message": "Customer Support submitted successfully.",
+  "ticket": {
+    "id": 1,
+    "ticket_number": "SUP-2026-4812",
+    "ticket_type": "support",
+    "category": "payment",
+    "order_id": null,
+    "order_number": null,
+    "booking_id": null,
+    "booking_number": null,
+    "subject": "Wallet inquiry",
+    "message": "Checking my balance",
+    "rating": null,
+    "attachment": "",
+    "status": "open",
+    "status_display": "Open",
+    "admin_response": "",
+    "resolved_at": null,
+    "created_at": "2026-12-07 10:46",
+    "updated_at": "2026-12-07 10:46"
+  }
+}
+
+API: List Customer Support Tickets
+url: http://127.0.0.1:8000/api/customer/support/tickets/?status=open&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {"page": 1, "page_size": 20, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "tickets": []
+}
+
+API: Get Support / Feedback / Complaint Detail & Thread
+url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-4812/ (alias: /api/customer/feedback/FDB-2026-1234/)
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "ticket": {
+    "id": 1,
+    "ticket_number": "SUP-2026-4812",
+    "ticket_type": "support",
+    "status": "resolved",
+    "admin_response": "Your wallet balance has been verified.",
+    "messages": [
+      {
+        "id": 1,
+        "sender_id": 12,
+        "sender_name": "Kabir Lal",
+        "sender_role": "CUSTOMER",
+        "message": "Thanks, please check.",
+        "attachment": "",
+        "created_at": "2026-12-07 10:47"
+      }
+    ]
+  }
+}
+
+API: Reply to Support / Complaint Ticket
+url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-4812/reply/
+method: POST (JSON or multipart/form-data for attachment)
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+message: Thanks, please check.
+attachment: <file> (optional)
+response:
+{
+  "status": "success",
+  "message": "Reply added successfully.",
+  "reply_id": 1,
+  "ticket_status": "open"
+}
+
+API: Submit Customer Feedback or Complaint
+url: http://127.0.0.1:8000/api/customer/feedback/
+method: POST (JSON or multipart/form-data for attachment)
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+ticket_type: feedback | complaint
+category: app | order | service | delivery | payment | refund | other
+subject: Great app
+message: Smooth experience
+rating: 5 (optional, 1 to 5)
+order_id: 14 (optional)
+booking_id: 9 (optional)
+attachment: <file> (optional)
+response:
+{
+  "status": "success",
+  "message": "Feedback submitted successfully.",
+  "ticket": {
+    "id": 2,
+    "ticket_number": "FDB-2026-7319",
+    "ticket_type": "feedback",
+    "category": "app",
+    "subject": "Great app",
+    "message": "Smooth experience",
+    "rating": 5,
+    "status": "open",
+    "status_display": "Open",
+    "created_at": "2026-12-07 10:48",
+    "updated_at": "2026-12-07 10:48"
+  }
+}
+
+API: List Customer Feedback & Complaints
+url: http://127.0.0.1:8000/api/customer/feedback/?type=complaint&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {"page": 1, "page_size": 20, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "items": []
+}
+
+API: Admin List Support Tickets, Feedback & Complaints (Admin Only)
+url: http://127.0.0.1:8000/api/admin/support-feedback/?ticket_type=complaint&status=open
+method: GET
+status: 200
+headers:
+Authorization: Bearer <admin_token>
+response:
+{
+  "status": "success",
+  "pagination": {"page": 1, "page_size": 25, "total": 1, "total_pages": 1, "has_next": false, "has_previous": false},
+  "tickets": [
+    {
+      "id": 1,
+      "ticket_number": "SUP-2026-4812",
+      "customer_id": 12,
+      "customer_name": "Kabir Lal",
+      "ticket_type": "support",
+      "subject": "Wallet inquiry",
+      "status": "open"
+    }
+  ]
+}
+
+API: Admin Respond / Resolve Ticket (Admin Only — Auto-Notifies Customer)
+url: http://127.0.0.1:8000/api/admin/support-feedback/SUP-2026-4812/respond/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <admin_token>
+params:
+status: in_progress | resolved | closed
+admin_response: Your wallet balance has been verified.
+response:
+{
+  "status": "success",
+  "message": "Ticket updated and customer notified.",
+  "ticket": {
+    "id": 1,
+    "ticket_number": "SUP-2026-4812",
+    "status": "resolved",
+    "admin_response": "Your wallet balance has been verified."
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "syntax_files": 5,
+  "syntax_errors": [],
+  "canonical_routes": 36,
+  "unique_routes": 36,
+  "navigation_links": 19,
+  "kpi_keys": [
+    "total_customers",
+    "total_orders",
+    "total_service_bookings",
+    "total_revenue"
+  ]
+}

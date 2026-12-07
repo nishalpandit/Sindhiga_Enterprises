@@ -1,0 +1,22 @@
+{
+  "django_check": {
+    "exit_code": 1,
+    "output_lines": 16
+  },
+  "django_tests": {
+    "exit_code": 1,
+    "output_lines": 16
+  },
+  "migration_check": {
+    "exit_code": 1,
+    "output_lines": 16
+  },
+  "react_build": {
+    "exit_code": 1,
+    "output_lines": 336
+  },
+  "python_syntax_files": 100,
+  "python_syntax_failures": 0,
+  "django_tests_defined": 17,
+  "django_tests_executed": 0
+}
