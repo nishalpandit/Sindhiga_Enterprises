@@ -1,0 +1,58 @@
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { forms, lists } from './scope';
+import { href } from './lib/portal';
+import { Layout } from './components/Layout';
+import { Commissions } from './pages/Commissions';
+import { CustomerDetail } from './pages/CustomerDetail';
+import { Dashboard } from './pages/Dashboard';
+import { FormPage } from './pages/FormPage';
+import { ListPage } from './pages/ListPage';
+import { Login } from './pages/Login';
+import { OrderDetail } from './pages/OrderDetail';
+import { Payments } from './pages/Payments';
+import { Reports } from './pages/Reports';
+
+export default function App() {
+    return (
+        <Routes>
+            <Route path="/" element={<Navigate to={href('dashboard')} replace />} />
+            <Route path={href('login')} element={<Login />} />
+            <Route path="/super-admin" element={<Layout />}>
+                <Route index element={<Navigate to="dashboard" replace />} />
+                <Route path="dashboard" element={<Dashboard />} />
+                {lists.map(s => (
+                    <Route key={s.path} path={s.path} element={<ListPage key={s.path} spec={s} />} />
+                ))}
+                {forms.flatMap(f => [
+                    <Route
+                        key={`${f.path}/create`}
+                        path={`${f.path}/create`}
+                        element={<FormPage key={`${f.path}/create`} spec={f} mode="create" />}
+                    />,
+                    <Route
+                        key={`${f.path}/edit`}
+                        path={`${f.path}/:id/edit`}
+                        element={<FormPage key={`${f.path}/edit`} spec={f} mode="edit" />}
+                    />,
+                ])}
+                <Route path="customers/:id" element={<CustomerDetail />} />
+                <Route path="ecom/orders/:id" element={<OrderDetail />} />
+                <Route path="payments" element={<Payments />} />
+                <Route path="commissions" element={<Commissions />} />
+                <Route path="reports" element={<Reports />} />
+                <Route path="users" element={<Navigate to={href('customers')} replace />} />
+                <Route path="vendors" element={<Navigate to={href('services/providers')} replace />} />
+                <Route path="quick-services" element={<Navigate to={href('services/bookings')} replace />} />
+                <Route
+                    path="*"
+                    element={
+                        <div className="state">
+                            Page not in the approved scope. <Link to={href('dashboard')}>Return to dashboard</Link>
+                        </div>
+                    }
+                />
+            </Route>
+            <Route path="*" element={<Navigate to={href('dashboard')} replace />} />
+        </Routes>
+    );
+}
