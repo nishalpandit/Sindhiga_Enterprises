@@ -14,6 +14,8 @@ import { Payments } from './pages/Payments';
 import { ProductFormPage } from './pages/ProductFormPage';
 import { Reports } from './pages/Reports';
 import { ReturnsPage } from './pages/ReturnsPage';
+import { ServiceBookingDetail } from './pages/ServiceBookingDetail';
+import { ServiceBookingsPage } from './pages/ServiceBookingsPage';
 import { ServiceFormPage } from './pages/ServiceFormPage';
 
 export default function App() {
@@ -24,11 +26,13 @@ export default function App() {
             <Route path="/super-admin" element={<Layout />}>
                 <Route index element={<Navigate to="dashboard" replace />} />
                 <Route path="dashboard" element={<Dashboard />} />
-                {lists.filter(s => s.path !== 'ecom/orders' && s.path !== 'ecom/returns').map(s => (
+                {lists.filter(s => !['ecom/orders', 'ecom/returns', 'services/bookings'].includes(s.path)).map(s => (
                     <Route key={s.path} path={s.path} element={<ListPage key={s.path} spec={s} />} />
                 ))}
                 <Route path="ecom/orders" element={<OrdersPage />} />
                 <Route path="ecom/returns" element={<ReturnsPage />} />
+                <Route path="services/bookings" element={<ServiceBookingsPage />} />
+                <Route path="services/bookings/:id" element={<ServiceBookingDetail />} />
                 <Route path="ecom/products/create" element={<ProductFormPage key="ecom/products/create" mode="create" />} />
                 <Route path="ecom/products/:id/edit" element={<ProductFormPage key="ecom/products/edit" mode="edit" />} />
                 <Route path="services/catalog/create" element={<ServiceFormPage key="services/catalog/create" mode="create" />} />

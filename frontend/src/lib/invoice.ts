@@ -105,3 +105,69 @@ export function printOrderInvoice(order: Row, items: Row[]) {
     win.document.write(html);
     win.document.close();
 }
+
+export function printBookingReceipt(b: Row) {
+    const win = window.open('', '_blank', 'width=800,height=680');
+    if (!win) return;
+
+    const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Receipt ${escapeHtml(text(b.booking_number))}</title>
+<style>
+  body { font-family: Inter, Arial, sans-serif; color: #0f172a; margin: 32px; font-size: 13px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #822438; padding-bottom: 16px; margin-bottom: 20px; }
+  .brand { font-size: 22px; font-weight: 800; color: #822438; }
+  .meta { text-align: right; line-height: 1.6; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; background: #f8fafc; line-height: 1.6; }
+  .box h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #64748b; }
+  .total-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; background: #fdf6f7; }
+  .total-val { font-size: 20px; font-weight: 800; color: #822438; }
+  @media print { body { margin: 16px; } }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <div class="brand">Elec Mart</div>
+      <div>Home Service Booking Receipt</div>
+    </div>
+    <div class="meta">
+      <div><strong>Booking ID:</strong> ${escapeHtml(text(b.booking_number))}</div>
+      <div><strong>Booked At:</strong> ${escapeHtml(String(b.created_at ?? '').slice(0, 16).replace('T', ' '))}</div>
+      <div><strong>Status:</strong> ${escapeHtml(text(b.status))}</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="box">
+      <h4>Service &amp; Schedule</h4>
+      <div><strong>${escapeHtml(text(b.service_title))}</strong></div>
+      <div>Package: ${escapeHtml(text(b.package_name))}</div>
+      <div>Date: ${escapeHtml(text(b.scheduled_date))}</div>
+      <div>Slot: ${escapeHtml(text(b.time_slot))}</div>
+    </div>
+    <div class="box">
+      <h4>Customer &amp; Technician</h4>
+      <div><strong>Customer:</strong> ${escapeHtml(text(b.customer))}</div>
+      <div>Phone: ${escapeHtml(text(b.customer_phone))}</div>
+      <div>Address: ${escapeHtml(text(b.service_address))}</div>
+      <div><strong>Technician:</strong> ${escapeHtml(text(b.provider) === '—' ? 'Unassigned' : text(b.provider))}</div>
+    </div>
+  </div>
+  <div class="total-card">
+    <div>
+      <div><strong>Payment Method:</strong> ${escapeHtml(text(b.payment_method))}</div>
+      <div><strong>Payment Status:</strong> ${escapeHtml(text(b.payment_status))}</div>
+    </div>
+    <div class="total-val">${escapeHtml(money(b.total_amount))}</div>
+  </div>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+}

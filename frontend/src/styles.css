@@ -799,8 +799,20 @@ tbody tr:hover { background: #fafbfd; }
     .ret-kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-    .ret-kpi-strip, .ret-top-grid { grid-template-columns: 1fr; }
+    .ret-kpi-strip, .ret-top-grid, .bk-info-grid, .bk-reassign-row { grid-template-columns: 1fr; flex-direction: column; }
 }
+
+/* ── Service Bookings Detail Helpers ───────────────────────────────────── */
+.bk-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.bk-info-grid > div { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.bk-span-full { grid-column: 1 / -1; }
+.bk-note-read { font-size: 13px; color: #334155; padding: 8px 11px; border-radius: 7px; background: #f8fafc; border: 1px solid #e2e8f0; margin-top: 4px; }
+.bk-billing-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+.bk-reassign-form { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
+.bk-reassign-form label { font-size: 12px; font-weight: 650; color: #334155; }
+.bk-reassign-row { display: flex; align-items: center; gap: 8px; }
+.bk-reassign-row select { flex: 1; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #fff; }
+.bk-reassign-row select:focus { outline: none; border-color: #822438; }
 .preview-image { max-width: 140px; max-height: 100px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; }
 
 /* ── Detail Views & Modals ──────────────────────────────────────────────── */

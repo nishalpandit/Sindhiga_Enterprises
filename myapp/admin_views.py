@@ -1313,11 +1313,92 @@ def super_admin_service_provider_toggle(request, user_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_bookings(request):
     """Customer service bookings and provider dispatch."""
-    status_filter = request.GET.get('status', '').strip()
-    bookings_qs = ServiceBooking.objects.select_related('customer', 'customer__user_profile', 'vendor', 'quick_service').order_by('-created_at')
+    from datetime import timedelta
+
+    status_filter = request.GET.get('status', '').strip().lower()
+    q = request.GET.get('q', '').strip()
+    date_range = request.GET.get('date_range', '').strip().lower()
+    unassigned_only = request.GET.get('unassigned', '').strip() in ('1', 'true')
+
+    all_bookings = ServiceBooking.objects.all()
+    booking_summary = {
+        'all': all_bookings.count(),
+        'accepted': all_bookings.filter(status='accepted').count(),
+        'in_progress': all_bookings.filter(status__in=['heading', 'in_progress']).count(),
+        'assigned': all_bookings.filter(status='assigned').count(),
+        'completed': all_bookings.filter(status='completed').count(),
+        'pending': all_bookings.filter(status='pending').count(),
+        'unassigned': all_bookings.filter(vendor__isnull=True).exclude(status__in=['completed', 'cancelled']).count(),
+    }
+
+    bookings_qs = (
+        ServiceBooking.objects.select_related(
+            'customer',
+            'customer__user_profile',
+            'vendor',
+            'vendor__vendor_profile',
+            'quick_service',
+            'quick_service__category',
+        )
+        .order_by('-created_at')
+    )
 
     if status_filter:
-        bookings_qs = bookings_qs.filter(status=status_filter)
+        if status_filter == 'in_progress':
+            bookings_qs = bookings_qs.filter(status__in=['heading', 'in_progress'])
+        else:
+            bookings_qs = bookings_qs.filter(status=status_filter)
+
+    if unassigned_only:
+        bookings_qs = bookings_qs.filter(vendor__isnull=True).exclude(status__in=['completed', 'cancelled'])
+
+    if q:
+        q_filter = (
+            Q(customer__first_name__icontains=q)
+            | Q(customer__last_name__icontains=q)
+            | Q(customer__username__icontains=q)
+            | Q(customer__user_profile__phone_number__icontains=q)
+            | Q(vendor__first_name__icontains=q)
+            | Q(vendor__last_name__icontains=q)
+            | Q(quick_service__title__icontains=q)
+            | Q(package_name__icontains=q)
+            | Q(service_address__icontains=q)
+        )
+        digits = ''.join(ch for ch in q if ch.isdigit())
+        if digits and (q.upper().startswith('BK') or q.isdigit()):
+            q_filter = q_filter | Q(id=int(digits))
+        bookings_qs = bookings_qs.filter(q_filter)
+
+    today = timezone.now().date()
+    if date_range == 'today':
+        bookings_qs = bookings_qs.filter(scheduled_date=today)
+    elif date_range == 'yesterday':
+        bookings_qs = bookings_qs.filter(scheduled_date=today - timedelta(days=1))
+    elif date_range == 'last_7':
+        bookings_qs = bookings_qs.filter(scheduled_date__gte=today - timedelta(days=6))
+
+    if request.GET.get('export') == 'csv':
+        resp = HttpResponse(content_type='text/csv')
+        resp['Content-Disposition'] = 'attachment; filename="service_bookings_export.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(['Booking', 'Service', 'Package', 'Customer', 'Provider', 'Scheduled Date', 'Time Slot', 'Amount', 'Payment Status', 'Status', 'Created'])
+        for b in bookings_qs:
+            c_name = (b.customer.get_full_name() or b.customer.username) if b.customer else ''
+            v_name = (b.vendor.get_full_name() or b.vendor.username) if b.vendor else 'Unassigned'
+            writer.writerow([
+                b.booking_number,
+                b.service_title,
+                b.package_name,
+                c_name,
+                v_name,
+                str(b.scheduled_date),
+                b.time_slot or '',
+                f'{b.total_amount:.2f}',
+                b.payment_status,
+                b.status,
+                b.created_at.strftime('%Y-%m-%d %H:%M'),
+            ])
+        return resp
 
     paginator = Paginator(bookings_qs, 10)
     page_number = request.GET.get('page')
@@ -1328,8 +1409,42 @@ def super_admin_service_bookings(request):
     return render(request, 'superadmin/service_bookings.html', {
         'bookings': bookings,
         'status_filter': status_filter,
-        'available_providers': available_providers
+        'q': q,
+        'booking_summary': booking_summary,
+        'available_providers': available_providers,
     })
+
+
+@user_passes_test(super_admin_check, login_url='/super-admin/login/')
+def super_admin_service_booking_detail(request, booking_id):
+    """Detailed view for a single customer service booking."""
+    booking = get_object_or_404(
+        ServiceBooking.objects.select_related(
+            'customer',
+            'customer__user_profile',
+            'vendor',
+            'vendor__vendor_profile',
+            'quick_service',
+            'quick_service__category',
+        ),
+        pk=booking_id,
+    )
+    available_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).select_related('vendor_profile')
+    return render(request, 'superadmin/service_booking_detail.html', {
+        'booking': booking,
+        'available_providers': available_providers,
+    })
+
+
+@user_passes_test(super_admin_check, login_url='/super-admin/login/')
+def super_admin_service_booking_note(request, booking_id):
+    """Save internal admin notes on a service booking."""
+    booking = get_object_or_404(ServiceBooking, pk=booking_id)
+    if request.method == 'POST':
+        booking.additional_notes = (request.POST.get('additional_notes') or request.POST.get('notes') or '').strip()
+        booking.save(update_fields=['additional_notes', 'updated_at'])
+        messages.success(request, f"Note saved for {booking.booking_number}.")
+    return redirect('super_admin_service_bookings')
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')

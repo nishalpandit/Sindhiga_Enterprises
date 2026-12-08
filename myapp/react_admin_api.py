@@ -63,7 +63,7 @@ FIELDS={
  'ReturnRequest':'id order_id reason status refund_amount admin_notes created_at',
  'Category':'id name service_type status service_count',
  'QuickService':'id title category_id vendor_id base_price duration delivery_mode gender status description brand_name parlour_name is_mono_pack locality service_radius_km tags image_url inclusions exclusions service_packages created_at',
- 'ServiceBooking':'id booking_number service_title package_name total_amount scheduled_date time_slot status payment_status payment_method service_address customer_notes vendor_id rejection_reason created_at',
+ 'ServiceBooking':'id booking_number service_title package_name total_amount scheduled_date scheduled_time time_slot status payment_status payment_method transaction_reference additional_charges additional_notes service_address customer_notes vendor_id rejection_reason completed_at created_at updated_at',
  'ServiceTimeSlot':'id label start_time end_time order is_active',
  'DeliveryPartnerProfile':'id user_id partner_code phone_number vehicle_type vehicle_number city current_status is_verified is_online total_deliveries rating total_earnings',
  'PayoutRequest':'id amount payout_method status requested_at processed_at',
@@ -78,7 +78,7 @@ CONTEXT={
  'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns return_summary status_filter q',
  'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category',
  'service_catalog_form':'mode service categories providers','service_providers':'providers q status_filter',
- 'service_bookings':'bookings status_filter available_providers','service_time_slots':'slots','service_time_slot_form':'mode slot',
+ 'service_bookings':'bookings status_filter q booking_summary available_providers','service_booking_detail':'booking available_providers','service_time_slots':'slots','service_time_slot_form':'mode slot',
  'delivery_partners':'partners q status_filter','delivery_assignments':'orders riders','delivery_tracking':'deliveries',
  'payments':'transactions summary q source method payment_status start_date end_date','commissions':'settings_obj summary provider_earnings','payouts':'payouts q status_filter method_filter total_paid_out pending_count pending_amount rejected_count',
  'reports':'ecom_total services_total grand_total orders_count delivered_count cancelled_orders_count bookings_count completed_bookings cancelled_bookings_count avg_order_value avg_booking_value refunded_total new_customers_count revenue_series payment_breakdown order_status_breakdown booking_status_breakdown category_revenue top_products top_services top_providers start_date end_date',
@@ -177,7 +177,23 @@ def serialize(obj):
             result['gallery_images']=gallery
         if kind=='ServiceBooking':
             cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
-            result.update(customer=name(obj.customer), customer_phone=getattr(cust_profile,'phone_number',None), provider=name(obj.vendor))
+            cust_img=getattr(cust_profile,'profile_image',None)
+            vp=getattr(obj.vendor,'vendor_profile',None) if obj.vendor_id else None
+            vp_img=(vp.image or vp.profile_image) if vp else None
+            svc=obj.quick_service
+            svc_img=svc.image.url if (svc and svc.image) else (svc.image_url if svc else None)
+            result.update(
+                customer=name(obj.customer),
+                customer_phone=getattr(cust_profile,'phone_number',None),
+                customer_city=getattr(cust_profile,'city',None),
+                customer_image=cust_img.url if (cust_img and getattr(cust_img,'name','')) else None,
+                provider=name(obj.vendor),
+                provider_phone=getattr(vp,'mobile',None) if vp else None,
+                provider_rating=float(vp.rating) if (vp and vp.rating is not None) else None,
+                provider_image=vp_img.url if (vp_img and getattr(vp_img,'name','')) else None,
+                service_image=svc_img,
+                category_name=svc.category.name if (svc and svc.category_id) else None,
+            )
         if kind=='ProductOrder':
             result['delivery_partner']=name(obj.delivery_partner)
             cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
@@ -284,7 +300,7 @@ BLOCKED={
  'super_admin_ecom_order_cancel':'Cancellation, payment and stock restoration policy requires verification (B01/B08).',
  'super_admin_service_booking_cancel':'Booking cancellation settlement policy requires verification.',
 }
-MUTATIONS={'toggle','delete','stock','pack','cancel','assign','verify','action'}
+MUTATIONS={'toggle','delete','stock','pack','cancel','assign','verify','action','note'}
 
 def validate_write(request,handler,kwargs):
     p=request.POST
