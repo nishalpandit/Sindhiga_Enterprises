@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { Check, Eye, Minus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { errorText, rows, text, write, type Data, type Row } from '../api';
 import type { ListSpec } from '../scope';
 import { href, showToast } from '../lib/portal';
@@ -14,9 +14,11 @@ export function Action({ path, label, body, onDone }: {
     onDone?: () => void;
 }) {
     const qc = useQueryClient();
+    const [confirming, setConfirming] = useState(false);
     const mutation = useMutation({
         mutationFn: () => write(path + '/', body),
         onSuccess: async res => {
+            setConfirming(false);
             if (res?.message) showToast(res.message);
             await qc.invalidateQueries({ queryKey: ['admin'] });
             onDone?.();
@@ -24,13 +26,38 @@ export function Action({ path, label, body, onDone }: {
     });
     const isDel = label === 'Delete';
     const isWarn = ['Disable', 'Revoke verification'].includes(label);
+    if (isDel && confirming) {
+        return (
+            <span className="action-wrap">
+                <span className="confirm-strip" role="group" aria-label="Confirm deletion">
+                    <button
+                        type="button"
+                        className="btn-delete btn-delete-confirm"
+                        disabled={mutation.isPending}
+                        onClick={() => mutation.mutate()}
+                    >
+                        <Check size={12} /> {mutation.isPending ? 'Deleting…' : 'Confirm'}
+                    </button>
+                    <button
+                        type="button"
+                        className="btn-cancel-sm"
+                        disabled={mutation.isPending}
+                        onClick={() => setConfirming(false)}
+                    >
+                        <X size={12} />
+                    </button>
+                </span>
+                {mutation.isError && <span role="alert" className="small-error">{errorText(mutation.error)}</span>}
+            </span>
+        );
+    }
     return (
         <span className="action-wrap">
             <button
                 type="button"
                 className={isDel ? 'btn-delete' : isWarn ? 'btn-action btn-action-warn' : 'btn-action'}
                 disabled={mutation.isPending}
-                onClick={() => mutation.mutate()}
+                onClick={() => (isDel ? setConfirming(true) : mutation.mutate())}
             >
                 {isDel && <Trash2 size={13} />}
                 {mutation.isPending ? 'Working…' : label}
@@ -42,6 +69,14 @@ export function Action({ path, label, body, onDone }: {
 
 export function StockAction({ path, row }: { path: string; row: Row }) {
     const qc = useQueryClient();
+    const initialQty = String(row.stock_quantity ?? '0');
+    const [qty, setQty] = useState(initialQty);
+
+    useEffect(() => {
+        setQty(initialQty);
+    }, [initialQty, row.id]);
+
+    const dirty = qty !== initialQty;
     const mutation = useMutation({
         mutationFn: (body: FormData) => write(`${path}/${row.id}/stock/`, body),
         onSuccess: res => {
@@ -49,24 +84,59 @@ export function StockAction({ path, row }: { path: string; row: Row }) {
             qc.invalidateQueries({ queryKey: ['admin'] });
         },
     });
+    const stepQty = (delta: number) => {
+        const cur = Number.parseInt(qty || '0', 10);
+        const next = Math.max(0, (Number.isFinite(cur) ? cur : 0) + delta);
+        setQty(String(next));
+    };
     return (
         <form
             className="stock-form"
+            title="Adjust stock quantity"
             onSubmit={e => {
                 e.preventDefault();
-                mutation.mutate(new FormData(e.currentTarget));
+                const body = new FormData();
+                body.set('stock_quantity', String(Math.max(0, Number.parseInt(qty || '0', 10) || 0)));
+                mutation.mutate(body);
             }}
         >
-            <input
-                name="stock_quantity"
-                aria-label={`Stock quantity for ${text(row.title)}`}
-                type="number"
-                min="0"
-                step="1"
-                required
-                defaultValue={String(row.stock_quantity ?? '')}
-            />
-            <button className="btn-inline" disabled={mutation.isPending}>Save</button>
+            <div className="stock-stepper">
+                <button
+                    type="button"
+                    className="stock-step-btn"
+                    aria-label={`Decrease stock for ${text(row.title)}`}
+                    disabled={mutation.isPending || Number(qty) <= 0}
+                    onClick={() => stepQty(-1)}
+                >
+                    <Minus size={11} />
+                </button>
+                <input
+                    name="stock_quantity"
+                    aria-label={`Stock quantity for ${text(row.title)}`}
+                    type="number"
+                    min="0"
+                    step="1"
+                    required
+                    value={qty}
+                    onChange={e => setQty(e.target.value)}
+                />
+                <button
+                    type="button"
+                    className="stock-step-btn"
+                    aria-label={`Increase stock for ${text(row.title)}`}
+                    disabled={mutation.isPending}
+                    onClick={() => stepQty(1)}
+                >
+                    <Plus size={11} />
+                </button>
+            </div>
+            <button
+                className={`btn-inline${dirty ? ' btn-inline-dirty' : ''}`}
+                disabled={mutation.isPending || !dirty}
+                title={dirty ? 'Save updated stock' : 'Change stock quantity to save'}
+            >
+                {mutation.isPending ? 'Saving…' : 'Save'}
+            </button>
             {mutation.isError && <span className="small-error" role="alert">{errorText(mutation.error)}</span>}
         </form>
     );
@@ -121,11 +191,13 @@ export function RowActions({ spec, row, onEdit }: {
     );
 }
 
-export function DispatchAction({ path, field, candidates, idKey }: {
+export function DispatchAction({ path, field, candidates, idKey, defaultValue = '', label = 'Assign' }: {
     path: string;
     field: string;
     candidates: Row[];
     idKey: string;
+    defaultValue?: string;
+    label?: string;
 }) {
     const qc = useQueryClient();
     const mutation = useMutation({
@@ -145,7 +217,7 @@ export function DispatchAction({ path, field, candidates, idKey }: {
                 mutation.mutate(new FormData(e.currentTarget));
             }}
         >
-            <select aria-label="Select assignee" name={field} required defaultValue="">
+            <select aria-label="Select assignee" name={field} required defaultValue={defaultValue}>
                 <option value="">Select assignee</option>
                 {candidates.map(c => (
                     <option key={String(c[idKey])} value={String(c[idKey])}>
@@ -154,7 +226,7 @@ export function DispatchAction({ path, field, candidates, idKey }: {
                 ))}
             </select>
             <button className="btn-inline" disabled={mutation.isPending}>
-                {mutation.isPending ? 'Assigning…' : 'Assign'}
+                {mutation.isPending ? 'Saving…' : label}
             </button>
             {mutation.isError && <span className="small-error" role="alert">{errorText(mutation.error)}</span>}
         </form>
@@ -162,13 +234,15 @@ export function DispatchAction({ path, field, candidates, idKey }: {
 }
 
 export function workflowActions(spec: ListSpec, row: Row, data: Data): ReactNode {
-    if (spec.path === 'services/bookings' && ['pending', 'rejected'].includes(String(row.status)) && !row.vendor_id) {
+    if (spec.path === 'services/bookings' && ['pending', 'rejected', 'assigned'].includes(String(row.status))) {
         return (
             <DispatchAction
                 path={`services/bookings/${row.id}/assign/`}
                 field="provider_id"
                 candidates={rows(data.available_providers)}
                 idKey="id"
+                defaultValue={row.vendor_id ? String(row.vendor_id) : ''}
+                label={row.vendor_id ? 'Reassign' : 'Assign'}
             />
         );
     }

@@ -1,14 +1,19 @@
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Eye } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Eye, Pencil } from 'lucide-react';
 import { obj, rows, text } from '../api';
+import { customerForm } from '../scope';
 import { href, useData } from '../lib/portal';
 import { Details } from '../components/Details';
+import { FormModal } from '../components/EntityForm';
 import { ErrorState, Loading } from '../components/Feedback';
 import { Action } from '../components/RowActions';
 import { Table } from '../components/Table';
 
 export function CustomerDetail() {
     const { id } = useParams();
+    const nav = useNavigate();
+    const [editing, setEditing] = useState(false);
     const q = useData(`customers/${id}`);
     const data = q.data ?? {};
     const customer = obj(data.customer);
@@ -28,9 +33,17 @@ export function CustomerDetail() {
                         <h2>{text(customer.name)}</h2>
                     </div>
                     <div className="toolbar-actions">
+                        <button type="button" className="btn-edit" onClick={() => setEditing(true)}>
+                            <Pencil size={13} /> Edit
+                        </button>
                         <Action
                             path={`customers/${id}/toggle`}
                             label={customer.is_active ? 'Block customer' : 'Unblock customer'}
+                        />
+                        <Action
+                            path={`customers/${id}/delete`}
+                            label="Delete"
+                            onDone={() => nav(href('customers'))}
                         />
                         <Link className="secondary" to={href('customers')}>
                             <ArrowLeft size={15} /> Customers
@@ -43,12 +56,17 @@ export function CustomerDetail() {
                         fields={[
                             { key: 'email', label: 'Email' },
                             { key: 'phone', label: 'Phone' },
+                            { key: 'city', label: 'City' },
+                            { key: 'state', label: 'State' },
                             { key: 'username', label: 'Username' },
                             { key: 'is_active', label: 'Account status', kind: 'status' },
                         ]}
                     />
                 </div>
             </section>
+            {editing && id && (
+                <FormModal spec={customerForm} mode="edit" id={id} onClose={() => setEditing(false)} />
+            )}
 
             <section className="panel">
                 <div className="panel-toolbar compact">

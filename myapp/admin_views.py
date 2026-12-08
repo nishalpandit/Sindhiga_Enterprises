@@ -10,15 +10,15 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import user_passes_test
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum, Count, Max, Q
 from django.utils import timezone
 from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 
 from .models import (
     CustomUser, CustomerAddress, UserProfile, GlobalSettings,
-    ProductCategory, ProductSubCategory, Product, ProductOrder, Coupon, ReturnRequest,
-    Category, Location, QuickService, ServiceBooking, ServiceTimeSlot,
+    ProductCategory, ProductSubCategory, Product, ProductImage, ProductOrder, Coupon, ReturnRequest,
+    Category, SubCategory, Location, QuickService, QuickServiceImage, ServiceBooking, ServiceTimeSlot,
     DeliveryPartnerProfile, DeliveryPayout, PayoutRequest, VendorKYC
 )
 
@@ -178,6 +178,66 @@ def super_admin_customer_toggle(request, user_id):
     return HttpResponseRedirect(request.META.get('HTTP_REFERER', reverse('super_admin_customers')))
 
 
+@user_passes_test(super_admin_check, login_url='/super-admin/login/')
+def super_admin_customer_edit(request, user_id):
+    """View or update customer profile fields."""
+    customer = get_object_or_404(
+        CustomUser.objects.select_related('user_profile'),
+        pk=user_id,
+        role__in=['CUSTOMER', 'USER'],
+        is_superuser=False,
+        is_staff=False,
+    )
+    if request.method == 'POST':
+        first_name = (request.POST.get('first_name') or '').strip()
+        last_name = (request.POST.get('last_name') or '').strip()
+        email = (request.POST.get('email') or '').strip()
+        phone = (request.POST.get('phone') or '').strip()
+        city = (request.POST.get('city') or '').strip()
+        state = (request.POST.get('state') or '').strip()
+
+        if first_name:
+            customer.first_name = first_name
+        customer.last_name = last_name
+        customer.email = email
+        customer.is_active = request.POST.get('is_active') == 'on'
+        customer.save()
+
+        profile, _ = UserProfile.objects.get_or_create(user=customer)
+        profile.phone_number = phone
+        profile.city = city
+        profile.state = state
+        profile.save()
+
+        messages.success(request, f'Customer "{customer.get_full_name() or customer.username}" updated.')
+        return redirect('super_admin_customers')
+
+    return render(request, 'superadmin/customer_form.html', {'mode': 'edit', 'customer': customer})
+
+
+@user_passes_test(super_admin_check, login_url='/super-admin/login/')
+def super_admin_customer_delete(request, user_id):
+    """Safely delete a customer account without existing orders or bookings."""
+    customer = get_object_or_404(
+        CustomUser,
+        pk=user_id,
+        role__in=['CUSTOMER', 'USER'],
+        is_superuser=False,
+        is_staff=False,
+    )
+    if request.method == 'POST':
+        display_name = customer.get_full_name() or customer.username
+        if ProductOrder.objects.filter(customer=customer).exists() or ServiceBooking.objects.filter(customer=customer).exists():
+            messages.error(
+                request,
+                f'Cannot delete "{display_name}": customer has existing orders or service bookings. Use Disable instead to preserve history.',
+            )
+            return redirect('super_admin_customers')
+        customer.delete()
+        messages.success(request, f'Customer "{display_name}" deleted.')
+    return redirect('super_admin_customers')
+
+
 # E-Commerce Management
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_categories(request):
@@ -309,8 +369,13 @@ def super_admin_ecom_products(request):
     q = request.GET.get('q', '').strip()
     cat_id = request.GET.get('category', '').strip()
     stock_status = request.GET.get('stock', '').strip()
+    status_filter = request.GET.get('status', '').strip()
 
-    products_qs = Product.objects.select_related('category', 'subcategory').order_by('-created_at')
+    products_qs = (
+        Product.objects.select_related('category', 'subcategory')
+        .prefetch_related('gallery_images')
+        .order_by('-created_at')
+    )
 
     if q:
         products_qs = products_qs.filter(
@@ -328,6 +393,18 @@ def super_admin_ecom_products(request):
     elif stock_status == 'in_stock':
         products_qs = products_qs.filter(stock_quantity__gt=10)
 
+    if status_filter in ('active', 'draft', 'out_of_stock'):
+        products_qs = products_qs.filter(status=status_filter)
+
+    inventory_summary = Product.objects.aggregate(
+        total=Count('id'),
+        active=Count('id', filter=Q(status='active')),
+        draft=Count('id', filter=Q(status='draft')),
+        in_stock=Count('id', filter=Q(stock_quantity__gt=10)),
+        low_stock=Count('id', filter=Q(stock_quantity__gt=0, stock_quantity__lte=10)),
+        out_of_stock=Count('id', filter=Q(stock_quantity__lte=0)),
+    )
+
     categories = ProductCategory.objects.all().order_by('name')
 
     paginator = Paginator(products_qs, 10)
@@ -340,7 +417,9 @@ def super_admin_ecom_products(request):
         'q': q,
         'selected_category': cat_id,
         'stock_status': stock_status,
-        'total_count': products_qs.count()
+        'status_filter': status_filter,
+        'total_count': products_qs.count(),
+        'inventory_summary': inventory_summary,
     })
 
 
@@ -359,8 +438,14 @@ def super_admin_ecom_product_create(request):
         brand = request.POST.get('brand', 'Elec Mart').strip()
         unit = request.POST.get('unit', '1 Unit').strip() or '1 Unit'
         description = request.POST.get('description', '').strip()
-        status = 'active' if request.POST.get('is_available') == 'on' else 'draft'
-        image = request.FILES.get('main_image')
+        image_url = (request.POST.get('image_url') or '').strip() or None
+        is_featured = request.POST.get('is_featured') in ('on', 'true', '1')
+        raw_status = (request.POST.get('status') or '').strip()
+        if raw_status in ('active', 'draft', 'out_of_stock'):
+            status = raw_status
+        else:
+            status = 'active' if request.POST.get('is_available') == 'on' else 'draft'
+        image = request.FILES.get('main_image') or request.FILES.get('image')
 
         category = get_object_or_404(ProductCategory, pk=cat_id) if cat_id else None
         subcategory = get_object_or_404(ProductSubCategory, pk=sub_id) if sub_id else None
@@ -369,8 +454,11 @@ def super_admin_ecom_product_create(request):
             title=title, category=category, subcategory=subcategory,
             sale_price=sale_price, mrp_price=mrp_price,
             stock_quantity=stock_quantity, sku=sku, brand=brand, unit=unit,
-            description=description, status=status, image=image
+            description=description, status=status, is_featured=is_featured,
+            image=image, image_url=image_url,
         )
+        for idx, gal_file in enumerate(request.FILES.getlist('gallery_images')):
+            ProductImage.objects.create(product=prod, image=gal_file, order=idx)
         messages.success(request, f'Product "{prod.title}" added to inventory.')
         return redirect('super_admin_ecom_products')
 
@@ -383,7 +471,7 @@ def super_admin_ecom_product_create(request):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_product_edit(request, product_id):
-    prod = get_object_or_404(Product, pk=product_id)
+    prod = get_object_or_404(Product.objects.prefetch_related('gallery_images'), pk=product_id)
     categories = ProductCategory.objects.all().order_by('name')
     subcategories = ProductSubCategory.objects.select_related('category').order_by('name')
     if request.method == 'POST':
@@ -396,14 +484,33 @@ def super_admin_ecom_product_edit(request, product_id):
         prod.sale_price = Decimal(request.POST.get('price', prod.sale_price) or prod.sale_price)
         prod.mrp_price = Decimal(request.POST.get('mrp', prod.mrp_price) or prod.mrp_price)
         prod.stock_quantity = int(request.POST.get('stock_quantity', prod.stock_quantity) or 0)
-        prod.sku = request.POST.get('sku', prod.sku).strip()
+        prod.sku = request.POST.get('sku', prod.sku).strip() or prod.sku
         prod.brand = request.POST.get('brand', prod.brand).strip()
         prod.unit = request.POST.get('unit', prod.unit).strip() or '1 Unit'
         prod.description = request.POST.get('description', prod.description).strip()
-        prod.status = 'active' if request.POST.get('is_available') == 'on' else ('out_of_stock' if prod.status == 'out_of_stock' else 'draft')
-        if 'main_image' in request.FILES:
-            prod.image = request.FILES['main_image']
+        if 'image_url' in request.POST:
+            prod.image_url = (request.POST.get('image_url') or '').strip() or None
+        if 'is_featured' in request.POST or 'status' in request.POST:
+            prod.is_featured = request.POST.get('is_featured') in ('on', 'true', '1')
+        raw_status = (request.POST.get('status') or '').strip()
+        if raw_status in ('active', 'draft', 'out_of_stock'):
+            prod.status = raw_status
+        else:
+            prod.status = 'active' if request.POST.get('is_available') == 'on' else ('out_of_stock' if prod.status == 'out_of_stock' else 'draft')
+        if request.POST.get('remove_main_image') in ('1', 'true', 'on') and not request.FILES.get('main_image'):
+            prod.image = None
+        new_main = request.FILES.get('main_image') or request.FILES.get('image')
+        if new_main:
+            prod.image = new_main
         prod.save()
+
+        remove_ids = [x for x in request.POST.getlist('remove_gallery_ids') if str(x).isdigit()]
+        if remove_ids:
+            prod.gallery_images.filter(id__in=remove_ids).delete()
+        next_order = (prod.gallery_images.aggregate(mx=Max('order')).get('mx') or 0) + 1
+        for offset, gal_file in enumerate(request.FILES.getlist('gallery_images')):
+            ProductImage.objects.create(product=prod, image=gal_file, order=next_order + offset)
+
         messages.success(request, f'Product "{prod.title}" updated.')
         return redirect('super_admin_ecom_products')
 
@@ -693,7 +800,7 @@ def super_admin_service_catalog(request):
     q = request.GET.get('q', '').strip()
     cat_id = request.GET.get('category', '').strip()
 
-    services_qs = QuickService.objects.select_related('category', 'vendor').order_by('title')
+    services_qs = QuickService.objects.select_related('category', 'subcategory', 'vendor').prefetch_related('gallery_images').order_by('title')
     if q:
         services_qs = services_qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
     if cat_id:
@@ -709,34 +816,81 @@ def super_admin_service_catalog(request):
     })
 
 
+def _parse_service_list(raw):
+    if not raw:
+        return []
+    raw = str(raw).strip()
+    if not raw:
+        return []
+    if raw.startswith('['):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return [str(x).strip() for x in parsed if str(x).strip()]
+        except Exception:
+            pass
+    parts = [p.strip() for line in raw.splitlines() for p in line.split(',')]
+    return [p for p in parts if p]
+
+
+def _parse_service_packages(raw):
+    if not raw:
+        return []
+    raw = str(raw).strip()
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, list):
+            return parsed
+    except Exception:
+        pass
+    return []
+
+
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_catalog_create(request):
-    """Create a fixed-price doorstep service."""
+    """Create a fixed-price doorstep or in-salon service."""
     categories = Category.objects.all().order_by('name')
+    subcategories = SubCategory.objects.select_related('category').order_by('name')
     providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).order_by('first_name', 'username')
 
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         cat_id = request.POST.get('category')
+        sub_id = request.POST.get('subcategory')
         vendor_id = request.POST.get('vendor')
         base_price = Decimal(request.POST.get('base_price', '0') or '0')
         duration = request.POST.get('duration', '45 mins').strip() or '45 mins'
-        delivery_mode = request.POST.get('delivery_mode', 'home').strip()
-        gender = request.POST.get('gender', 'all').strip()
-        status = request.POST.get('status', 'active').strip()
+        delivery_mode = request.POST.get('delivery_mode', 'home').strip() or 'home'
+        gender = request.POST.get('gender', 'all').strip() or 'all'
+        status = request.POST.get('status', 'active').strip() or 'active'
         description = request.POST.get('description', '').strip()
-        image = request.FILES.get('image')
+        brand_name = (request.POST.get('brand_name') or '').strip() or None
+        parlour_name = (request.POST.get('parlour_name') or '').strip() or None
+        is_mono_pack = request.POST.get('is_mono_pack') in ('on', 'true', '1')
+        locality = (request.POST.get('locality') or '').strip() or None
+        radius_raw = (request.POST.get('service_radius_km') or '').strip()
+        service_radius_km = float(radius_raw) if radius_raw else 10.0
+        tags = (request.POST.get('tags') or '').strip() or None
+        inclusions = _parse_service_list(request.POST.get('inclusions'))
+        exclusions = _parse_service_list(request.POST.get('exclusions'))
+        service_packages = _parse_service_packages(request.POST.get('service_packages'))
+        image = request.FILES.get('main_image') or request.FILES.get('image')
+        image_url = (request.POST.get('image_url') or '').strip() or None
 
         if not title:
             messages.error(request, 'Service title is required.')
             return redirect('super_admin_service_catalog_create')
 
         category = get_object_or_404(Category, pk=cat_id) if cat_id else None
+        subcategory = get_object_or_404(SubCategory, pk=sub_id) if sub_id else None
         vendor = get_object_or_404(CustomUser, pk=vendor_id) if vendor_id else request.user
 
-        QuickService.objects.create(
+        svc = QuickService.objects.create(
             title=title,
             category=category,
+            subcategory=subcategory,
             vendor=vendor,
             base_price=base_price,
             duration=duration,
@@ -744,23 +898,37 @@ def super_admin_service_catalog_create(request):
             gender=gender,
             status=status,
             description=description,
-            image=image
+            brand_name=brand_name,
+            parlour_name=parlour_name,
+            is_mono_pack=is_mono_pack,
+            locality=locality,
+            service_radius_km=service_radius_km,
+            tags=tags,
+            inclusions=inclusions,
+            exclusions=exclusions,
+            service_packages=service_packages,
+            image=image,
+            image_url=image_url,
         )
+        for idx, gal_file in enumerate(request.FILES.getlist('gallery_images')):
+            QuickServiceImage.objects.create(service=svc, image=gal_file, order=idx)
         messages.success(request, f'Service "{title}" added to catalog.')
         return redirect('super_admin_service_catalog')
 
     return render(request, 'superadmin/service_catalog_form.html', {
         'mode': 'create',
         'categories': categories,
+        'subcategories': subcategories,
         'providers': providers
     })
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_catalog_edit(request, service_id):
-    """Edit an existing doorstep service."""
-    service = get_object_or_404(QuickService, pk=service_id)
+    """Edit an existing doorstep or in-salon service."""
+    service = get_object_or_404(QuickService.objects.prefetch_related('gallery_images'), pk=service_id)
     categories = Category.objects.all().order_by('name')
+    subcategories = SubCategory.objects.select_related('category').order_by('name')
     providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).order_by('first_name', 'username')
 
     if request.method == 'POST':
@@ -769,18 +937,53 @@ def super_admin_service_catalog_edit(request, service_id):
             service.title = title
         cat_id = request.POST.get('category')
         service.category_id = cat_id if cat_id else None
+        sub_id = request.POST.get('subcategory')
+        service.subcategory_id = sub_id if sub_id else None
         vendor_id = request.POST.get('vendor')
         if vendor_id:
             service.vendor_id = vendor_id
         service.base_price = Decimal(request.POST.get('base_price', service.base_price) or service.base_price)
         service.duration = request.POST.get('duration', service.duration).strip() or '45 mins'
-        service.delivery_mode = request.POST.get('delivery_mode', service.delivery_mode).strip()
-        service.gender = request.POST.get('gender', service.gender).strip()
-        service.status = request.POST.get('status', service.status).strip()
+        service.delivery_mode = request.POST.get('delivery_mode', service.delivery_mode).strip() or 'both'
+        service.gender = request.POST.get('gender', service.gender).strip() or 'all'
+        service.status = request.POST.get('status', service.status).strip() or 'active'
         service.description = request.POST.get('description', '').strip()
-        if 'image' in request.FILES:
-            service.image = request.FILES['image']
+        if 'brand_name' in request.POST:
+            service.brand_name = (request.POST.get('brand_name') or '').strip() or None
+        if 'parlour_name' in request.POST:
+            service.parlour_name = (request.POST.get('parlour_name') or '').strip() or None
+        if 'is_mono_pack' in request.POST or 'status' in request.POST:
+            service.is_mono_pack = request.POST.get('is_mono_pack') in ('on', 'true', '1')
+        if 'locality' in request.POST:
+            service.locality = (request.POST.get('locality') or '').strip() or None
+        if 'service_radius_km' in request.POST:
+            radius_raw = (request.POST.get('service_radius_km') or '').strip()
+            if radius_raw:
+                service.service_radius_km = float(radius_raw)
+        if 'tags' in request.POST:
+            service.tags = (request.POST.get('tags') or '').strip() or None
+        if 'inclusions' in request.POST:
+            service.inclusions = _parse_service_list(request.POST.get('inclusions'))
+        if 'exclusions' in request.POST:
+            service.exclusions = _parse_service_list(request.POST.get('exclusions'))
+        if 'service_packages' in request.POST:
+            service.service_packages = _parse_service_packages(request.POST.get('service_packages'))
+        if 'image_url' in request.POST:
+            service.image_url = (request.POST.get('image_url') or '').strip() or None
+        if request.POST.get('remove_main_image') in ('1', 'true', 'on') and not (request.FILES.get('main_image') or request.FILES.get('image')):
+            service.image = None
+        new_main = request.FILES.get('main_image') or request.FILES.get('image')
+        if new_main:
+            service.image = new_main
         service.save()
+
+        remove_ids = [x for x in request.POST.getlist('remove_gallery_ids') if str(x).isdigit()]
+        if remove_ids:
+            service.gallery_images.filter(id__in=remove_ids).delete()
+        next_order = (service.gallery_images.aggregate(mx=Max('order')).get('mx') or 0) + 1
+        for offset, gal_file in enumerate(request.FILES.getlist('gallery_images')):
+            QuickServiceImage.objects.create(service=service, image=gal_file, order=next_order + offset)
+
         messages.success(request, f'Service "{service.title}" updated.')
         return redirect('super_admin_service_catalog')
 
@@ -788,6 +991,7 @@ def super_admin_service_catalog_edit(request, service_id):
         'mode': 'edit',
         'service': service,
         'categories': categories,
+        'subcategories': subcategories,
         'providers': providers
     })
 
@@ -924,7 +1128,7 @@ def super_admin_service_provider_toggle(request, user_id):
 def super_admin_service_bookings(request):
     """Customer service bookings and provider dispatch."""
     status_filter = request.GET.get('status', '').strip()
-    bookings_qs = ServiceBooking.objects.select_related('customer', 'vendor', 'quick_service').order_by('-created_at')
+    bookings_qs = ServiceBooking.objects.select_related('customer', 'customer__user_profile', 'vendor', 'quick_service').order_by('-created_at')
 
     if status_filter:
         bookings_qs = bookings_qs.filter(status=status_filter)
@@ -1135,43 +1339,164 @@ def super_admin_delivery_tracking(request):
 # Payments & Reports
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_payments(request):
-    """Transaction ledger for completed orders and service bookings."""
+    """Unified transaction ledger for e-commerce orders and home service bookings."""
     q = request.GET.get('q', '').strip()
-    method = request.GET.get('method', '').strip()
+    source = request.GET.get('source', '').strip().lower()
+    method = request.GET.get('method', '').strip().upper()
+    payment_status = request.GET.get('payment_status', '').strip().upper()
+    start_date = request.GET.get('start_date', '').strip()
+    end_date = request.GET.get('end_date', '').strip()
 
-    paid_orders = ProductOrder.objects.filter(payment_status__iexact='paid').order_by('-created_at')
-    paid_services = ServiceBooking.objects.filter(payment_status__iexact='paid').select_related('customer').order_by('-created_at')
+    orders_qs = ProductOrder.objects.select_related('customer').prefetch_related('items').order_by('-created_at')
+    bookings_qs = ServiceBooking.objects.select_related('customer', 'customer__user_profile', 'quick_service', 'vendor').order_by('-created_at')
 
     if q:
-        paid_orders = paid_orders.filter(Q(order_number__icontains=q) | Q(customer_name__icontains=q))
-        paid_services = paid_services.filter(Q(package_name__icontains=q) | Q(customer__username__icontains=q) | Q(customer__first_name__icontains=q))
+        orders_qs = orders_qs.filter(
+            Q(order_number__icontains=q)
+            | Q(transaction_id__icontains=q)
+            | Q(customer_name__icontains=q)
+            | Q(customer_phone__icontains=q)
+        )
+        bookings_qs = bookings_qs.filter(
+            Q(package_name__icontains=q)
+            | Q(transaction_reference__icontains=q)
+            | Q(quick_service__title__icontains=q)
+            | Q(customer__username__icontains=q)
+            | Q(customer__first_name__icontains=q)
+            | Q(customer__last_name__icontains=q)
+            | Q(customer__user_profile__phone_number__icontains=q)
+        )
+        # Allow searching BK-0006 by numeric suffix
+        clean_q = q.upper().removeprefix('BK-').lstrip('0')
+        if clean_q.isdigit() and q.upper().startswith('BK-'):
+            bookings_qs = ServiceBooking.objects.filter(pk=int(clean_q)).select_related('customer', 'customer__user_profile', 'quick_service', 'vendor')
 
-    if method == 'COD':
-        paid_orders = paid_orders.filter(payment_method__iexact='COD')
-        paid_services = paid_services.filter(payment_method__iexact='COD')
-    elif method == 'ONLINE':
-        paid_orders = paid_orders.exclude(payment_method__iexact='COD')
-        paid_services = paid_services.exclude(payment_method__iexact='COD')
+    if method in ('COD', 'ONLINE', 'WALLET'):
+        orders_qs = orders_qs.filter(payment_method__iexact=method)
+        bookings_qs = bookings_qs.filter(payment_method__iexact=method)
+
+    if payment_status in ('PAID', 'PENDING', 'REFUNDED', 'FAILED'):
+        orders_qs = orders_qs.filter(payment_status__iexact=payment_status)
+        bookings_qs = bookings_qs.filter(payment_status__iexact=payment_status)
+
+    if start_date:
+        orders_qs = orders_qs.filter(created_at__date__gte=start_date)
+        bookings_qs = bookings_qs.filter(created_at__date__gte=start_date)
+    if end_date:
+        orders_qs = orders_qs.filter(created_at__date__lte=end_date)
+        bookings_qs = bookings_qs.filter(created_at__date__lte=end_date)
+
+    # Summary KPIs over active method/date/search filters before source tab narrowing
+    paid_orders_agg = orders_qs.filter(payment_status__iexact='paid').aggregate(s=Sum('total_amount'), c=Count('id'))
+    paid_bookings_agg = bookings_qs.filter(payment_status__iexact='paid').aggregate(s=Sum('total_amount'), c=Count('id'))
+    pend_orders_agg = orders_qs.filter(payment_status__iexact='pending').aggregate(s=Sum('total_amount'), c=Count('id'))
+    pend_bookings_agg = bookings_qs.filter(payment_status__iexact='pending').aggregate(s=Sum('total_amount'), c=Count('id'))
+    ref_orders_agg = orders_qs.filter(payment_status__iexact='refunded').aggregate(s=Sum('total_amount'), c=Count('id'))
+    ref_bookings_agg = bookings_qs.filter(payment_status__iexact='refunded').aggregate(s=Sum('total_amount'), c=Count('id'))
+
+    dig_orders = orders_qs.filter(payment_status__iexact='paid').exclude(payment_method__iexact='COD').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+    dig_bookings = bookings_qs.filter(payment_status__iexact='paid').exclude(payment_method__iexact='COD').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+    cod_orders = orders_qs.filter(payment_status__iexact='paid', payment_method__iexact='COD').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+    cod_bookings = bookings_qs.filter(payment_status__iexact='paid', payment_method__iexact='COD').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+
+    collected_orders = paid_orders_agg['s'] or Decimal('0.00')
+    collected_services = paid_bookings_agg['s'] or Decimal('0.00')
+    summary = {
+        'total_collected': float(collected_orders + collected_services),
+        'collected_orders': float(collected_orders),
+        'collected_services': float(collected_services),
+        'paid_count': (paid_orders_agg['c'] or 0) + (paid_bookings_agg['c'] or 0),
+        'pending_total': float((pend_orders_agg['s'] or Decimal('0.00')) + (pend_bookings_agg['s'] or Decimal('0.00'))),
+        'pending_count': (pend_orders_agg['c'] or 0) + (pend_bookings_agg['c'] or 0),
+        'digital_total': float(dig_orders + dig_bookings),
+        'cod_total': float(cod_orders + cod_bookings),
+        'refunded_total': float((ref_orders_agg['s'] or Decimal('0.00')) + (ref_bookings_agg['s'] or Decimal('0.00'))),
+        'refunded_count': (ref_orders_agg['c'] or 0) + (ref_bookings_agg['c'] or 0),
+        'orders_count': orders_qs.count(),
+        'bookings_count': bookings_qs.count(),
+    }
+
+    tx_rows = []
+    if source in ('', 'all', 'order'):
+        for o in orders_qs:
+            item_cnt = o.items.count()
+            tx_rows.append({
+                'id': f'order-{o.id}',
+                'detail_id': o.id,
+                'source': 'order',
+                'source_label': 'E-Commerce',
+                'reference': o.order_number,
+                'transaction_ref': o.transaction_id or '',
+                'customer_name': o.customer_name,
+                'customer_phone': o.customer_phone or '',
+                'summary_text': f'{item_cnt} item{"s" if item_cnt != 1 else ""}',
+                'amount': float(o.total_amount or 0),
+                'payment_method': (o.payment_method or 'COD').upper(),
+                'payment_status': (o.payment_status or 'PENDING').upper(),
+                'fulfillment_status': o.order_status,
+                'created_at': o.created_at,
+            })
+
+    if source in ('', 'all', 'booking'):
+        for b in bookings_qs:
+            cust_profile = getattr(b.customer, 'user_profile', None) if b.customer_id else None
+            cust_name = (b.customer.get_full_name() or b.customer.username) if b.customer_id else 'Customer'
+            tx_rows.append({
+                'id': f'booking-{b.id}',
+                'detail_id': b.id,
+                'source': 'booking',
+                'source_label': 'Home Service',
+                'reference': b.booking_number,
+                'transaction_ref': b.transaction_reference or '',
+                'customer_name': cust_name,
+                'customer_phone': getattr(cust_profile, 'phone_number', '') or '',
+                'summary_text': b.service_title,
+                'amount': float(b.total_amount or 0),
+                'payment_method': (b.payment_method or 'COD').upper(),
+                'payment_status': (b.payment_status or 'PENDING').upper(),
+                'fulfillment_status': b.status,
+                'created_at': b.created_at,
+            })
+
+    tx_rows.sort(key=lambda r: r['created_at'], reverse=True)
+    transactions = Paginator(tx_rows, 15).get_page(request.GET.get('page'))
 
     return render(request, 'superadmin/payments.html', {
-        'paid_orders': paid_orders[:25],
-        'paid_services': paid_services[:25],
+        'transactions': transactions,
+        'summary': summary,
+        'paid_orders': orders_qs.filter(payment_status__iexact='paid')[:25],
+        'paid_services': bookings_qs.filter(payment_status__iexact='paid')[:25],
         'q': q,
-        'method': method
+        'source': source,
+        'method': method,
+        'payment_status': payment_status,
+        'start_date': start_date,
+        'end_date': end_date,
     })
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_commissions(request):
-    """Platform commission rate configuration backed by GlobalSettings."""
+    """Platform & Home Service commission, tax rules, and provider earnings calculation."""
     settings_obj, _ = GlobalSettings.objects.get_or_create(pk=1)
     if request.method == 'POST':
         try:
             settings_obj.qs_commission_percent = Decimal(request.POST.get('qs_commission_percent', settings_obj.qs_commission_percent) or 0)
+            settings_obj.qs_flat_fee = Decimal(request.POST.get('qs_flat_fee', settings_obj.qs_flat_fee) or 0)
+            settings_obj.qs_cgst_percent = Decimal(request.POST.get('qs_cgst_percent', settings_obj.qs_cgst_percent) or 0)
+            settings_obj.qs_sgst_percent = Decimal(request.POST.get('qs_sgst_percent', settings_obj.qs_sgst_percent) or 0)
+            qs_mode = (request.POST.get('qs_tax_mode') or settings_obj.qs_tax_mode or 'commission_only').strip()
+            if qs_mode in ('commission_only', 'total_invoice'):
+                settings_obj.qs_tax_mode = qs_mode
+
             settings_obj.platform_commission_percent = Decimal(request.POST.get('platform_commission_percent', settings_obj.platform_commission_percent) or 0)
             settings_obj.platform_flat_fee = Decimal(request.POST.get('platform_flat_fee', settings_obj.platform_flat_fee) or 0)
             settings_obj.cgst_percent = Decimal(request.POST.get('cgst_percent', settings_obj.cgst_percent) or 0)
             settings_obj.sgst_percent = Decimal(request.POST.get('sgst_percent', settings_obj.sgst_percent) or 0)
+            tax_mode = (request.POST.get('tax_calculation_mode') or settings_obj.tax_calculation_mode or 'commission_only').strip()
+            if tax_mode in ('commission_only', 'total_invoice'):
+                settings_obj.tax_calculation_mode = tax_mode
+
             settings_obj.save()
             messages.success(request, 'Platform commission & fee rules saved successfully.')
         except Exception:
@@ -1248,39 +1573,201 @@ def super_admin_payout_action(request, payout_id, action):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_reports(request):
-    """Business summary reports for orders, services, and revenue with CSV export."""
+    """Whole-website sales, bookings, category, payment, and provider analytics with CSV export."""
+    from collections import defaultdict
+    from .models import OrderItem
+
     start_date = request.GET.get('start_date', '').strip()
     end_date = request.GET.get('end_date', '').strip()
 
     orders_qs = ProductOrder.objects.all()
     bookings_qs = ServiceBooking.objects.all()
+    customers_qs = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False)
 
     if start_date:
         orders_qs = orders_qs.filter(created_at__date__gte=start_date)
         bookings_qs = bookings_qs.filter(created_at__date__gte=start_date)
+        customers_qs = customers_qs.filter(date_joined__date__gte=start_date)
     if end_date:
         orders_qs = orders_qs.filter(created_at__date__lte=end_date)
         bookings_qs = bookings_qs.filter(created_at__date__lte=end_date)
+        customers_qs = customers_qs.filter(date_joined__date__lte=end_date)
 
-    ecom_total = orders_qs.filter(payment_status__iexact='paid').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
-    services_total = bookings_qs.filter(payment_status__iexact='paid').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
+    paid_orders_qs = orders_qs.filter(payment_status__iexact='paid')
+    paid_bookings_qs = bookings_qs.filter(payment_status__iexact='paid')
+
+    ecom_total = paid_orders_qs.aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
+    services_total = paid_bookings_qs.aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
     grand_total = ecom_total + services_total
 
     orders_count = orders_qs.count()
     delivered_count = orders_qs.filter(order_status='DELIVERED').count()
+    cancelled_orders_count = orders_qs.filter(order_status='CANCELLED').count()
     bookings_count = bookings_qs.count()
     completed_bookings = bookings_qs.filter(status='completed').count()
+    cancelled_bookings_count = bookings_qs.filter(status='cancelled').count()
 
     if request.GET.get('export') == 'csv':
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = 'attachment; filename="elecmart_financial_report.csv"'
         writer = csv.writer(response)
-        writer.writerow(['Type', 'Reference', 'Customer', 'Status', 'Payment Status', 'Amount (INR)', 'Date'])
+        writer.writerow(['Type', 'Reference', 'Customer', 'Status', 'Payment Status', 'Method', 'Amount (INR)', 'Date'])
         for o in orders_qs.order_by('-created_at'):
-            writer.writerow(['E-Commerce Order', o.order_number, o.customer_name, o.order_status, o.payment_status, o.total_amount, o.created_at.strftime('%Y-%m-%d %H:%M')])
+            writer.writerow(['E-Commerce Order', o.order_number, o.customer_name, o.order_status, o.payment_status, o.payment_method, o.total_amount, o.created_at.strftime('%Y-%m-%d %H:%M')])
         for b in bookings_qs.select_related('customer').order_by('-created_at'):
-            writer.writerow(['Home Service Booking', b.booking_number, b.customer.get_full_name() or b.customer.username, b.status, b.payment_status, b.total_amount, b.created_at.strftime('%Y-%m-%d %H:%M')])
+            writer.writerow(['Home Service Booking', b.booking_number, b.customer.get_full_name() or b.customer.username, b.status, b.payment_status, b.payment_method or 'COD', b.total_amount, b.created_at.strftime('%Y-%m-%d %H:%M')])
         return response
+
+    paid_o_cnt = paid_orders_qs.count()
+    paid_b_cnt = paid_bookings_qs.count()
+    avg_order_value = float(round(ecom_total / paid_o_cnt, 2)) if paid_o_cnt else 0.0
+    avg_booking_value = float(round(services_total / paid_b_cnt, 2)) if paid_b_cnt else 0.0
+    refunded_orders = orders_qs.filter(payment_status__iexact='refunded').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+    refunded_bookings = bookings_qs.filter(payment_status__iexact='refunded').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+    refunded_total = float(refunded_orders + refunded_bookings)
+    new_customers_count = customers_qs.count()
+
+    # Daily revenue & volume time series
+    daily_map = defaultdict(lambda: {'ecom_revenue': 0.0, 'service_revenue': 0.0, 'total_revenue': 0.0, 'orders': 0, 'bookings': 0})
+    for o in orders_qs.only('created_at', 'total_amount', 'payment_status'):
+        key = o.created_at.strftime('%Y-%m-%d')
+        daily_map[key]['orders'] += 1
+        if str(o.payment_status or '').lower() == 'paid':
+            amt = float(o.total_amount or 0)
+            daily_map[key]['ecom_revenue'] = round(daily_map[key]['ecom_revenue'] + amt, 2)
+            daily_map[key]['total_revenue'] = round(daily_map[key]['total_revenue'] + amt, 2)
+    for b in bookings_qs.only('created_at', 'total_amount', 'payment_status'):
+        key = b.created_at.strftime('%Y-%m-%d')
+        daily_map[key]['bookings'] += 1
+        if str(b.payment_status or '').lower() == 'paid':
+            amt = float(b.total_amount or 0)
+            daily_map[key]['service_revenue'] = round(daily_map[key]['service_revenue'] + amt, 2)
+            daily_map[key]['total_revenue'] = round(daily_map[key]['total_revenue'] + amt, 2)
+
+    revenue_series = []
+    for dkey in sorted(daily_map.keys()):
+        dt_obj = timezone.datetime.strptime(dkey, '%Y-%m-%d')
+        revenue_series.append({
+            'date': dkey,
+            'label': dt_obj.strftime('%d %b'),
+            **daily_map[dkey],
+        })
+
+    # Payment channel breakdown
+    pay_map = defaultdict(lambda: {'count': 0, 'amount': 0.0})
+    for o in paid_orders_qs.only('payment_method', 'total_amount'):
+        m_key = (o.payment_method or 'COD').upper()
+        pay_map[m_key]['count'] += 1
+        pay_map[m_key]['amount'] = round(pay_map[m_key]['amount'] + float(o.total_amount or 0), 2)
+    for b in paid_bookings_qs.only('payment_method', 'total_amount'):
+        m_key = (b.payment_method or 'COD').upper()
+        pay_map[m_key]['count'] += 1
+        pay_map[m_key]['amount'] = round(pay_map[m_key]['amount'] + float(b.total_amount or 0), 2)
+    payment_breakdown = [
+        {'method': m_key, 'count': vals['count'], 'amount': vals['amount']}
+        for m_key, vals in sorted(pay_map.items(), key=lambda kv: kv[1]['amount'], reverse=True)
+    ]
+
+    # Status breakdowns
+    order_status_breakdown = [
+        {
+            'status': row['order_status'],
+            'label': str(row['order_status']).replace('_', ' ').title(),
+            'count': row['count'],
+            'amount': float(row['amount'] or 0),
+        }
+        for row in orders_qs.values('order_status').annotate(count=Count('id'), amount=Sum('total_amount')).order_by('-count')
+    ]
+    booking_status_breakdown = [
+        {
+            'status': row['status'],
+            'label': str(row['status']).replace('_', ' ').title(),
+            'count': row['count'],
+            'amount': float(row['amount'] or 0),
+        }
+        for row in bookings_qs.values('status').annotate(count=Count('id'), amount=Sum('total_amount')).order_by('-count')
+    ]
+
+    # Category revenue across E-Commerce & Home Services
+    cat_rows = []
+    for row in (
+        OrderItem.objects.filter(order__in=paid_orders_qs, product__category__isnull=False)
+        .values('product__category__name')
+        .annotate(revenue=Sum('total_price'), count=Sum('quantity'))
+        .order_by('-revenue')[:6]
+    ):
+        cat_rows.append({
+            'name': row['product__category__name'],
+            'kind': 'E-Commerce',
+            'revenue': float(row['revenue'] or 0),
+            'count': int(row['count'] or 0),
+        })
+    for row in (
+        paid_bookings_qs.filter(quick_service__category__isnull=False)
+        .values('quick_service__category__name')
+        .annotate(revenue=Sum('total_amount'), count=Count('id'))
+        .order_by('-revenue')[:6]
+    ):
+        cat_rows.append({
+            'name': row['quick_service__category__name'],
+            'kind': 'Home Service',
+            'revenue': float(row['revenue'] or 0),
+            'count': int(row['count'] or 0),
+        })
+    cat_rows.sort(key=lambda x: x['revenue'], reverse=True)
+    category_revenue = cat_rows[:8]
+
+    # Top products, services & providers
+    top_products = [
+        {
+            'title': row['product_title'],
+            'units': int(row['units'] or 0),
+            'revenue': float(row['revenue'] or 0),
+        }
+        for row in (
+            OrderItem.objects.filter(order__in=paid_orders_qs)
+            .values('product_title')
+            .annotate(units=Sum('quantity'), revenue=Sum('total_price'))
+            .order_by('-revenue')[:6]
+        )
+    ]
+
+    top_services = [
+        {
+            'title': row['quick_service__title'] or row['package_name'] or 'Home Service',
+            'bookings': int(row['bookings'] or 0),
+            'completed': int(row['completed'] or 0),
+            'revenue': float(row['revenue'] or 0),
+        }
+        for row in (
+            bookings_qs.values('quick_service__title', 'package_name')
+            .annotate(
+                bookings=Count('id'),
+                completed=Count('id', filter=Q(status='completed')),
+                revenue=Sum('total_amount', filter=Q(payment_status__iexact='paid')),
+            )
+            .order_by('-bookings', '-revenue')[:6]
+        )
+    ]
+
+    top_providers = []
+    for row in (
+        bookings_qs.filter(vendor__isnull=False)
+        .values('vendor_id', 'vendor__first_name', 'vendor__last_name', 'vendor__username')
+        .annotate(
+            bookings=Count('id'),
+            completed=Count('id', filter=Q(status='completed')),
+            revenue=Sum('total_amount', filter=Q(payment_status__iexact='paid')),
+        )
+        .order_by('-completed', '-revenue')[:6]
+    ):
+        full = f"{row['vendor__first_name'] or ''} {row['vendor__last_name'] or ''}".strip() or row['vendor__username']
+        top_providers.append({
+            'name': full,
+            'bookings': int(row['bookings'] or 0),
+            'completed': int(row['completed'] or 0),
+            'revenue': float(row['revenue'] or 0),
+        })
 
     return render(request, 'superadmin/reports.html', {
         'ecom_total': ecom_total,
@@ -1288,8 +1775,22 @@ def super_admin_reports(request):
         'grand_total': grand_total,
         'orders_count': orders_count,
         'delivered_count': delivered_count,
+        'cancelled_orders_count': cancelled_orders_count,
         'bookings_count': bookings_count,
         'completed_bookings': completed_bookings,
+        'cancelled_bookings_count': cancelled_bookings_count,
+        'avg_order_value': avg_order_value,
+        'avg_booking_value': avg_booking_value,
+        'refunded_total': refunded_total,
+        'new_customers_count': new_customers_count,
+        'revenue_series': revenue_series,
+        'payment_breakdown': payment_breakdown,
+        'order_status_breakdown': order_status_breakdown,
+        'booking_status_breakdown': booking_status_breakdown,
+        'category_revenue': category_revenue,
+        'top_products': top_products,
+        'top_services': top_services,
+        'top_providers': top_providers,
         'start_date': start_date,
         'end_date': end_date,
     })

@@ -36,7 +36,7 @@ function DefaultCell({ r, c, colIndex }: { r: Row; c: Column; colIndex: number }
     if (CODE_KEYS.has(c.key)) return <code className="code-badge">{text(raw)}</code>;
     if (c.key === 'stock_quantity') {
         const n = Number(raw ?? 0);
-        return <span className={`count-pill ${n <= 0 ? 'stock-out' : n <= 5 ? 'stock-low' : 'stock-ok'}`}>{text(raw)}</span>;
+        return <span className={`count-pill ${n <= 0 ? 'stock-out' : n <= 10 ? 'stock-low' : 'stock-ok'}`}>{text(raw)}</span>;
     }
     if (COUNT_KEYS.has(c.key)) return <span className="count-pill">{text(raw)}</span>;
     if (colIndex === 0) return <strong className="cell-primary">{text(raw)}</strong>;

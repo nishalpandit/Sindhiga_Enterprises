@@ -169,6 +169,18 @@ class QuickService(models.Model):
     def budget(self, val):
         self.base_price = val
 
+
+class QuickServiceImage(models.Model):
+    service = models.ForeignKey(QuickService, on_delete=models.CASCADE, related_name='gallery_images')
+    image = models.ImageField(upload_to='quick_services/gallery/')
+    order = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return f"Image for {self.service.title}"
+
 class ServiceBooking(models.Model):
     STATUS_CHOICES = (
         ('pending', 'Pending Provider Assignment'),

@@ -36,7 +36,9 @@ urlpatterns = [
     # Customer Management
     path('super-admin/customers/', admin_views.super_admin_customers, name='super_admin_customers'),
     path('super-admin/customers/<int:user_id>/', admin_views.super_admin_customer_detail, name='super_admin_customer_detail'),
+    path('super-admin/customers/<int:user_id>/edit/', admin_views.super_admin_customer_edit, name='super_admin_customer_edit'),
     path('super-admin/customers/<int:user_id>/toggle/', admin_views.super_admin_customer_toggle, name='super_admin_customer_toggle'),
+    path('super-admin/customers/<int:user_id>/delete/', admin_views.super_admin_customer_delete, name='super_admin_customer_delete'),
     path('super-admin/users/', admin_views.super_admin_customers, name='super_admin_users'),
 
     # E-Commerce Management

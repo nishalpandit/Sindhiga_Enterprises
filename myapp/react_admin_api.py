@@ -56,32 +56,33 @@ FIELDS={
  'CustomerAddress':'id title address_line_1 address_line_2 city state pincode is_default',
  'ProductCategory':'id name slug description icon_class status product_count',
  'ProductSubCategory':'id category_id name slug status',
- 'Product':'id title category_id subcategory_id brand description mrp_price sale_price stock_quantity sku unit status',
+ 'Product':'id title category_id subcategory_id brand description specifications mrp_price sale_price discount_percent stock_quantity sku unit status image_url is_featured created_at updated_at',
  'ProductOrder':'id order_number customer_name customer_phone delivery_address_text delivery_city delivery_state delivery_pincode items_subtotal coupon_discount delivery_fee total_amount payment_method payment_status order_status delivery_assignment_status created_at delivery_partner_id',
  'OrderItem':'id product_title product_image unit_price quantity total_price',
  'Coupon':'id code discount_type discount_value min_order_amount valid_until is_active usage_count',
  'ReturnRequest':'id order_id reason status refund_amount admin_notes created_at',
  'Category':'id name service_type status service_count',
- 'QuickService':'id title category_id vendor_id base_price duration delivery_mode gender status description',
- 'ServiceBooking':'id booking_number service_title package_name total_amount scheduled_date time_slot status payment_status payment_method service_address vendor_id rejection_reason created_at',
+ 'SubCategory':'id category_id name gender status',
+ 'QuickService':'id title category_id subcategory_id vendor_id base_price duration delivery_mode gender status description brand_name parlour_name is_mono_pack locality service_radius_km tags image_url inclusions exclusions service_packages created_at',
+ 'ServiceBooking':'id booking_number service_title package_name total_amount scheduled_date time_slot status payment_status payment_method service_address customer_notes vendor_id rejection_reason created_at',
  'ServiceTimeSlot':'id label start_time end_time order is_active',
  'DeliveryPartnerProfile':'id user_id partner_code phone_number vehicle_type vehicle_number city current_status is_verified is_online total_deliveries rating total_earnings',
  'PayoutRequest':'id amount payout_method status requested_at processed_at',
- 'GlobalSettings':'qs_commission_percent platform_commission_percent platform_flat_fee cgst_percent sgst_percent qs_flat_fee qs_cgst_percent qs_sgst_percent qs_tax_mode',
+ 'GlobalSettings':'qs_commission_percent platform_commission_percent platform_flat_fee cgst_percent sgst_percent tax_calculation_mode qs_flat_fee qs_cgst_percent qs_sgst_percent qs_tax_mode',
 }
 CONTEXT={
  'dashboard':'total_customers total_orders total_service_bookings total_revenue',
- 'customers':'customers q status_filter total_count', 'customer_detail':'customer addresses orders bookings',
+ 'customers':'customers q status_filter total_count', 'customer_detail':'customer addresses orders bookings', 'customer_form':'mode customer',
  'ecom_categories':'categories','ecom_category_form':'mode category', 'ecom_subcategory_form':'mode sub categories',
- 'ecom_products':'products categories q selected_category stock_status total_count','ecom_product_form':'mode product categories subcategories',
+ 'ecom_products':'products categories q selected_category stock_status status_filter total_count inventory_summary','ecom_product_form':'mode product categories subcategories',
  'ecom_orders':'orders status_filter q total_count','ecom_order_detail':'order items available_riders',
  'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns',
  'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category',
- 'service_catalog_form':'mode service categories providers','service_providers':'providers q status_filter',
+ 'service_catalog_form':'mode service categories subcategories providers','service_providers':'providers q status_filter',
  'service_bookings':'bookings status_filter available_providers','service_time_slots':'slots','service_time_slot_form':'mode slot',
  'delivery_partners':'partners q status_filter','delivery_assignments':'orders riders','delivery_tracking':'deliveries',
- 'payments':'paid_orders paid_services q method','commissions':'settings_obj','payouts':'payouts q status_filter method_filter total_paid_out pending_count pending_amount rejected_count',
- 'reports':'ecom_total services_total grand_total orders_count delivered_count bookings_count completed_bookings start_date end_date',
+ 'payments':'transactions summary q source method payment_status start_date end_date','commissions':'settings_obj summary provider_earnings','payouts':'payouts q status_filter method_filter total_paid_out pending_count pending_amount rejected_count',
+ 'reports':'ecom_total services_total grand_total orders_count delivered_count cancelled_orders_count bookings_count completed_bookings cancelled_bookings_count avg_order_value avg_booking_value refunded_total new_customers_count revenue_series payment_breakdown order_status_breakdown booking_status_breakdown category_revenue top_products top_services top_providers start_date end_date',
 }
 
 def name(user):
@@ -150,6 +151,9 @@ def serialize(obj):
             profile=getattr(obj,'user_profile',None)
             vendor=getattr(obj,'vendor_profile',None)
             result['phone']=getattr(profile,'phone_number',None) or getattr(vendor,'mobile',None)
+            if profile:
+                result['city']=getattr(profile,'city',None)
+                result['state']=getattr(profile,'state',None)
             if getattr(obj,'role',None) in ('SERVICE_PROVIDER','VENDOR') or vendor is not None:
                 result.update(_serialize_provider_kyc(obj, vendor))
         if kind=='ProductCategory':
@@ -157,8 +161,24 @@ def serialize(obj):
             if 'product_count' not in result: result['product_count']=obj.products.count()
         if kind=='Category': result['service_count']=m.QuickService.objects.filter(category=obj,delivery_mode__in=['home','both']).count()
         if kind in ('Product','QuickService','ProductSubCategory'): result['category_name']=str(obj.category) if obj.category_id else None
-        if kind=='QuickService': result['provider']=name(obj.vendor)
-        if kind=='ServiceBooking': result.update(customer=name(obj.customer), provider=name(obj.vendor))
+        if kind in ('Product','QuickService'): result['subcategory_name']=obj.subcategory.name if obj.subcategory_id else None
+        if kind=='QuickService':
+            result['provider']=name(obj.vendor)
+            imgs=[]
+            if obj.image: imgs.append(obj.image.url)
+            if obj.image_url and obj.image_url not in imgs: imgs.append(obj.image_url)
+            gallery=[]
+            for gi in obj.gallery_images.all():
+                if gi.image:
+                    url=gi.image.url
+                    gallery.append({'id':gi.id,'url':url,'order':gi.order})
+                    if url not in imgs: imgs.append(url)
+            result['image']=imgs[0] if imgs else None
+            result['images']=imgs
+            result['gallery_images']=gallery
+        if kind=='ServiceBooking':
+            cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
+            result.update(customer=name(obj.customer), customer_phone=getattr(cust_profile,'phone_number',None), provider=name(obj.vendor))
         if kind=='ProductOrder': result['delivery_partner']=name(obj.delivery_partner)
         if kind=='OrderItem':
             imgs=[]
@@ -172,10 +192,41 @@ def serialize(obj):
                     imgs.append(candidate)
             result['product_image']=imgs[0] if imgs else None
             result['product_images']=imgs
-        if kind=='DeliveryPartnerProfile': result.update(name=name(obj.user), is_active=obj.user.is_active, role=obj.user.role)
+        if kind=='DeliveryPartnerProfile':
+            img_field = obj.profile_image
+            if not (img_field and getattr(img_field, 'name', '')):
+                up = getattr(obj.user, 'user_profile', None)
+                img_field = getattr(up, 'profile_image', None)
+            img_url = img_field.url if (img_field and getattr(img_field, 'name', '')) else None
+            dl_doc = obj.driving_license_doc.url if (obj.driving_license_doc and getattr(obj.driving_license_doc, 'name', '')) else None
+            id_doc = obj.id_proof_doc.url if (obj.id_proof_doc and getattr(obj.id_proof_doc, 'name', '')) else None
+            result.update(
+                name=name(obj.user),
+                is_active=obj.user.is_active,
+                role=obj.user.role,
+                image=img_url,
+                profile_image=img_url,
+                driving_license_number=obj.driving_license_number,
+                driving_license_doc=dl_doc,
+                id_proof_doc=id_doc,
+                created_at=obj.created_at,
+            )
         if kind=='PayoutRequest': result['provider']=name(obj.vendor)
         if kind=='ReturnRequest': result.update(order_number=obj.order.order_number,customer=name(obj.customer),items=serialize(obj.order.items.all()))
-        if kind in ('Product','ProductCategory','ProductSubCategory','Category','QuickService'):
+        if kind=='Product':
+            imgs=[]
+            if obj.image: imgs.append(obj.image.url)
+            if obj.image_url and obj.image_url not in imgs: imgs.append(obj.image_url)
+            gallery=[]
+            for gi in obj.gallery_images.all():
+                if gi.image:
+                    url=gi.image.url
+                    gallery.append({'id':gi.id,'url':url,'order':gi.order})
+                    if url not in imgs: imgs.append(url)
+            result['image']=imgs[0] if imgs else None
+            result['images']=imgs
+            result['gallery_images']=gallery
+        elif kind in ('ProductCategory','ProductSubCategory','Category'):
             result['image']=obj.image.url if obj.image else None
         return result
     return obj
@@ -196,8 +247,6 @@ def render_context(template, context):
         result['categories']=_filter_items(result['categories'], lambda x: x.get('service_type')!='job')
     if key=='service_categories':
         result['categories']=_filter_items(result.get('categories',[]), lambda x: x.get('service_type') in ('quick_service','both'))
-    if key=='service_catalog':
-        result['services']=_filter_items(result['services'], lambda x: x.get('delivery_mode') in ('home','both'))
     if key=='delivery_assignments':
         result['riders']=_filter_items(result.get('riders',[]), lambda x: x.get('is_active') and x.get('is_verified') and x.get('role')=='DELIVERY_PARTNER')
     return JsonResponse({'status':'success','data':result})
@@ -205,7 +254,6 @@ def render_context(template, context):
 # Keep existing source rules for ordinary operations; block R3-conflicted writes.
 BLOCKED={
  'super_admin_payout_action':'Payout settlement policy is unresolved (B05).',
- 'super_admin_commissions':'Commission calculation policy is unresolved (B04).',
  'super_admin_ecom_order_cancel':'Cancellation, payment and stock restoration policy requires verification (B01/B08).',
  'super_admin_service_booking_cancel':'Booking cancellation settlement policy requires verification.',
 }
@@ -217,10 +265,6 @@ def validate_write(request,handler,kwargs):
         category=m.Category.objects.get(pk=kwargs['cat_id'])
         if category.service_type!='quick_service':
             raise ValidationError('A legacy or shared category cannot be changed in this preview.')
-    if handler.startswith('super_admin_service_catalog_') and 'service_id' in kwargs:
-        service=m.QuickService.objects.get(pk=kwargs['service_id'])
-        if service.delivery_mode!='home':
-            raise ValidationError('A non-home-only service requires scope verification before editing.')
     # Reject malformed or missing fields before delegating to the existing handler.
     required_fields = {
         'ecom_category': ('name',), 'ecom_subcategory': ('category','name'),
@@ -240,10 +284,18 @@ def validate_write(request,handler,kwargs):
         field=forms.TimeField(input_formats=['%I:%M %p','%H:%M','%H:%M:%S'])
         field.clean(p.get('start_time'))
         field.clean(p.get('end_time'))
-    for key in ('price','mrp','base_price','discount_value','min_order_value'):
+    for key in ('price','mrp','base_price','discount_value','min_order_value','platform_flat_fee','qs_flat_fee'):
         if p.get(key):
             v=Decimal(p[key]);
             if not v.is_finite() or v<0 or v>Decimal('99999999.99') or v.as_tuple().exponent < -2: raise ValidationError(f'Invalid {key}.')
+    for key in ('qs_commission_percent','platform_commission_percent','cgst_percent','sgst_percent','qs_cgst_percent','qs_sgst_percent'):
+        if p.get(key):
+            v=Decimal(p[key])
+            if not v.is_finite() or v<0 or v>100 or v.as_tuple().exponent < -2: raise ValidationError(f'{key.replace(chr(95), chr(32))} must be between 0 and 100.')
+    if handler=='super_admin_commissions':
+        for mode_key in ('tax_calculation_mode','qs_tax_mode'):
+            if p.get(mode_key) and p.get(mode_key) not in ('commission_only','total_invoice'):
+                raise ValidationError(f'Invalid {mode_key}.')
     for key in ('stock_quantity','order'):
         if key in p:
             v=int(p[key]);
@@ -253,6 +305,14 @@ def validate_write(request,handler,kwargs):
             f=request.FILES[key]
             if f.size>10*1024*1024: raise ValidationError('Image must be at most 10 MB.')
             forms.ImageField().clean(f); f.seek(0)
+    for gf in request.FILES.getlist('gallery_images'):
+        if gf.size>10*1024*1024: raise ValidationError('Each gallery image must be at most 10 MB.')
+        forms.ImageField().clean(gf); gf.seek(0)
+    if handler=='super_admin_customer_edit':
+        if not p.get('first_name','').strip(): raise ValidationError('First name is required.')
+        email_raw=p.get('email','').strip()
+        if email_raw and m.CustomUser.objects.filter(email__iexact=email_raw).exclude(pk=kwargs['user_id']).exists():
+            raise ValidationError(f'Email "{email_raw}" is already registered to another account.')
     if 'ecom_coupon_' in handler and handler.endswith(('create','edit')):
         if p.get('discount_type') not in ('percentage','fixed'): raise ValidationError('Invalid discount type.')
         discount=Decimal(p.get('discount_value','0') or '0')
@@ -261,13 +321,26 @@ def validate_write(request,handler,kwargs):
         if not p.get('title','').strip(): raise ValidationError('Product title is required.')
         if not p.get('category'): raise ValidationError('Product category is required.')
         if p.get('subcategory') and not m.ProductSubCategory.objects.filter(pk=p['subcategory'],category_id=p['category']).exists(): raise ValidationError('Subcategory does not belong to category.')
+        mrp_raw=p.get('mrp','').strip()
+        if mrp_raw and Decimal(mrp_raw)>0 and Decimal(mrp_raw)<Decimal(p['price']): raise ValidationError('MRP must be greater than or equal to selling price.')
+        sku_raw=p.get('sku','').strip()
+        if sku_raw:
+            dup=m.Product.objects.filter(sku__iexact=sku_raw)
+            if 'product_id' in kwargs: dup=dup.exclude(pk=kwargs['product_id'])
+            if dup.exists(): raise ValidationError(f'A product with SKU "{sku_raw}" already exists.')
+        if p.get('status') and p.get('status') not in ('active','draft','out_of_stock'): raise ValidationError('Invalid product status.')
     if 'service_category_' in handler and handler.endswith(('create','edit')) and p.get('service_type')!='quick_service':
         raise ValidationError('Only home-service categories are approved.')
     if 'service_catalog_' in handler and handler.endswith(('create','edit')):
         if not p.get('category') or not m.Category.objects.filter(pk=p['category'],service_type__in=['quick_service','both']).exists(): raise ValidationError('Choose an approved service category.')
+        if p.get('subcategory') and not m.SubCategory.objects.filter(pk=p['subcategory'],category_id=p['category']).exists(): raise ValidationError('Subcategory does not belong to category.')
         if p.get('vendor') and not m.CustomUser.objects.filter(pk=p['vendor'],role__in=['SERVICE_PROVIDER','VENDOR'],is_active=True).exists(): raise ValidationError('Choose an active service provider.')
         if p.get('status') not in ('active','paused','draft'): raise ValidationError('Invalid service status.')
-        if p.get('delivery_mode')!='home' or p.get('gender')!='all': raise ValidationError('Only existing home-service form values are supported.')
+        if p.get('delivery_mode') and p.get('delivery_mode') not in ('home','parlour','both'): raise ValidationError('Invalid delivery mode.')
+        if p.get('gender') and p.get('gender') not in ('all','women','men'): raise ValidationError('Invalid target audience.')
+        if p.get('service_radius_km','').strip():
+            r=Decimal(p['service_radius_km'])
+            if not r.is_finite() or r<0 or r>1000: raise ValidationError('Service radius must be between 0 and 1000 km.')
     if handler.endswith('order_pack'):
         o=m.ProductOrder.objects.select_for_update().get(pk=kwargs['order_id'])
         if o.order_status not in ('PENDING','CONFIRMED'): raise ValidationError('Order is not eligible for packing.')
@@ -286,8 +359,8 @@ def dispatch(request, handler, kwargs):
         return error('Submit a form with the selected account.',400)
     if handler=='super_admin_service_booking_assign':
         booking=m.ServiceBooking.objects.select_for_update().get(pk=kwargs['booking_id'])
-        if booking.status not in ('pending','rejected') or booking.vendor_id is not None:
-            return error('Only an unassigned pending or rejected booking can be assigned.',409)
+        if booking.status not in ('pending','rejected','assigned'):
+            return error('Only a pending, rejected, or assigned booking can be assigned or reassigned.',409)
         provider_id=request.POST.get('provider_id')
         if not provider_id or not m.CustomUser.objects.filter(pk=provider_id,role__in=('SERVICE_PROVIDER','VENDOR'),is_active=True).exists():
             return error('Select an active service provider.',400)
@@ -306,9 +379,88 @@ def dispatch(request, handler, kwargs):
     return admin_assign_delivery_partner_api(request, **kwargs)
 
 
-# The old commission GET creates a settings row; this preview reads only.
 def commission_read():
-    return JsonResponse({'status':'success','data':{'settings_obj':serialize(m.GlobalSettings.objects.filter(pk=1).first())}})
+    from django.db.models import Count, Q, Sum
+    settings_obj, _ = m.GlobalSettings.objects.get_or_create(pk=1)
+    qs_comm = float(settings_obj.get_qs_commission_percent())
+    qs_flat = float(settings_obj.get_qs_flat_fee())
+    qs_cgst = float(settings_obj.get_qs_cgst_percent())
+    qs_sgst = float(settings_obj.get_qs_sgst_percent())
+    qs_mode = settings_obj.get_qs_tax_mode()
+    plat_comm = float(settings_obj.platform_commission_percent or 10.0)
+    plat_flat = float(settings_obj.platform_flat_fee or 0.0)
+
+    paid_bookings = m.ServiceBooking.objects.filter(payment_status__iexact='paid')
+    paid_orders = m.ProductOrder.objects.filter(payment_status__iexact='paid')
+
+    svc_gross = float(paid_bookings.aggregate(s=Sum('total_amount'))['s'] or 0)
+    svc_cnt = paid_bookings.count()
+    ecom_gross = float(paid_orders.aggregate(s=Sum('total_amount'))['s'] or 0)
+    ecom_cnt = paid_orders.count()
+
+    # Calculate service commission, tax & net provider earnings per booking
+    total_svc_comm = 0.0
+    total_svc_tax = 0.0
+    total_prov_net = 0.0
+    for b in paid_bookings.only('total_amount'):
+        amt = float(b.total_amount or 0)
+        comm = (amt * (qs_comm / 100.0)) + qs_flat
+        taxable = comm if qs_mode == 'commission_only' else amt
+        tax = taxable * ((qs_cgst + qs_sgst) / 100.0)
+        net = max(0.0, amt - comm - tax)
+        total_svc_comm += comm
+        total_svc_tax += tax
+        total_prov_net += net
+
+    ecom_commission = (ecom_gross * (plat_comm / 100.0)) + (ecom_cnt * plat_flat)
+
+    provider_rows = []
+    for row in (
+        m.ServiceBooking.objects.filter(vendor__isnull=False)
+        .values('vendor_id', 'vendor__first_name', 'vendor__last_name', 'vendor__username')
+        .annotate(
+            total_bookings=Count('id'),
+            completed_bookings=Count('id', filter=Q(status='completed')),
+            gross_amount=Sum('total_amount', filter=Q(payment_status__iexact='paid')),
+            paid_count=Count('id', filter=Q(payment_status__iexact='paid')),
+        )
+        .order_by('-gross_amount', '-completed_bookings')
+    ):
+        gross = float(row['gross_amount'] or 0)
+        p_cnt = int(row['paid_count'] or 0)
+        comm = round((gross * (qs_comm / 100.0)) + (p_cnt * qs_flat), 2) if gross > 0 else 0.0
+        taxable = comm if qs_mode == 'commission_only' else gross
+        tax = round(taxable * ((qs_cgst + qs_sgst) / 100.0), 2) if gross > 0 else 0.0
+        net = round(max(0.0, gross - comm - tax), 2)
+        name_str = f"{row['vendor__first_name'] or ''} {row['vendor__last_name'] or ''}".strip() or row['vendor__username']
+        provider_rows.append({
+            'id': row['vendor_id'],
+            'name': name_str,
+            'total_bookings': int(row['total_bookings'] or 0),
+            'completed_bookings': int(row['completed_bookings'] or 0),
+            'gross_amount': round(gross, 2),
+            'commission_cut': comm,
+            'tax_amount': tax,
+            'net_earnings': net,
+        })
+
+    return JsonResponse({
+        'status': 'success',
+        'data': {
+            'settings_obj': serialize(settings_obj),
+            'summary': {
+                'service_gross': round(svc_gross, 2),
+                'service_count': svc_cnt,
+                'service_commission': round(total_svc_comm, 2),
+                'service_tax': round(total_svc_tax, 2),
+                'provider_net_earnings': round(total_prov_net, 2),
+                'ecom_gross': round(ecom_gross, 2),
+                'ecom_count': ecom_cnt,
+                'ecom_commission': round(ecom_commission, 2),
+            },
+            'provider_earnings': provider_rows,
+        },
+    })
 
 def endpoint(view, handler):
     last=handler.rsplit('_',1)[-1]
@@ -325,7 +477,7 @@ def endpoint(view, handler):
         try:
             if request.method=='GET':
                 if handler=='super_admin_commissions': return commission_read()
-                if handler=='super_admin_reports':
+                if handler in ('super_admin_reports', 'super_admin_payments'):
                     start=forms.DateField(required=False).clean(request.GET.get('start_date'))
                     end=forms.DateField(required=False).clean(request.GET.get('end_date'))
                     if start and end and start>end: raise ValidationError('End date must not precede start date.')
@@ -335,7 +487,7 @@ def endpoint(view, handler):
                     deliveries=Paginator(deliveries_qs,10).get_page(request.GET.get('page'))
                     return render_context('superadmin/delivery_tracking.html',{'deliveries':deliveries})
                 if handler=='super_admin_service_category_edit' and not m.Category.objects.filter(pk=kwargs['cat_id'],service_type__in=['quick_service','both']).exists(): return error('Approved service category not found.',404)
-                if handler=='super_admin_service_catalog_edit' and not m.QuickService.objects.filter(pk=kwargs['service_id'],delivery_mode__in=['home','both']).exists(): return error('Approved home service not found.',404)
+                if handler=='super_admin_service_catalog_edit' and not m.QuickService.objects.filter(pk=kwargs['service_id']).exists(): return error('Service not found.',404)
                 return view(request,**kwargs)
             if handler in BLOCKED: return error(BLOCKED[handler],409)
             if handler=='super_admin_ecom_return_action' and kwargs.get('action')!='approve':

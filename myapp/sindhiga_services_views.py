@@ -34,6 +34,13 @@ def _serialize_service_item(srv, request=None):
     ).aggregate(avg=Avg('rating'), cnt=Count('id'))
     vp = getattr(srv.vendor, 'vendor_profile', None) if srv.vendor_id else None
     rating = round(float(agg['avg']), 1) if agg['avg'] else (float(vp.rating) if vp and vp.rating else 4.8)
+    main_img = abs_media_url(request, srv.image, srv.image_url)
+    gallery_imgs = [main_img] if main_img else []
+    for gi in srv.gallery_images.all():
+        if gi.image:
+            g_url = abs_media_url(request, gi.image)
+            if g_url and g_url not in gallery_imgs:
+                gallery_imgs.append(g_url)
     return {
         'id': srv.id,
         'title': srv.title,
@@ -45,11 +52,16 @@ def _serialize_service_item(srv, request=None):
         'price': float(srv.base_price) if srv.base_price else 0.0,
         'base_price': float(srv.base_price) if srv.base_price else 0.0,
         'duration': srv.duration or '45 mins',
+        'brand_name': srv.brand_name or '',
+        'locality': srv.locality or '',
+        'service_radius_km': float(srv.service_radius_km) if srv.service_radius_km else 10.0,
+        'tags': srv.tags or '',
         'service_packages': srv.service_packages or [],
         'inclusions': srv.inclusions or [],
         'exclusions': srv.exclusions or [],
         'delivery_mode': srv.delivery_mode,
-        'image': abs_media_url(request, srv.image, srv.image_url),
+        'image': main_img,
+        'images': gallery_imgs,
         'rating': rating,
         'reviews_count': agg['cnt'] or 0,
     }

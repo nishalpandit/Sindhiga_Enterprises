@@ -1873,6 +1873,14 @@ def _serialize_quick_service(request, qs, vendor_profile=None, reviews_avg=None,
 
     # Image: prefer uploaded image, then image_url field
     service_image = _build_absolute_image_url(request, qs.image, qs.image_url)
+    gallery_imgs = []
+    if service_image:
+        gallery_imgs.append(service_image)
+    for gi in qs.gallery_images.all():
+        if gi.image:
+            g_url = _build_absolute_image_url(request, gi.image)
+            if g_url and g_url not in gallery_imgs:
+                gallery_imgs.append(g_url)
 
     # Vendor profile image
     vendor_image = ''
@@ -1918,6 +1926,7 @@ def _serialize_quick_service(request, qs, vendor_profile=None, reviews_avg=None,
         'base_price': float(qs.base_price),
         'service_packages': qs.service_packages or [],
         'image': service_image,
+        'images': gallery_imgs,
         'inclusions': qs.inclusions or [],
         'exclusions': qs.exclusions or [],
         'tags': qs.tags or '',
@@ -3269,6 +3278,13 @@ def _serialize_quick_service_summary(qs, vendor_user=None, request=None):
         request=request
     )
 
+    gallery_imgs = [image_url] if image_url else []
+    for gi in qs.gallery_images.all():
+        if gi.image:
+            g_url = _build_absolute_image_url(request, gi.image)
+            if g_url and g_url not in gallery_imgs:
+                gallery_imgs.append(g_url)
+
     return {
         'id': qs.id,
         'service_code': f"QS{qs.id:04d}",
@@ -3283,6 +3299,7 @@ def _serialize_quick_service_summary(qs, vendor_user=None, request=None):
         'created_at': qs.created_at.strftime("%Y-%m-%d %H:%M:%S"),
         'urgent': True,
         'image_url': image_url,
+        'images': gallery_imgs,
         'status': qs.status
     }
 
@@ -3476,6 +3493,7 @@ def vendor_services_api(request, service_id=None):
             'locality': s.locality or '',
             'service_radius_km': float(s.service_radius_km) if s.service_radius_km else 10.0,
             'image_url': img_url,
+            'images': [u for u in ([img_url] + [_build_absolute_image_url(request, gi.image) for gi in s.gallery_images.all() if gi.image]) if u],
             'created_at': s.created_at.isoformat()
         }
 
@@ -3738,6 +3756,20 @@ def vendor_services_api(request, service_id=None):
             qs_obj.title = title
             qs_obj.save()
 
+            from .models import QuickServiceImage
+            remove_ids = data.get('remove_gallery_ids')
+            if hasattr(request, 'POST') and request.POST.getlist('remove_gallery_ids'):
+                remove_ids = request.POST.getlist('remove_gallery_ids')
+            if isinstance(remove_ids, list):
+                clean_ids = [int(x) for x in remove_ids if str(x).isdigit()]
+                if clean_ids:
+                    qs_obj.gallery_images.filter(id__in=clean_ids).delete()
+            gal_files = request.FILES.getlist('gallery_images') or request.FILES.getlist('gallery_images[]') or request.FILES.getlist('images')
+            if gal_files:
+                next_order = qs_obj.gallery_images.count()
+                for offset, gf in enumerate(gal_files):
+                    QuickServiceImage.objects.create(service=qs_obj, image=gf, order=next_order + offset)
+
             return JsonResponse({
                 'status': 'success',
                 'message': 'Service updated successfully.',
@@ -3863,6 +3895,18 @@ def vendor_services_api(request, service_id=None):
                 cat_name = _resolve_category_name(qs.category, qs.title)
                 qs.image_url = CATEGORY_IMAGE_MAP.get(cat_name, CATEGORY_IMAGE_MAP.get('Beauty' if 'beauty' in cat_name.lower() else 'Default'))
                 qs.save(update_fields=['image_url'])
+
+            from .models import QuickServiceImage
+            remove_ids = data.get('remove_gallery_ids')
+            if hasattr(request, 'POST') and request.POST.getlist('remove_gallery_ids'):
+                remove_ids = request.POST.getlist('remove_gallery_ids')
+            if isinstance(remove_ids, list):
+                clean_ids = [int(x) for x in remove_ids if str(x).isdigit()]
+                if clean_ids:
+                    qs_obj.gallery_images.filter(id__in=clean_ids).delete()
+            gal_files = request.FILES.getlist('gallery_images') or request.FILES.getlist('gallery_images[]') or request.FILES.getlist('images')
+            for idx, gf in enumerate(gal_files):
+                QuickServiceImage.objects.create(service=qs, image=gf, order=idx)
 
             return JsonResponse({
                 'status': 'success',

@@ -372,11 +372,16 @@ def admin_delivery_partners_list_api(request):
     result = []
     for p in partners:
         u = p.user
+        up = getattr(u, 'user_profile', None)
+        img_field = p.profile_image if (p.profile_image and getattr(p.profile_image, 'name', '')) else getattr(up, 'profile_image', None)
+        img_url = img_field.url if (img_field and getattr(img_field, 'name', '')) else None
         result.append({
             'partner_id': p.id,
             'user_id': u.id,
             'partner_code': p.partner_code,
             'name': u.get_full_name() or u.username,
+            'image': img_url,
+            'profile_image': img_url,
             'phone': p.phone_number or getattr(u, 'phone_number', ''),
             'vehicle': f"{p.vehicle_type} - {p.vehicle_number or 'No plate'}",
             'license_number': p.driving_license_number or '',

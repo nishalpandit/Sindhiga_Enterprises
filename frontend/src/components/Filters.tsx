@@ -25,7 +25,11 @@ export function Filters({ spec, data, params, update }: {
                 <label key={f.key}>
                     {f.label}
                     {f.options || f.source ? (
-                        <select name={f.key} defaultValue={params[f.key] ?? ''}>
+                        <select
+                            name={f.key}
+                            defaultValue={params[f.key] ?? ''}
+                            onChange={e => e.currentTarget.form?.requestSubmit()}
+                        >
                             <option value="">All</option>
                             {(f.options ?? rows(data?.[f.source ?? '']).map(r => ({
                                 value: String(r.id),

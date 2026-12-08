@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { obj, rows, text, write, type Data, type Row } from '../api';
+import { money, obj, rows, text, write, type Data, type Row } from '../api';
 import type { Field, FormSpec } from '../scope';
 import { href, showToast, titleCase, useData } from '../lib/portal';
 import { ErrorState, Loading } from './Feedback';
@@ -20,9 +20,18 @@ function initial(f: Field, record: Row) {
                     ? record.status === 'active'
                     : Boolean(f.value);
         }
+        if (f.name === 'is_featured') {
+            return Boolean(record.is_featured ?? f.value);
+        }
+        if (f.name === 'is_mono_pack') {
+            return Boolean(record.is_mono_pack ?? f.value);
+        }
         return Boolean(f.value);
     }
     const v = record[f.sourceKey ?? f.name] ?? f.value ?? '';
+    if (Array.isArray(v)) {
+        return v.map(x => String(x)).join('\n');
+    }
     return f.type === 'date' ? String(v).slice(0, 10) : String(v);
 }
 
@@ -37,7 +46,22 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
     const nav = useNavigate();
     const qc = useQueryClient();
     const record = obj(data[spec.record]);
+    const isProductForm = spec.path === 'ecom/products';
+    const isServiceForm = spec.path === 'services/catalog';
+    const hasGalleryForm = isProductForm || isServiceForm;
     const [category, setCategory] = useState(String(record.category_id ?? ''));
+    const [subcategory, setSubcategory] = useState(String(record.subcategory_id ?? ''));
+    const [priceVal, setPriceVal] = useState(String(record.sale_price ?? ''));
+    const [mrpVal, setMrpVal] = useState(String(record.mrp_price ?? ''));
+    const [filePreviews, setFilePreviews] = useState<Record<string, string[]>>({});
+    const [removeMainImg, setRemoveMainImg] = useState(false);
+
+    useEffect(() => {
+        return () => {
+            Object.values(filePreviews).flat().forEach(url => URL.revokeObjectURL(url));
+        };
+    }, [filePreviews]);
+
     const mutation = useMutation({
         mutationFn: (body: FormData) => write(path + '/', body),
         onSuccess: async res => {
@@ -48,11 +72,34 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
         },
     });
 
+    const handleFileChange = (fieldName: string, files: FileList | null) => {
+        setFilePreviews(prev => {
+            (prev[fieldName] ?? []).forEach(url => URL.revokeObjectURL(url));
+            const nextUrls = files ? Array.from(files).map(file => URL.createObjectURL(file)) : [];
+            return { ...prev, [fieldName]: nextUrls };
+        });
+        if (fieldName === 'main_image' && files && files.length > 0) {
+            setRemoveMainImg(false);
+        }
+    };
+
+    const saleNum = Number.parseFloat(priceVal);
+    const mrpNum = Number.parseFloat(mrpVal);
+    const invalidMrp = isProductForm && Number.isFinite(saleNum) && Number.isFinite(mrpNum) && mrpNum > 0 && mrpNum < saleNum;
+    const discountPct =
+        isProductForm && Number.isFinite(saleNum) && Number.isFinite(mrpNum) && mrpNum > saleNum && mrpNum > 0
+            ? Math.round(((mrpNum - saleNum) / mrpNum) * 100)
+            : 0;
+
     return (
         <form
             className="panel edit-form"
             onSubmit={e => {
                 e.preventDefault();
+                if (invalidMrp) {
+                    showToast('MRP must be greater than or equal to selling price.');
+                    return;
+                }
                 mutation.mutate(new FormData(e.currentTarget));
             }}
         >
@@ -69,11 +116,17 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                     const opts = f.options ?? rows(data[f.source ?? ''])
                         .filter(r => f.name !== 'subcategory' || !category || String(r.category_id) === category)
                         .map(r => ({ value: String(r.id), label: text(r.name ?? r.title ?? r.username) }));
+                    const picked = filePreviews[f.name] ?? [];
+                    const existingGallery = hasGalleryForm && f.name === 'gallery_images' ? rows(record.gallery_images) : [];
+                    const existingMainUrl =
+                        !f.multiple && !removeMainImg && typeof record.image === 'string' && record.image
+                            ? record.image
+                            : null;
 
                     return (
                         <label
                             key={f.name}
-                            className={f.type === 'textarea' || f.type === 'file' ? 'wide' : f.type === 'checkbox' ? 'checkbox-field' : ''}
+                            className={f.type === 'textarea' || f.type === 'file' ? 'span-2' : f.type === 'checkbox' ? 'checkbox-field' : ''}
                         >
                             {f.type === 'checkbox' ? (
                                 <>
@@ -92,16 +145,36 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                                                 name={f.name}
                                                 required={f.required}
                                                 value={category}
-                                                onChange={e => setCategory(e.target.value)}
+                                                onChange={e => {
+                                                    const nextCat = e.target.value;
+                                                    setCategory(nextCat);
+                                                    const validSubs = rows(data.subcategories)
+                                                        .filter(s => !nextCat || String(s.category_id) === nextCat)
+                                                        .map(s => String(s.id));
+                                                    if (subcategory && !validSubs.includes(subcategory)) {
+                                                        setSubcategory('');
+                                                    }
+                                                }}
                                             >
                                                 <option value="">Select category</option>
                                                 {opts.map(o => (
                                                     <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
                                                 ))}
                                             </select>
+                                        ) : f.name === 'subcategory' ? (
+                                            <select
+                                                name={f.name}
+                                                required={f.required}
+                                                value={subcategory}
+                                                onChange={e => setSubcategory(e.target.value)}
+                                            >
+                                                <option value="">None</option>
+                                                {opts.map(o => (
+                                                    <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
+                                                ))}
+                                            </select>
                                         ) : (
                                             <select
-                                                key={f.name === 'subcategory' ? category : undefined}
                                                 name={f.name}
                                                 required={f.required}
                                                 defaultValue={String(defaultValue)}
@@ -113,12 +186,79 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                                             </select>
                                         )
                                     ) : f.type === 'textarea' ? (
-                                        <textarea name={f.name} rows={4} defaultValue={String(defaultValue)} />
+                                        <textarea name={f.name} rows={2} defaultValue={String(defaultValue)} />
                                     ) : f.type === 'file' ? (
                                         <>
-                                            <input name={f.name} type="file" accept="image/*" />
-                                            {record.image && typeof record.image === 'string' ? (
-                                                <img className="preview-image" src={record.image} alt="Existing uploaded image" />
+                                            <input
+                                                name={f.name}
+                                                type="file"
+                                                accept="image/*"
+                                                multiple={f.multiple}
+                                                onChange={e => handleFileChange(f.name, e.target.files)}
+                                            />
+                                            {removeMainImg && !f.multiple && (
+                                                <input type="hidden" name="remove_main_image" value="1" />
+                                            )}
+                                            {picked.length > 0 && (
+                                                <div className="form-image-previews">
+                                                    {picked.map((src, i) => (
+                                                        <img key={`${src}-${i}`} className="preview-image" src={src} alt="Selected preview" />
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {picked.length === 0 && existingMainUrl && (
+                                                <div className="form-image-existing">
+                                                    <img className="preview-image" src={existingMainUrl} alt="Existing uploaded image" />
+                                                    {hasGalleryForm && f.name === 'main_image' && (
+                                                        <button
+                                                            type="button"
+                                                            className="secondary btn-clear-img"
+                                                            onClick={() => setRemoveMainImg(true)}
+                                                        >
+                                                            Remove uploaded image
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {existingGallery.length > 0 && (
+                                                <div className="gallery-edit-grid">
+                                                    {existingGallery.map(g => (
+                                                        <label key={String(g.id)} className="gallery-edit-item">
+                                                            <img src={String(g.url)} alt="Gallery item" className="gallery-edit-thumb" />
+                                                            <span className="gallery-remove-check">
+                                                                <input type="checkbox" name="remove_gallery_ids" value={String(g.id)} />
+                                                                Remove
+                                                            </span>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </>
+                                    ) : isProductForm && f.name === 'price' ? (
+                                        <input
+                                            name={f.name}
+                                            type="number"
+                                            required={f.required}
+                                            step={f.step}
+                                            min={f.min}
+                                            value={priceVal}
+                                            onChange={e => setPriceVal(e.target.value)}
+                                        />
+                                    ) : isProductForm && f.name === 'mrp' ? (
+                                        <>
+                                            <input
+                                                name={f.name}
+                                                type="number"
+                                                required={f.required}
+                                                step={f.step}
+                                                min={f.min}
+                                                value={mrpVal}
+                                                onChange={e => setMrpVal(e.target.value)}
+                                            />
+                                            {invalidMrp ? (
+                                                <span className="small-error">MRP should be greater than or equal to selling price.</span>
+                                            ) : discountPct > 0 ? (
+                                                <span className="muted fine">{discountPct}% OFF · Saves {money(mrpNum - saleNum)}</span>
                                             ) : null}
                                         </>
                                     ) : (

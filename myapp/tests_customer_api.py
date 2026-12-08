@@ -768,6 +768,319 @@ class CustomerFlowchartAPITests(TestCase):
             self.assertEqual(row['profile_image'], row['image'])
             self.assertEqual(admin_client.get(row['image']).status_code, 200)
 
+    def test_admin_product_management_robustness(self):
+        import io
+        from PIL import Image
+        tmp_media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp_media, True)
+        buf = io.BytesIO()
+        Image.new('RGB', (4, 4), color=(130, 36, 56)).save(buf, format='PNG')
+        tiny_png = buf.getvalue()
+        admin = User.objects.create_superuser(
+            username='superadmin_prod_test',
+            email='prodadmin@test.local',
+            password='AdminPassword123!',
+            role='ADMIN',
+        )
+        admin_client = Client()
+        self.assertEqual(
+            admin_client.post('/api/admin/portal/auth/login/', {
+                'username': admin.username,
+                'password': 'AdminPassword123!',
+            }).status_code,
+            200,
+        )
+        sub = ProductSubCategory.objects.create(
+            category=self.pcat,
+            name='Ceiling Fans',
+            slug='ceiling-fans',
+        )
+        with override_settings(MEDIA_ROOT=tmp_media):
+            # Reject invalid MRP < price cleanly
+            bad_mrp = admin_client.post('/api/admin/portal/ecom/products/create/', {
+                'title': 'Test Fan',
+                'category': self.pcat.id,
+                'price': '1500.00',
+                'mrp': '1200.00',
+                'stock_quantity': '5',
+                'sku': 'TEST-FAN-01',
+            })
+            self.assertEqual(bad_mrp.status_code, 400)
+            self.assertIn('MRP', bad_mrp.json()['message'])
+
+            # Reject duplicate SKU cleanly
+            dup_sku = admin_client.post('/api/admin/portal/ecom/products/create/', {
+                'title': 'Dup Switch',
+                'category': self.pcat.id,
+                'price': '400.00',
+                'stock_quantity': '5',
+                'sku': self.product.sku,
+            })
+            self.assertEqual(dup_sku.status_code, 400)
+            self.assertIn('SKU', dup_sku.json()['message'])
+
+            # Create product with main image + gallery images + featured + subcategory
+            created = admin_client.post('/api/admin/portal/ecom/products/create/', {
+                'title': 'Crompton HighSpeed Fan',
+                'category': self.pcat.id,
+                'subcategory': sub.id,
+                'brand': 'Crompton',
+                'price': '2400.00',
+                'mrp': '3000.00',
+                'stock_quantity': '7',
+                'sku': 'CROMP-FAN-01',
+                'unit': '1 Unit',
+                'status': 'active',
+                'is_featured': 'on',
+                'main_image': SimpleUploadedFile('main.png', tiny_png, content_type='image/png'),
+                'gallery_images': [
+                    SimpleUploadedFile('gal1.png', tiny_png, content_type='image/png'),
+                    SimpleUploadedFile('gal2.png', tiny_png, content_type='image/png'),
+                ],
+            })
+            self.assertEqual(created.status_code, 200, created.content)
+
+            listing = admin_client.get('/api/admin/portal/ecom/products/', {'status': 'active'})
+            self.assertEqual(listing.status_code, 200)
+            data = listing.json()['data']
+            summary = data['inventory_summary']
+            self.assertGreaterEqual(summary['total'], 2)
+            self.assertGreaterEqual(summary['low_stock'], 1)
+
+            row = next(x for x in data['products']['items'] if x['sku'] == 'CROMP-FAN-01')
+            self.assertEqual(row['subcategory_name'], 'Ceiling Fans')
+            self.assertTrue(row['is_featured'])
+            self.assertEqual(row['discount_percent'], 20)
+            self.assertEqual(len(row['images']), 3)
+            self.assertEqual(len(row['gallery_images']), 2)
+            self.assertEqual(admin_client.get(row['image']).status_code, 200)
+
+            # Remove one gallery image & update status to draft
+            gal_remove_id = row['gallery_images'][0]['id']
+            edited = admin_client.post(f"/api/admin/portal/ecom/products/{row['id']}/edit/", {
+                'title': 'Crompton HighSpeed Fan',
+                'category': self.pcat.id,
+                'subcategory': sub.id,
+                'brand': 'Crompton',
+                'price': '2400.00',
+                'mrp': '3000.00',
+                'stock_quantity': '7',
+                'sku': 'CROMP-FAN-01',
+                'status': 'draft',
+                'remove_gallery_ids': [str(gal_remove_id)],
+            })
+            self.assertEqual(edited.status_code, 200)
+
+            drafts = admin_client.get('/api/admin/portal/ecom/products/', {'status': 'draft'})
+            self.assertEqual(drafts.status_code, 200)
+            edited_row = next(x for x in drafts.json()['data']['products']['items'] if x['id'] == row['id'])
+            self.assertEqual(edited_row['status'], 'draft')
+            self.assertEqual(len(edited_row['gallery_images']), 1)
+
+            # Inline stock adjustment
+            stk = admin_client.post(f"/api/admin/portal/ecom/products/{row['id']}/stock/", {'stock_quantity': '22'})
+            self.assertEqual(stk.status_code, 200)
+
+            # Service bookings portal serialization and provider assignment/reassignment
+            cust = User.objects.create_user(
+                username='bk_cust_test',
+                email='bkcust@test.local',
+                password='Password123!',
+                role='CUSTOMER',
+                first_name='Asha',
+            )
+            booking = ServiceBooking.objects.create(
+                customer=cust,
+                vendor=self.provider,
+                quick_service=self.service_sub,
+                package_name='Standard Check',
+                total_amount=Decimal('299.00'),
+                scheduled_date=date.today() + timedelta(days=1),
+                time_slot='09:00 AM - 11:00 AM',
+                service_address='12 MG Road',
+                customer_notes='Call on arrival',
+                status='assigned',
+            )
+            b_list = admin_client.get('/api/admin/portal/services/bookings/')
+            self.assertEqual(b_list.status_code, 200)
+            b_row = next(x for x in b_list.json()['data']['bookings']['items'] if x['id'] == booking.id)
+            self.assertEqual(b_row['customer_notes'], 'Call on arrival')
+            second_prov = User.objects.create_user(
+                username='prov2_test',
+                email='prov2@test.local',
+                password='Password123!',
+                role='SERVICE_PROVIDER',
+                first_name='Kiran',
+            )
+            reassign = admin_client.post(
+                f'/api/admin/portal/services/bookings/{booking.id}/assign/',
+                {'provider_id': str(second_prov.id)},
+            )
+            self.assertEqual(reassign.status_code, 200)
+            booking.refresh_from_db()
+            self.assertEqual(booking.vendor_id, second_prov.id)
+
+            booking.status = 'accepted'
+            booking.save(update_fields=['status'])
+            blocked_reassign = admin_client.post(
+                f'/api/admin/portal/services/bookings/{booking.id}/assign/',
+                {'provider_id': str(self.provider.id)},
+            )
+            self.assertEqual(blocked_reassign.status_code, 409)
+
+    def test_admin_customers_payments_and_reports(self):
+        admin = User.objects.create_superuser(
+            username='superadmin_apr_test',
+            email='apr@test.local',
+            password='AdminPassword123!',
+            role='ADMIN',
+        )
+        admin_client = Client()
+        self.assertEqual(
+            admin_client.post('/api/admin/portal/auth/login/', {
+                'username': admin.username,
+                'password': 'AdminPassword123!',
+            }).status_code,
+            200,
+        )
+
+        # Customer edit + delete safety
+        cust_clean = User.objects.create_user(
+            username='clean_cust',
+            email='clean@test.local',
+            password='Password123!',
+            role='CUSTOMER',
+            first_name='Clean',
+        )
+        cust_with_order = User.objects.create_user(
+            username='order_cust',
+            email='ordercust@test.local',
+            password='Password123!',
+            role='CUSTOMER',
+            first_name='HasOrder',
+        )
+        edit_res = admin_client.post(f'/api/admin/portal/customers/{cust_clean.id}/edit/', {
+            'first_name': 'UpdatedClean',
+            'last_name': 'User',
+            'email': 'clean_updated@test.local',
+            'phone': '9876511111',
+            'city': 'Ranchi',
+            'state': 'Jharkhand',
+            'is_active': 'on',
+        })
+        self.assertEqual(edit_res.status_code, 200)
+        cust_clean.refresh_from_db()
+        self.assertEqual(cust_clean.first_name, 'UpdatedClean')
+        self.assertEqual(cust_clean.user_profile.city, 'Ranchi')
+
+        # Create paid order & booking for cust_with_order
+        order = ProductOrder.objects.create(
+            order_number='ORD-TEST-901',
+            customer=cust_with_order,
+            customer_name='HasOrder',
+            customer_phone='9876522222',
+            delivery_address_text='10 Main Rd',
+            delivery_city='Ranchi',
+            delivery_state='JH',
+            delivery_pincode='834001',
+            items_subtotal=Decimal('300.00'),
+            total_amount=Decimal('300.00'),
+            payment_method='ONLINE',
+            payment_status='PAID',
+            order_status='DELIVERED',
+        )
+        from .models import OrderItem
+        OrderItem.objects.create(
+            order=order,
+            product=self.product,
+            product_title=self.product.title,
+            unit_price=Decimal('300.00'),
+            quantity=1,
+            total_price=Decimal('300.00'),
+        )
+        ServiceBooking.objects.create(
+            customer=cust_with_order,
+            vendor=self.provider,
+            quick_service=self.service_sub,
+            package_name='Standard Check',
+            total_amount=Decimal('299.00'),
+            scheduled_date=date.today(),
+            time_slot='09:00 AM - 11:00 AM',
+            service_address='10 Main Rd',
+            payment_method='WALLET',
+            payment_status='PAID',
+            status='completed',
+        )
+
+        # Customer with orders cannot be deleted; clean customer can be deleted
+        blocked_del = admin_client.post(f'/api/admin/portal/customers/{cust_with_order.id}/delete/')
+        self.assertEqual(blocked_del.status_code, 400)
+        ok_del = admin_client.post(f'/api/admin/portal/customers/{cust_clean.id}/delete/')
+        self.assertEqual(ok_del.status_code, 200)
+        self.assertFalse(User.objects.filter(pk=cust_clean.id).exists())
+
+        # E-Commerce category create works without image
+        cat_res = admin_client.post('/api/admin/portal/ecom/categories/create/', {
+            'name': 'Cables & Conduits',
+            'is_active': 'on',
+        })
+        self.assertEqual(cat_res.status_code, 200)
+
+        # Unified payments ledger & filters
+        pay_res = admin_client.get('/api/admin/portal/payments/')
+        self.assertEqual(pay_res.status_code, 200)
+        pay_data = pay_res.json()['data']
+        self.assertIn('transactions', pay_data)
+        self.assertIn('summary', pay_data)
+        self.assertEqual(float(pay_data['summary']['total_collected']), 599.0)
+        tx_items = pay_data['transactions']['items']
+        self.assertEqual({x['source'] for x in tx_items}, {'order', 'booking'})
+        wallet_res = admin_client.get('/api/admin/portal/payments/', {'method': 'WALLET'})
+        self.assertEqual(wallet_res.status_code, 200)
+        self.assertEqual(len(wallet_res.json()['data']['transactions']['items']), 1)
+
+        # Whole-website reports analytics & CSV
+        rep_res = admin_client.get('/api/admin/portal/reports/')
+        self.assertEqual(rep_res.status_code, 200)
+        rep = rep_res.json()['data']
+        self.assertEqual(float(rep['grand_total']), 599.0)
+        self.assertTrue(len(rep['revenue_series']) >= 1)
+        self.assertTrue(len(rep['payment_breakdown']) >= 2)
+        self.assertTrue(len(rep['top_products']) >= 1)
+        self.assertTrue(len(rep['top_services']) >= 1)
+        self.assertTrue(len(rep['top_providers']) >= 1)
+        csv_res = admin_client.get('/api/admin/portal/reports/', {'export': 'csv'})
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn('text/csv', csv_res['Content-Type'])
+
+        # Commissions GET/POST & provider earnings breakdown
+        comm_get = admin_client.get('/api/admin/portal/commissions/')
+        self.assertEqual(comm_get.status_code, 200)
+        comm_data = comm_get.json()['data']
+        self.assertIsNotNone(comm_data['settings_obj'])
+        self.assertIn('summary', comm_data)
+        self.assertTrue(len(comm_data['provider_earnings']) >= 1)
+        bad_comm = admin_client.post('/api/admin/portal/commissions/', {
+            'qs_commission_percent': '120',
+        })
+        self.assertEqual(bad_comm.status_code, 400)
+        ok_comm = admin_client.post('/api/admin/portal/commissions/', {
+            'qs_commission_percent': '15.00',
+            'qs_flat_fee': '10.00',
+            'qs_cgst_percent': '9.00',
+            'qs_sgst_percent': '9.00',
+            'qs_tax_mode': 'commission_only',
+            'platform_commission_percent': '12.00',
+            'platform_flat_fee': '5.00',
+            'cgst_percent': '9.00',
+            'sgst_percent': '9.00',
+            'tax_calculation_mode': 'commission_only',
+        })
+        self.assertEqual(ok_comm.status_code, 200)
+        comm_after = admin_client.get('/api/admin/portal/commissions/').json()['data']
+        self.assertEqual(float(comm_after['settings_obj']['qs_commission_percent']), 15.0)
+        self.assertEqual(float(comm_after['settings_obj']['qs_flat_fee']), 10.0)
+
     def _token_for(self, user):
         from .Api_views import _get_or_create_auth_token
         return _get_or_create_auth_token(user)

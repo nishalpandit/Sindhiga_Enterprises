@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Plus, User, X } from 'lucide-react';
+import { Eye, Plus, Star, User, X } from 'lucide-react';
 import { itemImages, money, rows, text, type Row } from '../api';
-import { forms, type Column, type ListSpec } from '../scope';
+import { customerForm, forms, type Column, type ListSpec } from '../scope';
 import { href, useData } from '../lib/portal';
 import { Details } from '../components/Details';
 import { FormModal } from '../components/EntityForm';
@@ -10,8 +10,10 @@ import { ErrorState, Loading } from '../components/Feedback';
 import { Filters } from '../components/Filters';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
 import { Pagination } from '../components/Pagination';
+import { ProductDetailModal } from '../components/ProductDetailModal';
 import { ProviderKycModal } from '../components/ProviderKycModal';
 import { Action, RowActions, workflowActions } from '../components/RowActions';
+import { ServiceBookingModal } from '../components/ServiceBookingModal';
 import { Table, Value } from '../components/Table';
 
 function SubcategoryCell({ items, onEditSub }: { items: Row[]; onEditSub?: (id: string) => void }) {
@@ -82,12 +84,19 @@ export function ListPage({ spec }: { spec: ListSpec }) {
     const [params, setParams] = useState<Record<string, string>>({});
     const [viewingReturn, setViewingReturn] = useState<Row | null>(null);
     const [viewingProvider, setViewingProvider] = useState<Row | null>(null);
+    const [viewingProduct, setViewingProduct] = useState<Row | null>(null);
+    const [viewingBooking, setViewingBooking] = useState<Row | null>(null);
     const [lightbox, setLightbox] = useState<{ images: string[]; index: number; title: string } | null>(null);
     const [catModal, setCatModal] = useState<{ specPath: string; mode: 'create' | 'edit'; id?: string } | null>(null);
     const q = useData(spec.path, params);
     const list = rows(q.data?.[spec.key]);
     const isEcomCats = spec.path === 'ecom/categories';
+    const isServiceCats = spec.path === 'services/categories';
+    const isCustomers = spec.path === 'customers';
     const isProviders = spec.path === 'services/providers';
+    const isPartners = spec.path === 'delivery/partners';
+    const isProducts = spec.path === 'ecom/products';
+    const isServices = spec.path === 'services/catalog';
 
     const tableColumns: Column[] = isEcomCats
         ? [
@@ -99,9 +108,14 @@ export function ListPage({ spec }: { spec: ListSpec }) {
         : spec.columns;
 
     const tableActions =
-        spec.edit || spec.detail || spec.actions?.length || ['services/bookings', 'services/providers', 'delivery/assignments', 'ecom/returns'].includes(spec.path)
+        spec.edit || spec.detail || spec.actions?.length || ['services/bookings', 'services/providers', 'delivery/assignments', 'ecom/returns', 'ecom/products'].includes(spec.path)
             ? (r: Row) => (
                 <>
+                    {spec.path === 'ecom/products' && (
+                        <button type="button" className="btn-view" onClick={() => setViewingProduct(r)}>
+                            <Eye size={13} /> View
+                        </button>
+                    )}
                     {spec.path === 'ecom/returns' && (
                         <button type="button" className="btn-view" onClick={() => setViewingReturn(r)}>
                             <Eye size={13} /> View
@@ -112,10 +126,23 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                             <Eye size={13} /> {r.kyc_status === 'pending' ? 'Review KYC' : 'View'}
                         </button>
                     )}
+                    {spec.path === 'services/bookings' && (
+                        <button type="button" className="btn-view" onClick={() => setViewingBooking(r)}>
+                            <Eye size={13} /> View
+                        </button>
+                    )}
                     <RowActions
                         spec={spec}
                         row={r}
-                        onEdit={isEcomCats ? (row => setCatModal({ specPath: 'ecom/categories', mode: 'edit', id: String(row.id) })) : undefined}
+                        onEdit={
+                            isEcomCats
+                                ? (row => setCatModal({ specPath: 'ecom/categories', mode: 'edit', id: String(row.id) }))
+                                : isServiceCats
+                                    ? (row => setCatModal({ specPath: 'services/categories', mode: 'edit', id: String(row.id) }))
+                                    : isCustomers
+                                        ? (row => setCatModal({ specPath: 'customers', mode: 'edit', id: String(row.id) }))
+                                        : undefined
+                        }
                     />
                     {workflowActions(spec, r, q.data ?? {})}
                 </>
@@ -152,6 +179,14 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                         <Plus size={16} /> Add subcategory
                     </button>
                 </>
+            ) : isServiceCats ? (
+                <button
+                    type="button"
+                    className="primary"
+                    onClick={() => setCatModal({ specPath: 'services/categories', mode: 'create' })}
+                >
+                    <Plus size={16} /> Add category
+                </button>
             ) : (
                 spec.create && (
                     <Link className="primary" to={href(spec.create)}>
@@ -162,7 +197,9 @@ export function ListPage({ spec }: { spec: ListSpec }) {
         </div>
     ) : null;
 
-    const modalSpec = catModal ? forms.find(f => f.path === catModal.specPath) : undefined;
+    const modalSpec = catModal
+        ? (catModal.specPath === 'customers' ? customerForm : forms.find(f => f.path === catModal.specPath))
+        : undefined;
 
     return (
         <>
@@ -200,7 +237,7 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                                 }
                                 if (c.key === 'product_count') return <span className="count-pill">{text(r[c.key])}</span>;
                                 return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
-                            }) : isProviders ? ((r, c) => {
+                            }) : (isProviders || isPartners) ? ((r, c) => {
                                 if (c.key === 'name') {
                                     const img =
                                         typeof r.image === 'string' && r.image
@@ -222,12 +259,120 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                                         </div>
                                     );
                                 }
+                                if (c.key === 'partner_code') return <code className="code-badge">{text(r[c.key])}</code>;
+                                if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
+                                const t = text(r[c.key]);
+                                return t === '—' ? <span className="muted">—</span> : <>{t}</>;
+                            }) : isProducts ? ((r, c) => {
+                                if (c.key === 'title') {
+                                    const imgs = Array.isArray(r.images)
+                                        ? r.images.filter((u): u is string => typeof u === 'string' && u.length > 0)
+                                        : typeof r.image === 'string' && r.image
+                                            ? [r.image]
+                                            : [];
+                                    const titleStr = text(r.title);
+                                    const meta = [
+                                        typeof r.brand === 'string' ? r.brand : '',
+                                        typeof r.subcategory_name === 'string' ? r.subcategory_name : '',
+                                        typeof r.unit === 'string' ? r.unit : '',
+                                    ].filter(Boolean).join(' · ');
+                                    return (
+                                        <div className="order-item-cell">
+                                            <ThumbStrip
+                                                images={imgs.slice(0, 1)}
+                                                alt={titleStr}
+                                                onOpen={() => setLightbox({ images: imgs, index: 0, title: titleStr })}
+                                            />
+                                            <div className="product-title-meta">
+                                                <div className="product-title-row">
+                                                    <strong className="cell-primary">{titleStr}</strong>
+                                                    {Boolean(r.is_featured) && (
+                                                        <span className="featured-pill" title="Featured product"><Star size={10} /> Featured</span>
+                                                    )}
+                                                </div>
+                                                {(meta || imgs.length > 1) && (
+                                                    <span className="muted fine">
+                                                        {meta}
+                                                        {meta && imgs.length > 1 ? ' · ' : ''}
+                                                        {imgs.length > 1 ? `${imgs.length} photos` : ''}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                }
+                                if (c.key === 'sku') return <code className="code-badge">{text(r.sku)}</code>;
+                                if (c.key === 'sale_price') {
+                                    const sale = Number(r.sale_price ?? 0);
+                                    const mrp = Number(r.mrp_price ?? 0);
+                                    const hasDiscount = Number.isFinite(sale) && Number.isFinite(mrp) && mrp > sale && mrp > 0;
+                                    const pct = Number(r.discount_percent ?? (hasDiscount ? Math.round(((mrp - sale) / mrp) * 100) : 0));
+                                    return (
+                                        <div className="price-cell">
+                                            <span className="amount">{money(sale)}</span>
+                                            {hasDiscount && (
+                                                <span className="price-sub">
+                                                    <span className="price-mrp">{money(mrp)}</span>
+                                                    <span className="discount-badge">{pct}% off</span>
+                                                </span>
+                                            )}
+                                        </div>
+                                    );
+                                }
+                                if (c.key === 'stock_quantity') {
+                                    const qty = Number(r.stock_quantity ?? 0);
+                                    const cls = qty <= 0 ? 'stock-out' : qty <= 10 ? 'stock-low' : 'stock-ok';
+                                    const hint = qty <= 0 ? 'Out of stock' : qty <= 10 ? 'Low' : 'In stock';
+                                    return (
+                                        <div className="stock-cell">
+                                            <span className={`count-pill ${cls}`}>{text(qty)}</span>
+                                            <span className="muted fine">{hint}</span>
+                                        </div>
+                                    );
+                                }
+                                if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
+                                const t = text(r[c.key]);
+                                return t === '—' ? <span className="muted">—</span> : <>{t}</>;
+                            }) : isServices ? ((r, c) => {
+                                if (c.key === 'title') {
+                                    const imgs = Array.isArray(r.images)
+                                        ? r.images.filter((u): u is string => typeof u === 'string' && u.length > 0)
+                                        : typeof r.image === 'string' && r.image
+                                            ? [r.image]
+                                            : [];
+                                    const titleStr = text(r.title);
+                                    const meta = [
+                                        typeof r.subcategory_name === 'string' ? r.subcategory_name : '',
+                                        typeof r.brand_name === 'string' ? r.brand_name : '',
+                                        typeof r.locality === 'string' ? r.locality : '',
+                                    ].filter(Boolean).join(' · ');
+                                    return (
+                                        <div className="order-item-cell">
+                                            <ThumbStrip
+                                                images={imgs.slice(0, 1)}
+                                                alt={titleStr}
+                                                onOpen={() => setLightbox({ images: imgs, index: 0, title: titleStr })}
+                                            />
+                                            <div className="product-title-meta">
+                                                <strong className="cell-primary">{titleStr}</strong>
+                                                {(meta || imgs.length > 1) && (
+                                                    <span className="muted fine">
+                                                        {meta}
+                                                        {meta && imgs.length > 1 ? ' · ' : ''}
+                                                        {imgs.length > 1 ? `${imgs.length} photos` : ''}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                }
                                 if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
                                 const t = text(r[c.key]);
                                 return t === '—' ? <span className="muted">—</span> : <>{t}</>;
                             }) : undefined}
                         />
                         <Pagination value={q.data[spec.key]} params={params} update={setParams} />
+                        {spec.notice && <p className="panel-notice muted fine">{spec.notice}</p>}
                     </>
                 )}
             </section>
@@ -311,6 +456,22 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {viewingProduct && (
+                <ProductDetailModal
+                    product={viewingProduct}
+                    onClose={() => setViewingProduct(null)}
+                    onOpenLightbox={(images, index, title) => setLightbox({ images, index, title })}
+                />
+            )}
+
+            {viewingBooking && (
+                <ServiceBookingModal
+                    booking={viewingBooking}
+                    data={q.data ?? {}}
+                    onClose={() => setViewingBooking(null)}
+                />
             )}
 
             {viewingProvider && (
