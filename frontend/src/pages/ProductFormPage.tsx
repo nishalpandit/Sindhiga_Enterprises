@@ -199,13 +199,13 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
                     <Link className="secondary svc-back-btn" to={href('ecom/products')}>
                         <ArrowLeft size={15} /> Back to Products
                     </Link>
-                    <div>
+                    {/* <div>
                         <div className="svc-title-badge-row">
                             <h2>{mode === 'edit' ? 'Edit Product' : 'Add New Product'}</h2>
                             <span className="svc-fast-pill"><Zap size={12} /> Fast &amp; Easy · &lt; 1 min</span>
                         </div>
                         <p className="muted fine">List your electrical goods quickly by selecting a category and uploading images.</p>
-                    </div>
+                    </div> */}
                 </div>
             </div>
 
@@ -282,13 +282,7 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
                         <div className="svc-field">
                             <div className="svc-desc-head">
                                 <label className="field-label">Description</label>
-                                <button
-                                    type="button"
-                                    className="svc-suggest-btn"
-                                    onClick={() => setDescription(suggestProductDescription(title, String(selectedCategory?.name ?? '')))}
-                                >
-                                    <Sparkles size={13} /> Suggest Description
-                                </button>
+                            
                             </div>
                             <textarea
                                 rows={3}

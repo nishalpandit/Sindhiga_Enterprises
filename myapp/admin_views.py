@@ -3,6 +3,7 @@ from django.conf import settings
 from django.utils.http import url_has_allowed_host_and_scheme
 import csv
 import json
+import secrets
 from decimal import Decimal
 from django.shortcuts import redirect, get_object_or_404
 from django.contrib import messages
@@ -434,7 +435,7 @@ def super_admin_ecom_product_create(request):
         sale_price = Decimal(request.POST.get('price', '0') or '0')
         mrp_price = Decimal(request.POST.get('mrp', '0') or sale_price)
         stock_quantity = int(request.POST.get('stock_quantity', '0') or '0')
-        sku = request.POST.get('sku', '').strip() or f"SKU-{timezone.now().strftime('%Y%m%d%H%M%S')}"
+        sku = request.POST.get('sku', '').strip() or f"SKU-{timezone.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}"
         brand = request.POST.get('brand', 'Elec Mart').strip()
         unit = request.POST.get('unit', '1 Unit').strip() or '1 Unit'
         description = request.POST.get('description', '').strip()

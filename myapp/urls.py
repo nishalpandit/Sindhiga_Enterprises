@@ -9,7 +9,6 @@ from . import sindhiga_provider_views as provider_api
 from . import sindhiga_services_views as services_api
 from . import sindhiga_admin_views as admin_api
 from . import customer_views as customer_api
-from . import vendor_ecom_views as vendor_ecom_api
 
 urlpatterns = [
     path("api/admin/portal/", include("myapp.react_admin_urls")),
@@ -203,22 +202,6 @@ urlpatterns = [
     path('api/vendor/bookings/<int:booking_id>/status/', Api_views.vendor_booking_status_api, name='vendor_booking_status_api'),
     path('api/vendor/reviews/', Api_views.vendor_reviews_api, name='vendor_reviews_api'),
     path('api/vendor/reviews', Api_views.vendor_reviews_api),
-
-    # Vendor E-Commerce Management APIs (Bearer Token Protected)
-    path('api/vendor/ecom/categories/', vendor_ecom_api.vendor_ecom_categories_api, name='vendor_ecom_categories_api'),
-    path('api/vendor/ecom/categories', vendor_ecom_api.vendor_ecom_categories_api),
-    path('api/vendor/ecom/products/', vendor_ecom_api.vendor_ecom_products_api, name='vendor_ecom_products_api'),
-    path('api/vendor/ecom/products', vendor_ecom_api.vendor_ecom_products_api),
-    path('api/vendor/ecom/products/<int:product_id>/', vendor_ecom_api.vendor_ecom_products_api, name='vendor_ecom_product_detail_api'),
-    path('api/vendor/ecom/products/<int:product_id>', vendor_ecom_api.vendor_ecom_products_api),
-    path('api/vendor/ecom/products/<int:product_id>/stock/', vendor_ecom_api.vendor_ecom_product_stock_api, name='vendor_ecom_product_stock_api'),
-    path('api/vendor/ecom/products/<int:product_id>/stock', vendor_ecom_api.vendor_ecom_product_stock_api),
-    path('api/vendor/ecom/orders/', vendor_ecom_api.vendor_ecom_orders_api, name='vendor_ecom_orders_api'),
-    path('api/vendor/ecom/orders', vendor_ecom_api.vendor_ecom_orders_api),
-    path('api/vendor/ecom/orders/<int:order_id>/', vendor_ecom_api.vendor_ecom_orders_api, name='vendor_ecom_order_detail_api'),
-    path('api/vendor/ecom/orders/<int:order_id>', vendor_ecom_api.vendor_ecom_orders_api),
-    path('api/vendor/ecom/returns/', vendor_ecom_api.vendor_ecom_returns_api, name='vendor_ecom_returns_api'),
-    path('api/vendor/ecom/returns', vendor_ecom_api.vendor_ecom_returns_api),
     path('api/user/reviews/submit/', Api_views.user_submit_review_api, name='user_submit_review_api'),
     path('api/user/reviews/submit', Api_views.user_submit_review_api),
     path('api/user/reviews/pending/', Api_views.user_pending_reviews_api, name='user_pending_reviews_api'),
