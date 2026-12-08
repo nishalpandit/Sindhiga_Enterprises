@@ -860,10 +860,12 @@ tbody tr:hover { background: #fafbfd; }
 .modal-footer .btn-action:hover:not(:disabled) { background: #6b1d2e; border-color: #6b1d2e; }
 .return-attachment { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
 
-.modal-form-card { max-width: 560px; }
+.modal-form-card { max-width: 660px; max-height: 92vh; overflow-y: auto; }
 .modal-form-card .edit-form { border: 0; box-shadow: none; border-radius: 0; padding: 22px 24px; max-width: none; }
-.modal-form-card .form-grid { grid-template-columns: 1fr; gap: 16px; }
-.modal-form-card .checkbox-field { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: #f8fafc; width: fit-content; }
+.modal-form-card .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; }
+.modal-form-card .form-grid label { gap: 6px; font-size: 12.5px; color: #334155; }
+.modal-form-card .checkbox-field { grid-column: 1 / -1; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: #f8fafc; width: fit-content; }
+.modal-form-card .form-footer { margin-top: 4px; padding-top: 16px; border-top: 1px solid #f1f5f9; }
 .modal-form-card input:not([type=checkbox]):focus, .modal-form-card select:focus, .modal-form-card textarea:focus {
     outline: none;
     border-color: #822438;
@@ -1498,6 +1500,7 @@ tbody tr:hover { background: #fafbfd; }
     .cust-detail-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
+    .modal-form-card .form-grid { grid-template-columns: 1fr; }
     .cust-kpi-strip { grid-template-columns: 1fr; }
     .cust-info-grid { grid-template-columns: 1fr; }
 }
