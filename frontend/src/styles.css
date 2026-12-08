@@ -628,9 +628,31 @@ tbody tr:hover { background: #fafbfd; }
     .svc-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-    .svc-cat-grid, .svc-inc-exc-grid, .svc-status-provider-row { grid-template-columns: 1fr; }
+    .svc-cat-grid, .svc-inc-exc-grid, .svc-status-provider-row, .prod-pricing-row { grid-template-columns: 1fr; }
     .svc-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ── Dedicated Product Create/Edit Helpers ──────────────────────────────── */
+.prod-pricing-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.prod-discount-pill { margin-right: 6px; padding: 2px 7px; border-radius: 6px; background: #ecfdf5; color: #15803d; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.prod-stepper { display: flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; background: #fff; }
+.prod-stepper input { border: 0 !important; box-shadow: none !important; padding: 8px 10px; width: 100%; min-width: 0; font-weight: 600; }
+.prod-stepper button { border: 0; border-left: 1px solid #e2e8f0; background: #f8fafc; color: #334155; padding: 8px 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.prod-stepper button:hover { background: #e2e8f0; }
+
+.prod-status-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid #cbd5e1; border-radius: 9px; overflow: hidden; background: #f8fafc; }
+.prod-status-btn { border: 0; border-right: 1px solid #e2e8f0; background: transparent; color: #475569; padding: 9px 10px; font-size: 12.5px; font-weight: 650; cursor: pointer; transition: all .12s; }
+.prod-status-btn:last-child { border-right: 0; }
+.prod-status-btn.active { background: #822438; color: #fff; }
+
+.prod-toggle-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; cursor: pointer; }
+.prod-toggle-row input { position: absolute; opacity: 0; width: 0; height: 0; }
+.prod-toggle-track { position: relative; width: 40px; height: 22px; border-radius: 999px; background: #cbd5e1; flex: none; transition: background .15s; }
+.prod-toggle-track::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+.prod-toggle-row input:checked + .prod-toggle-track { background: #822438; }
+.prod-toggle-row input:checked + .prod-toggle-track::after { transform: translateX(18px); }
+.prod-toggle-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; color: #0f172a; }
+.prod-star { color: #eab308; fill: #eab308; }
 .preview-image { max-width: 140px; max-height: 100px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; }
 
 /* ── Detail Views & Modals ──────────────────────────────────────────────── */

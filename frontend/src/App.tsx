@@ -10,6 +10,7 @@ import { ListPage } from './pages/ListPage';
 import { Login } from './pages/Login';
 import { OrderDetail } from './pages/OrderDetail';
 import { Payments } from './pages/Payments';
+import { ProductFormPage } from './pages/ProductFormPage';
 import { Reports } from './pages/Reports';
 import { ServiceFormPage } from './pages/ServiceFormPage';
 
@@ -24,9 +25,11 @@ export default function App() {
                 {lists.map(s => (
                     <Route key={s.path} path={s.path} element={<ListPage key={s.path} spec={s} />} />
                 ))}
+                <Route path="ecom/products/create" element={<ProductFormPage key="ecom/products/create" mode="create" />} />
+                <Route path="ecom/products/:id/edit" element={<ProductFormPage key="ecom/products/edit" mode="edit" />} />
                 <Route path="services/catalog/create" element={<ServiceFormPage key="services/catalog/create" mode="create" />} />
                 <Route path="services/catalog/:id/edit" element={<ServiceFormPage key="services/catalog/edit" mode="edit" />} />
-                {forms.filter(f => f.path !== 'services/catalog').flatMap(f => [
+                {forms.filter(f => f.path !== 'services/catalog' && f.path !== 'ecom/products').flatMap(f => [
                     <Route
                         key={`${f.path}/create`}
                         path={`${f.path}/create`}
