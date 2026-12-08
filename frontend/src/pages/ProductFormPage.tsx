@@ -24,7 +24,7 @@ import { href, showToast, titleCase, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 
 const UNIT_OPTIONS = ['1 Unit', 'Piece', 'Box', 'Pack', 'Set', 'Meter', 'Coil', 'Roll', 'Pair'];
-const STOCK_PRESETS = ['10', '25', '50', '100', '150', '250'];
+const STOCK_PRESETS = ['10', '25', '50', '100', '250'];
 const STATUS_OPTIONS = [
     { value: 'active', label: 'Active' },
     { value: 'draft', label: 'Draft' },
