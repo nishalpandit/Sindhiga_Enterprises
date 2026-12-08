@@ -364,7 +364,7 @@ response:
   "message": "Booking accepted. Customer has been notified."
 }
 
-API: Update Job Status (Heading)
+API: Update Service Status (Heading)
 url: http://127.0.0.1:8000/api/provider/bookings/1/status/
 method: POST
 status: 200
@@ -379,7 +379,7 @@ response:
   "booking_status": "heading"
 }
 
-API: Update Job Status (In Progress)
+API: Update Service Status (In Progress)
 url: http://127.0.0.1:8000/api/provider/bookings/1/status/
 method: POST
 status: 200
@@ -464,6 +464,86 @@ response:
       "created_at": "2026-12-04 16:23"
     }
   ]
+}
+
+API: List Vendor Services
+url: http://127.0.0.1:8000/api/vendor/services/
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "services": [
+    {
+      "id": 1,
+      "title": "Switchboard & MCB Repair",
+      "description": "Complete switchboard and MCB inspection & repair.",
+      "category": "Electrical Repair",
+      "category_id": 2,
+      "subcategory": "MCB & Wiring",
+      "subcategory_id": 4,
+      "duration": "45 mins",
+      "brand_name": "Havells",
+      "base_price": "299.00",
+      "vendor_payout": "299.00",
+      "service_packages": [],
+      "inclusions": ["Safety check", "MCB testing"],
+      "exclusions": ["Spare parts cost"],
+      "tags": "switchboard, mcb, electrician",
+      "status": "active",
+      "locality": "Indiranagar",
+      "service_radius_km": 10.0,
+      "image_url": "http://127.0.0.1:8000/media/quick_services/main.jpg",
+      "images": [
+        "http://127.0.0.1:8000/media/quick_services/main.jpg",
+        "http://127.0.0.1:8000/media/quick_services/gallery/img1.jpg",
+        "http://127.0.0.1:8000/media/quick_services/gallery/img2.jpg"
+      ],
+      "created_at": "2026-12-08T10:30:00+05:30"
+    }
+  ]
+}
+
+API: Create / Edit Vendor Service (Multiple Images Supported)
+url: http://127.0.0.1:8000/api/vendor/services/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+Content-Type: multipart/form-data
+params:
+action: edit_service (optional, for edit; omit for create)
+service_id: 1 (required for edit)
+title: Switchboard & MCB Repair
+category_id: 2
+subcategory_id: 4
+base_price: 299.00
+duration: 45 mins
+brand_name: Havells
+locality: Indiranagar
+service_radius_km: 10
+tags: switchboard, mcb
+description: Complete switchboard and MCB inspection & repair.
+inclusions: ["Safety check", "MCB testing"]
+exclusions: ["Spare parts cost"]
+status: active
+image: <file>
+gallery_images[]: <file1>, <file2>
+remove_gallery_ids: [3, 4] (optional, for edit)
+response:
+{
+  "status": "success",
+  "message": "Service updated successfully.",
+  "service": {
+    "id": 1,
+    "title": "Switchboard & MCB Repair",
+    "images": [
+      "http://127.0.0.1:8000/media/quick_services/main.jpg",
+      "http://127.0.0.1:8000/media/quick_services/gallery/img1.jpg"
+    ]
+  }
 }
 
 
