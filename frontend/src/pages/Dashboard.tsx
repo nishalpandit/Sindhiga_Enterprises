@@ -273,19 +273,19 @@ export function Dashboard() {
                                 <h2 className="dash-card-title">Revenue &amp; Bookings Trend</h2>
                                 <div className="dash-trend-controls">
                                     <div className="dash-period-wrap">
+                                         <button
+                                            type="button"
+                                            className={`dash-period-btn ${period === 'daily' ? 'active' : ''}`}
+                                            onClick={() => setPeriod('daily')}
+                                        >
+                                            Last 7 Days · Daily
+                                        </button>
                                         <button
                                             type="button"
                                             className={`dash-period-btn ${period === 'monthly' ? 'active' : ''}`}
                                             onClick={() => setPeriod('monthly')}
                                         >
                                             Last 6 Months · Monthly
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={`dash-period-btn ${period === 'daily' ? 'active' : ''}`}
-                                            onClick={() => setPeriod('daily')}
-                                        >
-                                            Last 7 Days · Daily
                                         </button>
                                         <button
                                             type="button"

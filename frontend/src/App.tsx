@@ -4,6 +4,7 @@ import { href } from './lib/portal';
 import { Layout } from './components/Layout';
 import { Commissions } from './pages/Commissions';
 import { CustomerDetail } from './pages/CustomerDetail';
+import { CustomersPage } from './pages/CustomersPage';
 import { Dashboard } from './pages/Dashboard';
 import { FormPage } from './pages/FormPage';
 import { ListPage } from './pages/ListPage';
@@ -28,9 +29,10 @@ export default function App() {
             <Route path="/super-admin" element={<Layout />}>
                 <Route index element={<Navigate to="dashboard" replace />} />
                 <Route path="dashboard" element={<Dashboard />} />
-                {lists.filter(s => !['ecom/orders', 'ecom/returns', 'services/bookings', 'services/catalog', 'services/providers'].includes(s.path)).map(s => (
+                {lists.filter(s => !['customers', 'ecom/orders', 'ecom/returns', 'services/bookings', 'services/catalog', 'services/providers'].includes(s.path)).map(s => (
                     <Route key={s.path} path={s.path} element={<ListPage key={s.path} spec={s} />} />
                 ))}
+                <Route path="customers" element={<CustomersPage />} />
                 <Route path="ecom/orders" element={<OrdersPage />} />
                 <Route path="ecom/returns" element={<ReturnsPage />} />
                 <Route path="services/catalog" element={<ServiceCatalogPage />} />

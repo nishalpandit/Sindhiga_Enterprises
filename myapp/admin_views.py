@@ -270,11 +270,68 @@ def super_admin_dashboard(request):
 # Customer Management
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_customers(request):
-    """Customer directory with search and status filtering."""
+    """Customer directory with KPI summaries, location/status filters, and CSV export."""
+    import csv
+    from decimal import Decimal
+    from django.db.models import OuterRef, Subquery
+    from django.db.models.functions import Coalesce
+
     q = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
+    city_filter = request.GET.get('city', '').strip()
+    month_start = timezone.now().date().replace(day=1)
 
-    customers_qs = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False).select_related('user_profile').order_by('-date_joined')
+    order_spend_sq = Subquery(
+        ProductOrder.objects.filter(customer=OuterRef('pk'))
+        .values('customer')
+        .annotate(total=Sum('total_amount'))
+        .values('total')[:1]
+    )
+    booking_spend_sq = Subquery(
+        ServiceBooking.objects.filter(customer=OuterRef('pk'))
+        .values('customer')
+        .annotate(total=Sum('total_amount'))
+        .values('total')[:1]
+    )
+
+    base_qs = CustomUser.objects.filter(
+        role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False
+    ).select_related('user_profile').annotate(
+        orders_count=Count('product_orders', distinct=True),
+        bookings_count=Count('customer_bookings', distinct=True),
+        order_spend=Coalesce(order_spend_sq, Decimal('0.00')),
+        booking_spend=Coalesce(booking_spend_sq, Decimal('0.00')),
+    )
+
+    vip_q = (
+        Q(orders_count__gte=2)
+        | Q(bookings_count__gte=2)
+        | (Q(orders_count__gte=1) & Q(bookings_count__gte=1))
+        | Q(order_spend__gte=5000)
+        | Q(booking_spend__gte=5000)
+    )
+    customer_summary = {
+        'all': base_qs.count(),
+        'active': base_qs.filter(is_active=True).count(),
+        'blocked': base_qs.filter(is_active=False).count(),
+        'vip': base_qs.filter(vip_q).count(),
+        'new_month': base_qs.filter(date_joined__date__gte=month_start).count(),
+    }
+
+    cities = list(
+        CustomUser.objects.filter(
+            role__in=['CUSTOMER', 'USER'],
+            is_superuser=False,
+            is_staff=False,
+            user_profile__city__isnull=False,
+        )
+        .exclude(user_profile__city__exact='')
+        .values_list('user_profile__city', flat=True)
+        .distinct()
+        .order_by('user_profile__city')
+    )
+
+    customers_qs = base_qs.order_by('-date_joined')
 
     if q:
         customers_qs = customers_qs.filter(
@@ -282,13 +339,45 @@ def super_admin_customers(request):
             Q(email__icontains=q) |
             Q(first_name__icontains=q) |
             Q(last_name__icontains=q) |
-            Q(user_profile__phone_number__icontains=q)
+            Q(user_profile__phone_number__icontains=q) |
+            Q(user_profile__city__icontains=q) |
+            Q(user_profile__state__icontains=q)
         )
+
+    if city_filter:
+        customers_qs = customers_qs.filter(user_profile__city__iexact=city_filter)
 
     if status_filter == 'active':
         customers_qs = customers_qs.filter(is_active=True)
     elif status_filter == 'blocked':
         customers_qs = customers_qs.filter(is_active=False)
+    elif status_filter == 'vip':
+        customers_qs = customers_qs.filter(
+            vip_q | Q(order_spend__gte=5000) | Q(booking_spend__gte=5000)
+        )
+    elif status_filter == 'new_month':
+        customers_qs = customers_qs.filter(date_joined__date__gte=month_start)
+
+    if request.GET.get('export') == 'csv':
+        resp = HttpResponse(content_type='text/csv')
+        resp['Content-Disposition'] = 'attachment; filename="customers_export.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(['Customer ID', 'Name', 'Email', 'Phone', 'City', 'State', 'Status', 'Orders', 'Bookings', 'Joined'])
+        for cust in customers_qs:
+            prof = getattr(cust, 'user_profile', None)
+            writer.writerow([
+                f'CUST-{cust.id:03d}',
+                cust.get_full_name() or cust.username,
+                cust.email or '',
+                getattr(prof, 'phone_number', '') or '',
+                getattr(prof, 'city', '') or '',
+                getattr(prof, 'state', '') or '',
+                'Active' if cust.is_active else 'Blocked',
+                getattr(cust, 'orders_count', 0),
+                getattr(cust, 'bookings_count', 0),
+                cust.date_joined.strftime('%Y-%m-%d %H:%M') if cust.date_joined else '',
+            ])
+        return resp
 
     paginator = Paginator(customers_qs, 10)
     page_number = request.GET.get('page')
@@ -298,6 +387,9 @@ def super_admin_customers(request):
         'customers': customers,
         'q': q,
         'status_filter': status_filter,
+        'city_filter': city_filter,
+        'cities': cities,
+        'customer_summary': customer_summary,
         'total_count': customers_qs.count()
     })
 
