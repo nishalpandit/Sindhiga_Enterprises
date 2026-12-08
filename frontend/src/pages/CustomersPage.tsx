@@ -25,6 +25,28 @@ function initials(nameStr: string): string {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function rawStr(val: unknown): string {
+    return typeof val === 'string' ? val.trim() : '';
+}
+
+function CustomerAvatar({
+    src,
+    name,
+    imgClass,
+    initClass,
+}: {
+    src: string;
+    name: string;
+    imgClass: string;
+    initClass: string;
+}) {
+    const [failed, setFailed] = useState(false);
+    if (!src || failed) {
+        return <span className={initClass}>{initials(name)}</span>;
+    }
+    return <img src={src} alt={name} className={imgClass} onError={() => setFailed(true)} />;
+}
+
 function formatJoined(val: unknown): string {
     if (!val) return '—';
     const d = new Date(String(val));
@@ -112,7 +134,7 @@ export function CustomersPage() {
             </div>
 
             {/* 3 Status KPI Cards */}
-            <div className="cust-kpi-strip">
+            <div className="cust-kpi-strip grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {kpiCards.map(card => {
                     const isActive = activeStatus === card.key;
                     return (
@@ -167,24 +189,24 @@ export function CustomersPage() {
                             )}
                         </form>
 
-                        <div className="ord-pill-group">
+                        <div className="ord-chip-filters">
                             <button
                                 type="button"
-                                className={`ord-pill ${activeStatus === '' ? 'active' : ''}`}
+                                className={`chip-btn ${activeStatus === '' ? 'active' : ''}`}
                                 onClick={() => setFilter('status', '')}
                             >
-                                All
+                                All ({Number(summary.all ?? 0)})
                             </button>
                             <button
                                 type="button"
-                                className={`ord-pill ${activeStatus === 'active' ? 'active' : ''}`}
+                                className={`chip-btn ${activeStatus === 'active' ? 'active' : ''}`}
                                 onClick={() => setFilter('status', 'active')}
                             >
                                 Active ({Number(summary.active ?? 0)})
                             </button>
                             <button
                                 type="button"
-                                className={`ord-pill ${activeStatus === 'blocked' ? 'active' : ''}`}
+                                className={`chip-btn ${activeStatus === 'blocked' ? 'active' : ''}`}
                                 onClick={() => setFilter('status', 'blocked')}
                             >
                                 Blocked ({Number(summary.blocked ?? 0)})
@@ -221,10 +243,10 @@ export function CustomersPage() {
                                     ) : (
                                         list.map((row: Row) => {
                                             const idNum = Number(row.id ?? 0);
-                                            const fullName = text(row.name) || text(row.username) || 'Customer';
-                                            const imgUrl = text(row.profile_image);
-                                            const city = text(row.city);
-                                            const state = text(row.state);
+                                            const fullName = rawStr(row.name) || rawStr(row.username) || 'Customer';
+                                            const imgUrl = rawStr(row.profile_image);
+                                            const city = rawStr(row.city);
+                                            const state = rawStr(row.state);
                                             const location = [city, state].filter(Boolean).join(', ') || '—';
                                             const isActive = Boolean(row.is_active);
                                             const ordersCount = Number(row.orders_count ?? 0);
@@ -234,11 +256,12 @@ export function CustomersPage() {
                                                 <tr key={String(row.id)}>
                                                     <td>
                                                         <Link to={href(`customers/${row.id}`)} className="cust-person-cell">
-                                                            {imgUrl ? (
-                                                                <img src={imgUrl} alt={fullName} className="cust-avatar-img" />
-                                                            ) : (
-                                                                <span className="cust-avatar-init">{initials(fullName)}</span>
-                                                            )}
+                                                            <CustomerAvatar
+                                                                src={imgUrl}
+                                                                name={fullName}
+                                                                imgClass="cust-avatar-img"
+                                                                initClass="cust-avatar-init"
+                                                            />
                                                             <div className="cust-person-meta">
                                                                 <strong>{fullName}</strong>
                                                                 <span>ID: CUST-{String(idNum).padStart(3, '0')}</span>

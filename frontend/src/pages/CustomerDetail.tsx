@@ -16,6 +16,10 @@ function initials(nameStr: string): string {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function rawStr(val: unknown): string {
+    return typeof val === 'string' ? val.trim() : '';
+}
+
 function formatJoined(val: unknown): string {
     if (!val) return '—';
     const d = new Date(String(val));
@@ -43,8 +47,9 @@ export function CustomerDetail() {
     if (q.isPending) return <Loading />;
     if (q.isError) return <ErrorState error={q.error} retry={() => void q.refetch()} />;
 
-    const fullName = text(customer.name) || text(customer.username) || 'Customer';
-    const imgUrl = text(customer.profile_image);
+    const fullName = rawStr(customer.name) || rawStr(customer.username) || 'Customer';
+    const imgUrl = rawStr(customer.profile_image);
+    const [imgFailed, setImgFailed] = useState(false);
     const isActive = Boolean(customer.is_active);
     const custCode = `#CUST-${String(Number(customer.id ?? id ?? 0)).padStart(3, '0')}`;
 
@@ -56,8 +61,13 @@ export function CustomerDetail() {
                     <Link className="secondary" to={href('customers')}>
                         <ArrowLeft size={15} /> Back to Customers
                     </Link>
-                    {imgUrl ? (
-                        <img src={imgUrl} alt={fullName} className="cust-detail-avatar" />
+                    {imgUrl && !imgFailed ? (
+                        <img
+                            src={imgUrl}
+                            alt={fullName}
+                            className="cust-detail-avatar"
+                            onError={() => setImgFailed(true)}
+                        />
                     ) : (
                         <span className="cust-detail-avatar-init">{initials(fullName)}</span>
                     )}
@@ -164,11 +174,11 @@ export function CustomerDetail() {
                                     ) : (
                                         addrRows.map((a, idx) => {
                                             const fullAddr = [
-                                                text(a.address_line_1),
-                                                text(a.address_line_2),
-                                                text(a.city),
-                                                text(a.state),
-                                                text(a.pincode),
+                                                rawStr(a.address_line_1),
+                                                rawStr(a.address_line_2),
+                                                rawStr(a.city),
+                                                rawStr(a.state),
+                                                rawStr(a.pincode),
                                             ]
                                                 .filter(Boolean)
                                                 .join(', ');

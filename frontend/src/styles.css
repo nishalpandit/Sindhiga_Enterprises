@@ -671,6 +671,7 @@ tbody tr:hover { background: #fafbfd; }
 .ord-kpi-icon.blue { background: #dbeafe; color: #1d4ed8; }
 .ord-kpi-icon.indigo { background: #e0e7ff; color: #4338ca; }
 .ord-kpi-icon.green { background: #dcfce7; color: #15803d; }
+.ord-kpi-icon.slate { background: #f1f5f9; color: #475569; }
 .ord-kpi-badge { font-size: 12px; font-weight: 750; padding: 2px 9px; border-radius: 999px; color: #fff; }
 .ord-kpi-badge.wine { background: #822438; }
 .ord-kpi-badge.amber { background: #d97706; }
@@ -678,6 +679,7 @@ tbody tr:hover { background: #fafbfd; }
 .ord-kpi-badge.blue { background: #2563eb; }
 .ord-kpi-badge.indigo { background: #4f46e5; }
 .ord-kpi-badge.green { background: #16a34a; }
+.ord-kpi-badge.slate { background: #475569; }
 .ord-kpi-label { font-size: 13px; font-weight: 700; color: #0f172a; }
 
 .ord-filter-bar { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--border); background: #fcfcfd; width: 100%; }
@@ -1317,8 +1319,8 @@ tbody tr:hover { background: #fafbfd; }
 }
 
 /* Customer Management & Detail */
-.cust-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.cust-kpi-card { align-items: stretch; }
+.cust-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.cust-kpi-strip > .cust-kpi-card { width: 100%; align-items: stretch; }
 .cust-kpi-copy { display: flex; flex-direction: column; gap: 2px; text-align: left; }
 .cust-kpi-sub { font-size: 11.5px; color: #7a6b70; font-weight: 450; }
 
