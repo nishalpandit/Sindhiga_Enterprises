@@ -368,6 +368,27 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                                 if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
                                 const t = text(r[c.key]);
                                 return t === '—' ? <span className="muted">—</span> : <>{t}</>;
+                            }) : isServiceCats ? ((r, c) => {
+                                if (c.key === 'name') {
+                                    const imgs = typeof r.image === 'string' && r.image ? [r.image] : [];
+                                    const nameStr = text(r.name);
+                                    return (
+                                        <div className="order-item-cell">
+                                            <ThumbStrip
+                                                images={imgs}
+                                                alt={nameStr}
+                                                onOpen={() => {
+                                                    if (imgs.length) setLightbox({ images: imgs, index: 0, title: nameStr });
+                                                }}
+                                            />
+                                            <strong className="cell-primary">{nameStr}</strong>
+                                        </div>
+                                    );
+                                }
+                                if (c.key === 'service_count') return <span className="count-pill">{text(r[c.key])}</span>;
+                                if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
+                                const t = text(r[c.key]);
+                                return t === '—' ? <span className="muted">—</span> : <>{t}</>;
                             }) : undefined}
                         />
                         <Pagination value={q.data[spec.key]} params={params} update={setParams} />
