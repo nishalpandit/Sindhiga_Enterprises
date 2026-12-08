@@ -184,7 +184,7 @@ def serialize(obj):
             cust_img=getattr(cust_profile,'profile_image',None)
             result['customer_image']=cust_img.url if (cust_img and getattr(cust_img,'name','')) else None
             result['customer_orders_count']=obj.customer.product_orders.count() if obj.customer_id else 0
-            dp_profile=getattr(obj.delivery_partner,'delivery_partner_profile',None) if obj.delivery_partner_id else None
+            dp_profile=getattr(obj.delivery_partner,'delivery_profile',None) if obj.delivery_partner_id else None
             dp_img=getattr(dp_profile,'profile_image',None) if dp_profile else None
             if dp_profile and not (dp_img and getattr(dp_img,'name','')):
                 dp_up=getattr(obj.delivery_partner,'user_profile',None)

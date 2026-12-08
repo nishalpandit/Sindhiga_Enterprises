@@ -575,7 +575,7 @@ def super_admin_ecom_orders(request):
             'customer',
             'customer__user_profile',
             'delivery_partner',
-            'delivery_partner__delivery_partner_profile',
+            'delivery_partner__delivery_profile',
         )
         .prefetch_related('items__product__gallery_images')
         .order_by('-created_at')
@@ -597,7 +597,7 @@ def super_admin_ecom_orders(request):
             | Q(delivery_address_text__icontains=q)
         )
 
-    today = timezone.localdate()
+    today = timezone.now().date()
     if date_range == 'today':
         orders_qs = orders_qs.filter(created_at__date=today)
     elif date_range == 'yesterday':
@@ -654,7 +654,7 @@ def super_admin_ecom_order_detail(request, order_id):
             'customer',
             'customer__user_profile',
             'delivery_partner',
-            'delivery_partner__delivery_partner_profile',
+            'delivery_partner__delivery_profile',
         ),
         pk=order_id,
     )
