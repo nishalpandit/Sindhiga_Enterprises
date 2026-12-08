@@ -1284,3 +1284,29 @@ tbody tr:hover { background: #fafbfd; }
     .dash-cat-count { text-align: left; }
     .dash-fulfill-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.dash-trend-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.dash-date-range {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: #faf7f8;
+    border: 1px solid #e7dde0;
+    border-radius: 9px;
+    padding: 4px 10px;
+}
+.dash-date-tag { font-size: 11.5px; font-weight: 600; color: #6f6166; }
+.dash-date-input {
+    border: 1px solid #dfd3d7;
+    background: #ffffff;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    color: #1f171a;
+    min-height: 0;
+    width: auto;
+}
+@media (max-width: 760px) {
+    .dash-trend-controls { align-items: flex-start; width: 100%; }
+}

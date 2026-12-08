@@ -74,12 +74,35 @@ def super_admin_logout_view(request):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_dashboard(request):
     """Admin dashboard overview and operational metrics."""
-    from datetime import timedelta
+    from datetime import datetime, timedelta
+    import calendar
     from .models import OrderItem
 
     now_date = timezone.now().date()
     week_ago = now_date - timedelta(days=6)
     month_start = now_date.replace(day=1)
+
+    def _parse_iso_date(val):
+        try:
+            return datetime.strptime(val, '%Y-%m-%d').date() if val else None
+        except ValueError:
+            return None
+
+    def _range_metrics(d_start, d_end):
+        o_qs = ProductOrder.objects.filter(created_at__date__gte=d_start, created_at__date__lte=d_end)
+        b_qs = ServiceBooking.objects.filter(created_at__date__gte=d_start, created_at__date__lte=d_end)
+        rev_o = o_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        rev_b = b_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        return float(rev_o + rev_b), o_qs.count(), b_qs.count()
+
+    start_dt = _parse_iso_date(request.GET.get('start_date', '').strip())
+    end_dt = _parse_iso_date(request.GET.get('end_date', '').strip())
+    if start_dt and not end_dt:
+        end_dt = now_date
+    elif end_dt and not start_dt:
+        start_dt = end_dt - timedelta(days=6)
+    if start_dt and end_dt and start_dt > end_dt:
+        start_dt, end_dt = end_dt, start_dt
 
     total_customers = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False).count()
     new_customers_month = CustomUser.objects.filter(
@@ -115,34 +138,62 @@ def super_admin_dashboard(request):
             cur_m = 12
             cur_y -= 1
     month_pairs.reverse()
-    import calendar
     for yr, mo in month_pairs:
-        m_orders_qs = ProductOrder.objects.filter(created_at__year=yr, created_at__month=mo)
-        m_bookings_qs = ServiceBooking.objects.filter(created_at__year=yr, created_at__month=mo)
-        m_rev_o = m_orders_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
-        m_rev_b = m_bookings_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        m_first = now_date.replace(year=yr, month=mo, day=1)
+        m_last = now_date.replace(year=yr, month=mo, day=calendar.monthrange(yr, mo)[1])
+        m_rev, m_orders, m_bookings = _range_metrics(m_first, m_last)
         monthly_trend.append({
             'label': calendar.month_abbr[mo],
-            'revenue': float(m_rev_o + m_rev_b),
-            'orders': m_orders_qs.count(),
-            'bookings': m_bookings_qs.count(),
+            'revenue': m_rev,
+            'orders': m_orders,
+            'bookings': m_bookings,
         })
 
     # Last 7 days daily volume + revenue
     weekly_volume = []
     for offset in range(6, -1, -1):
         d = now_date - timedelta(days=offset)
-        d_orders_qs = ProductOrder.objects.filter(created_at__date=d)
-        d_bookings_qs = ServiceBooking.objects.filter(created_at__date=d)
-        d_rev_o = d_orders_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
-        d_rev_b = d_bookings_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        d_rev, d_orders, d_bookings = _range_metrics(d, d)
         weekly_volume.append({
             'label': d.strftime('%a'),
             'date': d.strftime('%Y-%m-%d'),
-            'revenue': float(d_rev_o + d_rev_b),
-            'orders': d_orders_qs.count(),
-            'bookings': d_bookings_qs.count(),
+            'revenue': d_rev,
+            'orders': d_orders,
+            'bookings': d_bookings,
         })
+
+    # Optional custom date-to-date trend (daily for <= 45 days, monthly for wider ranges)
+    custom_trend = []
+    if start_dt and end_dt:
+        span_days = (end_dt - start_dt).days + 1
+        if span_days <= 45:
+            for offset in range(span_days):
+                d = start_dt + timedelta(days=offset)
+                c_rev, c_orders, c_bookings = _range_metrics(d, d)
+                custom_trend.append({
+                    'label': d.strftime('%d %b'),
+                    'date': d.strftime('%Y-%m-%d'),
+                    'revenue': c_rev,
+                    'orders': c_orders,
+                    'bookings': c_bookings,
+                })
+        else:
+            yr, mo = start_dt.year, start_dt.month
+            while (yr, mo) <= (end_dt.year, end_dt.month) and len(custom_trend) < 36:
+                m_first = max(start_dt, now_date.replace(year=yr, month=mo, day=1))
+                m_last = min(end_dt, now_date.replace(year=yr, month=mo, day=calendar.monthrange(yr, mo)[1]))
+                c_rev, c_orders, c_bookings = _range_metrics(m_first, m_last)
+                custom_trend.append({
+                    'label': f"{calendar.month_abbr[mo]} {str(yr)[2:]}",
+                    'date': m_first.strftime('%Y-%m-%d'),
+                    'revenue': c_rev,
+                    'orders': c_orders,
+                    'bookings': c_bookings,
+                })
+                mo += 1
+                if mo > 12:
+                    mo = 1
+                    yr += 1
 
     # Category-wise sales & booking volume across product categories and service categories
     cat_totals = {}
@@ -193,6 +244,9 @@ def super_admin_dashboard(request):
         },
         'monthly_trend': monthly_trend,
         'weekly_volume': weekly_volume,
+        'custom_trend': custom_trend,
+        'start_date': start_dt.strftime('%Y-%m-%d') if start_dt else '',
+        'end_date': end_dt.strftime('%Y-%m-%d') if end_dt else '',
         'category_volume': category_volume,
         'service_fulfillment': {
             'rate': fulfillment_rate,

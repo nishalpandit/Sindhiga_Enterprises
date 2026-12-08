@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
     Activity,
     BatteryCharging,
     Cable,
+    Calendar,
     CalendarDays,
-    ChevronDown,
     IndianRupee,
     Layers,
     Lightbulb,
@@ -98,11 +98,33 @@ function TrendTooltip({
     );
 }
 
-export function Dashboard() {
-    const q = useData('dashboard');
-    const [period, setPeriod] = useState<'monthly' | 'daily'>('monthly');
+function isoDate(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
 
-    const data = obj(q.data);
+export function Dashboard() {
+    const today = new Date();
+    const defaultStart = isoDate(new Date(today.getFullYear(), today.getMonth(), 1));
+    const defaultEnd = isoDate(today);
+
+    const [period, setPeriod] = useState<'monthly' | 'daily' | 'custom'>('monthly');
+    const [startDate, setStartDate] = useState<string>(defaultStart);
+    const [endDate, setEndDate] = useState<string>(defaultEnd);
+
+    const params: Record<string, string> =
+        period === 'custom' && startDate && endDate ? { start_date: startDate, end_date: endDate } : {};
+    const q = useData('dashboard', params);
+    const [snapshot, setSnapshot] = useState<unknown>(null);
+
+    useEffect(() => {
+        if (q.data) setSnapshot(q.data);
+    }, [q.data]);
+
+    const resolved = q.data ?? snapshot;
+    const data = obj(resolved);
     const trends = obj(data.kpi_trends);
 
     const totalCustomers = num(data.total_customers);
@@ -128,7 +150,32 @@ export function Dashboard() {
         bookings: num(r.bookings),
     }));
 
-    const activeTrend = period === 'monthly' ? monthlyTrend : weeklyVolume;
+    const customTrend: TrendPoint[] = rows(data.custom_trend).map((r) => ({
+        label: text(r.label),
+        date: text(r.date),
+        revenue: num(r.revenue),
+        orders: num(r.orders),
+        bookings: num(r.bookings),
+    }));
+
+    const activeTrend =
+        period === 'monthly' ? monthlyTrend : period === 'daily' ? weeklyVolume : customTrend;
+
+    const periodHeading =
+        period === 'monthly'
+            ? 'Last 6 Months'
+            : period === 'daily'
+              ? 'Last 7 Days'
+              : startDate && endDate
+                ? `${startDate} to ${endDate}`
+                : 'Custom Range';
+
+    const periodSubtitle =
+        period === 'monthly'
+            ? 'Monthly Revenue vs Service Bookings'
+            : period === 'daily'
+              ? 'Daily Revenue vs Service Bookings'
+              : 'Selected Date Range Revenue vs Service Bookings';
 
     const categoryVolume: CategoryStat[] = rows(data.category_volume).map((r) => ({
         name: text(r.name) || 'General',
@@ -204,10 +251,10 @@ export function Dashboard() {
 
     return (
         <div className="dash-page">
-            {q.error && !q.data && <ErrorState error={q.error} retry={() => void q.refetch()} />}
-            {q.isLoading && !q.data && <Loading />}
+            {q.error && !resolved && <ErrorState error={q.error} retry={() => void q.refetch()} />}
+            {q.isLoading && !resolved && <Loading />}
 
-            {q.data && (
+            {resolved != null && (
                 <>
                     {/* Top 4 KPI Cards */}
                     <section className="dash-kpi-grid" aria-label="Key Performance Indicators">
@@ -241,28 +288,57 @@ export function Dashboard() {
                             <div className="dash-card-head">
                                 <div>
                                     <h2 className="dash-card-title">
-                                        Revenue &amp; Bookings Trend ({period === 'monthly' ? 'Last 6 Months' : 'Last 7 Days'})
+                                        Revenue &amp; Bookings Trend ({periodHeading})
                                     </h2>
-                                    <p className="dash-card-sub">
-                                        {period === 'monthly' ? 'Monthly' : 'Daily'} Revenue vs Service Bookings
-                                    </p>
+                                    <p className="dash-card-sub">{periodSubtitle}</p>
                                 </div>
-                                <div className="dash-period-wrap">
-                                    <button
-                                        type="button"
-                                        className={`dash-period-btn ${period === 'monthly' ? 'active' : ''}`}
-                                        onClick={() => setPeriod('monthly')}
-                                    >
-                                        Last 6 Months · Monthly
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`dash-period-btn ${period === 'daily' ? 'active' : ''}`}
-                                        onClick={() => setPeriod('daily')}
-                                    >
-                                        Last 7 Days · Daily
-                                        <ChevronDown size={13} />
-                                    </button>
+                                <div className="dash-trend-controls">
+                                    <div className="dash-period-wrap">
+                                        <button
+                                            type="button"
+                                            className={`dash-period-btn ${period === 'monthly' ? 'active' : ''}`}
+                                            onClick={() => setPeriod('monthly')}
+                                        >
+                                            Last 6 Months · Monthly
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`dash-period-btn ${period === 'daily' ? 'active' : ''}`}
+                                            onClick={() => setPeriod('daily')}
+                                        >
+                                            Last 7 Days · Daily
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`dash-period-btn ${period === 'custom' ? 'active' : ''}`}
+                                            onClick={() => setPeriod('custom')}
+                                        >
+                                            <Calendar size={13} />
+                                            Date to Date
+                                        </button>
+                                    </div>
+                                    {period === 'custom' && (
+                                        <div className="dash-date-range">
+                                            <span className="dash-date-tag">From</span>
+                                            <input
+                                                type="date"
+                                                aria-label="Start date"
+                                                className="dash-date-input"
+                                                value={startDate}
+                                                max={endDate || undefined}
+                                                onChange={(e) => setStartDate(e.target.value)}
+                                            />
+                                            <span className="dash-date-tag">To</span>
+                                            <input
+                                                type="date"
+                                                aria-label="End date"
+                                                className="dash-date-input"
+                                                value={endDate}
+                                                min={startDate || undefined}
+                                                onChange={(e) => setEndDate(e.target.value)}
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
