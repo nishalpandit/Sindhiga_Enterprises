@@ -61,7 +61,7 @@ export function OrdersPage() {
     };
 
     const statusCards = [
-        { key: '', label: 'All Orders', count: Number(summary.all ?? 0), icon: <ShoppingCart size={18} />, tone: 'primary' },
+        { key: '', label: 'All Orders', count: Number(summary.all ?? 0), icon: <ShoppingCart size={18} />, tone: 'wine' },
         { key: 'PENDING', label: 'Pending', count: Number(summary.pending ?? 0), icon: <Clock size={18} />, tone: 'amber' },
         { key: 'PACKED', label: 'Packed', count: Number(summary.packed ?? 0), icon: <Package size={18} />, tone: 'orange' },
         { key: 'ASSIGNED', label: 'Assigned', count: Number(summary.assigned ?? 0), icon: <UserCheck size={18} />, tone: 'blue' },

@@ -77,7 +77,7 @@ export function ReturnsPage() {
     };
 
     const statusCards = [
-        { key: '', label: 'All Returns', count: Number(summary.all ?? 0), icon: <RotateCcw size={17} />, tone: 'primary' },
+        { key: '', label: 'All Returns', count: Number(summary.all ?? 0), icon: <RotateCcw size={17} />, tone: 'wine' },
         { key: 'REQUESTED', label: 'Requested', count: Number(summary.requested ?? 0), icon: <Clock size={17} />, tone: 'amber' },
         { key: 'APPROVED', label: 'Approved', count: Number(summary.approved ?? 0), icon: <CheckCircle2 size={17} />, tone: 'blue' },
         { key: 'COMPLETED', label: 'Completed', count: Number(summary.completed ?? 0), icon: <Check size={17} />, tone: 'green' },

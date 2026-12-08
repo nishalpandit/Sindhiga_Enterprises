@@ -665,14 +665,14 @@ tbody tr:hover { background: #fafbfd; }
 .ord-kpi-card.active { border-color: #822438; background: #fdf6f7; box-shadow: 0 2px 8px rgba(130, 36, 56, .08); }
 .ord-kpi-top { display: flex; align-items: center; justify-content: space-between; }
 .ord-kpi-icon { width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
-.ord-kpi-icon.primary { background: #fbecf0; color: #822438; }
+.ord-kpi-icon.wine { background: #fbecf0; color: #822438; }
 .ord-kpi-icon.amber { background: #fef3c7; color: #b45309; }
 .ord-kpi-icon.orange { background: #ffedd5; color: #c2410c; }
 .ord-kpi-icon.blue { background: #dbeafe; color: #1d4ed8; }
 .ord-kpi-icon.indigo { background: #e0e7ff; color: #4338ca; }
 .ord-kpi-icon.green { background: #dcfce7; color: #15803d; }
 .ord-kpi-badge { font-size: 12px; font-weight: 750; padding: 2px 9px; border-radius: 999px; color: #fff; }
-.ord-kpi-badge.primary { background: #822438; }
+.ord-kpi-badge.wine { background: #822438; }
 .ord-kpi-badge.amber { background: #d97706; }
 .ord-kpi-badge.orange { background: #ea580c; }
 .ord-kpi-badge.blue { background: #2563eb; }

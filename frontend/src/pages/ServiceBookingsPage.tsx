@@ -57,7 +57,7 @@ export function ServiceBookingsPage() {
     };
 
     const statusCards = [
-        { key: '', label: 'All Bookings', count: Number(summary.all ?? 0), icon: <FileText size={17} />, tone: 'primary' },
+        { key: '', label: 'All Bookings', count: Number(summary.all ?? 0), icon: <FileText size={17} />, tone: 'wine' },
         { key: 'accepted', label: 'Accepted', count: Number(summary.accepted ?? 0), icon: <CalendarCheck size={17} />, tone: 'green' },
         { key: 'in_progress', label: 'In Progress', count: Number(summary.in_progress ?? 0), icon: <Wrench size={17} />, tone: 'orange' },
         { key: 'assigned', label: 'Assigned', count: Number(summary.assigned ?? 0), icon: <UserCheck size={17} />, tone: 'amber' },
