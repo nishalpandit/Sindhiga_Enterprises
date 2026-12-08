@@ -482,8 +482,6 @@ response:
       "description": "Complete switchboard and MCB inspection & repair.",
       "category": "Electrical Repair",
       "category_id": 2,
-      "subcategory": "MCB & Wiring",
-      "subcategory_id": 4,
       "duration": "45 mins",
       "brand_name": "Havells",
       "base_price": "299.00",
@@ -518,7 +516,6 @@ action: edit_service (optional, for edit; omit for create)
 service_id: 1 (required for edit)
 title: Switchboard & MCB Repair
 category_id: 2
-subcategory_id: 4
 base_price: 299.00
 duration: 45 mins
 brand_name: Havells

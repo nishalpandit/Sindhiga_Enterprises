@@ -18,7 +18,7 @@ from django.urls import reverse
 from .models import (
     CustomUser, CustomerAddress, UserProfile, GlobalSettings,
     ProductCategory, ProductSubCategory, Product, ProductImage, ProductOrder, Coupon, ReturnRequest,
-    Category, SubCategory, Location, QuickService, QuickServiceImage, ServiceBooking, ServiceTimeSlot,
+    Category, Location, QuickService, QuickServiceImage, ServiceBooking, ServiceTimeSlot,
     DeliveryPartnerProfile, DeliveryPayout, PayoutRequest, VendorKYC
 )
 
@@ -800,7 +800,7 @@ def super_admin_service_catalog(request):
     q = request.GET.get('q', '').strip()
     cat_id = request.GET.get('category', '').strip()
 
-    services_qs = QuickService.objects.select_related('category', 'subcategory', 'vendor').prefetch_related('gallery_images').order_by('title')
+    services_qs = QuickService.objects.select_related('category', 'vendor').prefetch_related('gallery_images').order_by('title')
     if q:
         services_qs = services_qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
     if cat_id:
@@ -852,13 +852,11 @@ def _parse_service_packages(raw):
 def super_admin_service_catalog_create(request):
     """Create a fixed-price doorstep or in-salon service."""
     categories = Category.objects.all().order_by('name')
-    subcategories = SubCategory.objects.select_related('category').order_by('name')
     providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).order_by('first_name', 'username')
 
     if request.method == 'POST':
         title = request.POST.get('title', '').strip()
         cat_id = request.POST.get('category')
-        sub_id = request.POST.get('subcategory')
         vendor_id = request.POST.get('vendor')
         base_price = Decimal(request.POST.get('base_price', '0') or '0')
         duration = request.POST.get('duration', '45 mins').strip() or '45 mins'
@@ -884,13 +882,11 @@ def super_admin_service_catalog_create(request):
             return redirect('super_admin_service_catalog_create')
 
         category = get_object_or_404(Category, pk=cat_id) if cat_id else None
-        subcategory = get_object_or_404(SubCategory, pk=sub_id) if sub_id else None
         vendor = get_object_or_404(CustomUser, pk=vendor_id) if vendor_id else request.user
 
         svc = QuickService.objects.create(
             title=title,
             category=category,
-            subcategory=subcategory,
             vendor=vendor,
             base_price=base_price,
             duration=duration,
@@ -918,7 +914,6 @@ def super_admin_service_catalog_create(request):
     return render(request, 'superadmin/service_catalog_form.html', {
         'mode': 'create',
         'categories': categories,
-        'subcategories': subcategories,
         'providers': providers
     })
 
@@ -928,7 +923,6 @@ def super_admin_service_catalog_edit(request, service_id):
     """Edit an existing doorstep or in-salon service."""
     service = get_object_or_404(QuickService.objects.prefetch_related('gallery_images'), pk=service_id)
     categories = Category.objects.all().order_by('name')
-    subcategories = SubCategory.objects.select_related('category').order_by('name')
     providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).order_by('first_name', 'username')
 
     if request.method == 'POST':
@@ -937,8 +931,6 @@ def super_admin_service_catalog_edit(request, service_id):
             service.title = title
         cat_id = request.POST.get('category')
         service.category_id = cat_id if cat_id else None
-        sub_id = request.POST.get('subcategory')
-        service.subcategory_id = sub_id if sub_id else None
         vendor_id = request.POST.get('vendor')
         if vendor_id:
             service.vendor_id = vendor_id
@@ -991,7 +983,6 @@ def super_admin_service_catalog_edit(request, service_id):
         'mode': 'edit',
         'service': service,
         'categories': categories,
-        'subcategories': subcategories,
         'providers': providers
     })
 

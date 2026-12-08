@@ -140,7 +140,6 @@ export const forms: FormSpec[] = [
         fields: [
             { name: 'title', label: 'Service title', required: true },
             cat,
-            { name: 'subcategory', label: 'Subcategory', type: 'select', source: 'subcategories', sourceKey: 'subcategory_id' },
             { name: 'vendor', label: 'Provider', sourceKey: 'vendor_id', type: 'select', source: 'providers' },
             { name: 'base_price', label: 'Base price (₹)', type: 'number', step: '0.01', min: '0', required: true },
             { name: 'duration', label: 'Duration', value: '45 mins' },

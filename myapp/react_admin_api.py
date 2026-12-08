@@ -62,8 +62,7 @@ FIELDS={
  'Coupon':'id code discount_type discount_value min_order_amount valid_until is_active usage_count',
  'ReturnRequest':'id order_id reason status refund_amount admin_notes created_at',
  'Category':'id name service_type status service_count',
- 'SubCategory':'id category_id name gender status',
- 'QuickService':'id title category_id subcategory_id vendor_id base_price duration delivery_mode gender status description brand_name parlour_name is_mono_pack locality service_radius_km tags image_url inclusions exclusions service_packages created_at',
+ 'QuickService':'id title category_id vendor_id base_price duration delivery_mode gender status description brand_name parlour_name is_mono_pack locality service_radius_km tags image_url inclusions exclusions service_packages created_at',
  'ServiceBooking':'id booking_number service_title package_name total_amount scheduled_date time_slot status payment_status payment_method service_address customer_notes vendor_id rejection_reason created_at',
  'ServiceTimeSlot':'id label start_time end_time order is_active',
  'DeliveryPartnerProfile':'id user_id partner_code phone_number vehicle_type vehicle_number city current_status is_verified is_online total_deliveries rating total_earnings',
@@ -78,7 +77,7 @@ CONTEXT={
  'ecom_orders':'orders status_filter q total_count','ecom_order_detail':'order items available_riders',
  'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns',
  'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category',
- 'service_catalog_form':'mode service categories subcategories providers','service_providers':'providers q status_filter',
+ 'service_catalog_form':'mode service categories providers','service_providers':'providers q status_filter',
  'service_bookings':'bookings status_filter available_providers','service_time_slots':'slots','service_time_slot_form':'mode slot',
  'delivery_partners':'partners q status_filter','delivery_assignments':'orders riders','delivery_tracking':'deliveries',
  'payments':'transactions summary q source method payment_status start_date end_date','commissions':'settings_obj summary provider_earnings','payouts':'payouts q status_filter method_filter total_paid_out pending_count pending_amount rejected_count',
@@ -161,7 +160,7 @@ def serialize(obj):
             if 'product_count' not in result: result['product_count']=obj.products.count()
         if kind=='Category': result['service_count']=m.QuickService.objects.filter(category=obj,delivery_mode__in=['home','both']).count()
         if kind in ('Product','QuickService','ProductSubCategory'): result['category_name']=str(obj.category) if obj.category_id else None
-        if kind in ('Product','QuickService'): result['subcategory_name']=obj.subcategory.name if obj.subcategory_id else None
+        if kind=='Product': result['subcategory_name']=obj.subcategory.name if obj.subcategory_id else None
         if kind=='QuickService':
             result['provider']=name(obj.vendor)
             imgs=[]
@@ -333,7 +332,6 @@ def validate_write(request,handler,kwargs):
         raise ValidationError('Only home-service categories are approved.')
     if 'service_catalog_' in handler and handler.endswith(('create','edit')):
         if not p.get('category') or not m.Category.objects.filter(pk=p['category'],service_type__in=['quick_service','both']).exists(): raise ValidationError('Choose an approved service category.')
-        if p.get('subcategory') and not m.SubCategory.objects.filter(pk=p['subcategory'],category_id=p['category']).exists(): raise ValidationError('Subcategory does not belong to category.')
         if p.get('vendor') and not m.CustomUser.objects.filter(pk=p['vendor'],role__in=['SERVICE_PROVIDER','VENDOR'],is_active=True).exists(): raise ValidationError('Choose an active service provider.')
         if p.get('status') not in ('active','paused','draft'): raise ValidationError('Invalid service status.')
         if p.get('delivery_mode') and p.get('delivery_mode') not in ('home','parlour','both'): raise ValidationError('Invalid delivery mode.')

@@ -342,7 +342,6 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                                             : [];
                                     const titleStr = text(r.title);
                                     const meta = [
-                                        typeof r.subcategory_name === 'string' ? r.subcategory_name : '',
                                         typeof r.brand_name === 'string' ? r.brand_name : '',
                                         typeof r.locality === 'string' ? r.locality : '',
                                     ].filter(Boolean).join(' · ');
