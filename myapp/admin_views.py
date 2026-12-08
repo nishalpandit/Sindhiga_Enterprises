@@ -1251,9 +1251,25 @@ def super_admin_service_providers(request):
     q = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip().lower()
 
-    providers_qs = CustomUser.objects.filter(
-        role__in=['SERVICE_PROVIDER', 'VENDOR']
-    ).select_related('vendor_profile', 'user_profile', 'kyc_document').order_by('-date_joined')
+    all_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'])
+    provider_summary = {
+        'all': all_providers.count(),
+        'verified': all_providers.filter(kyc_document__status='approved').count(),
+        'pending': all_providers.filter(kyc_document__status='pending').count(),
+        'rejected': all_providers.filter(kyc_document__status='rejected').count(),
+        'not_submitted': all_providers.filter(kyc_document__isnull=True).count(),
+        'online': all_providers.filter(is_active=True, vendor_profile__is_online=True).count(),
+    }
+
+    providers_qs = (
+        CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'])
+        .select_related('vendor_profile', 'user_profile', 'kyc_document')
+        .annotate(
+            bookings_count=Count('vendor_bookings', distinct=True),
+            services_count=Count('vendor_services', distinct=True),
+        )
+        .order_by('-date_joined')
+    )
     if q:
         providers_qs = providers_qs.filter(
             Q(username__icontains=q) |
@@ -1269,6 +1285,8 @@ def super_admin_service_providers(request):
         providers_qs = providers_qs.filter(is_active=True)
     elif status_filter == 'suspended':
         providers_qs = providers_qs.filter(is_active=False)
+    elif status_filter == 'online':
+        providers_qs = providers_qs.filter(is_active=True, vendor_profile__is_online=True)
     elif status_filter in ('approved', 'verified'):
         providers_qs = providers_qs.filter(kyc_document__status='approved')
     elif status_filter == 'pending':
@@ -1278,11 +1296,35 @@ def super_admin_service_providers(request):
     elif status_filter == 'not_submitted':
         providers_qs = providers_qs.filter(kyc_document__isnull=True)
 
+    if request.GET.get('export') == 'csv':
+        resp = HttpResponse(content_type='text/csv')
+        resp['Content-Disposition'] = 'attachment; filename="service_providers_export.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(['ID', 'Name', 'Vendor Code', 'Company', 'Phone', 'Email', 'City', 'KYC Status', 'Active', 'Bookings', 'Services'])
+        for p in providers_qs:
+            vp = getattr(p, 'vendor_profile', None)
+            kyc = getattr(p, 'kyc_document', None)
+            writer.writerow([
+                p.id,
+                p.get_full_name() or p.username,
+                getattr(vp, 'vendor_code', '') or '',
+                getattr(vp, 'company_name', '') or '',
+                getattr(vp, 'mobile', '') or '',
+                p.email or '',
+                getattr(vp, 'city', '') or getattr(vp, 'location', '') or '',
+                kyc.status if kyc else 'not_submitted',
+                'Active' if p.is_active else 'Suspended',
+                p.bookings_count,
+                p.services_count,
+            ])
+        return resp
+
     providers = Paginator(providers_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/service_providers.html', {
         'providers': providers,
         'q': q,
-        'status_filter': status_filter
+        'status_filter': status_filter,
+        'provider_summary': provider_summary,
     })
 
 
