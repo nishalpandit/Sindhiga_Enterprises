@@ -86,14 +86,11 @@ def _serialize_vendor_product(request, p):
         cover = abs_media_url(request, p.image)
         if cover:
             images.append(cover)
-    gallery = []
     for gi in p.gallery_images.all():
         if gi.image:
             g_url = abs_media_url(request, gi.image)
-            if g_url:
-                gallery.append({'id': gi.id, 'url': g_url, 'order': gi.order})
-                if g_url not in images:
-                    images.append(g_url)
+            if g_url and g_url not in images:
+                images.append(g_url)
 
     return {
         'id': p.id,
@@ -113,7 +110,6 @@ def _serialize_vendor_product(request, p):
         'specifications': p.specifications or {},
         'is_featured': bool(p.is_featured),
         'images': images,
-        'gallery_images': gallery,
         'created_at': p.created_at.isoformat(),
         'updated_at': p.updated_at.isoformat(),
     }
@@ -319,6 +315,27 @@ def vendor_ecom_products_api(request, product_id=None):
         except ValueError as exc:
             return JsonResponse({'status': 'error', 'message': str(exc)}, status=400)
 
+        remove_imgs = (
+            (request.POST.getlist('remove_images') if hasattr(request, 'POST') and request.POST.getlist('remove_images') else None)
+            or data.get('remove_images')
+            or data.get('remove_image_urls')
+        )
+        if isinstance(remove_imgs, str):
+            try:
+                remove_imgs = json.loads(remove_imgs)
+            except Exception:
+                remove_imgs = [x.strip() for x in remove_imgs.split(',') if x.strip()]
+        if isinstance(remove_imgs, list) and remove_imgs:
+            targets = {str(x).strip() for x in remove_imgs if str(x).strip()}
+            if prod.image:
+                cover_url = abs_media_url(request, prod.image)
+                if cover_url in targets or prod.image.url in targets or prod.image.name in targets:
+                    prod.image = None
+            for gi in list(prod.gallery_images.all()):
+                g_url = abs_media_url(request, gi.image) if gi.image else ''
+                if str(gi.id) in targets or g_url in targets or (gi.image and (gi.image.url in targets or gi.image.name in targets)):
+                    gi.delete()
+
         if _parse_bool(data.get('remove_main_image')):
             prod.image = None
 
@@ -327,17 +344,6 @@ def vendor_ecom_products_api(request, product_id=None):
             prod.image = uploaded[0]
             uploaded = uploaded[1:]
         prod.save()
-
-        remove_ids = request.POST.getlist('remove_gallery_ids') if hasattr(request, 'POST') and request.POST.getlist('remove_gallery_ids') else data.get('remove_gallery_ids')
-        if isinstance(remove_ids, str):
-            try:
-                remove_ids = json.loads(remove_ids)
-            except Exception:
-                remove_ids = [x.strip() for x in remove_ids.split(',') if x.strip()]
-        if isinstance(remove_ids, list):
-            clean_ids = [int(x) for x in remove_ids if str(x).isdigit()]
-            if clean_ids:
-                prod.gallery_images.filter(id__in=clean_ids).delete()
 
         if uploaded:
             next_order = (prod.gallery_images.aggregate(mx=Max('order')).get('mx') or 0) + 1

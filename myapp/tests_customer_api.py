@@ -1175,7 +1175,7 @@ class CustomerFlowchartAPITests(TestCase):
             self.assertTrue(prod['sku'].startswith('SKU-'))
             self.assertEqual(prod['unit'], 'Pack')
             self.assertEqual(len(prod['images']), 2)
-            self.assertEqual(len(prod['gallery_images']), 1)
+            self.assertNotIn('gallery_images', prod)
 
             # Cross-vendor isolation: vendor 2 cannot view or edit vendor 1's product
             self.assertEqual(self.client.get(f"/api/vendor/ecom/products/{prod['id']}/", **v2_headers).status_code, 404)
@@ -1190,13 +1190,12 @@ class CustomerFlowchartAPITests(TestCase):
             self.assertEqual(stock_res.status_code, 200)
             self.assertEqual(stock_res.json()['product']['stock_quantity'], 35)
 
-            # Edit product and remove gallery image
-            gal_id = prod['gallery_images'][0]['id']
+            # Edit product and remove second image by URL
             edit_res = self.client.post(
                 f"/api/vendor/ecom/products/{prod['id']}/",
                 {
                     'title': 'Philips 12W LED Bulb Updated',
-                    'remove_gallery_ids': [str(gal_id)],
+                    'remove_images': [prod['images'][1]],
                 },
                 **v1_headers,
             )

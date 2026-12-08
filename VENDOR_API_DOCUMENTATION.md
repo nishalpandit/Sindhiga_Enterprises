@@ -605,9 +605,6 @@ response:
         "http://127.0.0.1:8000/media/products/switch1.jpg",
         "http://127.0.0.1:8000/media/products/gallery/switch2.jpg"
       ],
-      "gallery_images": [
-        {"id": 5, "url": "http://127.0.0.1:8000/media/products/gallery/switch2.jpg", "order": 0}
-      ],
       "created_at": "2026-12-08T12:45:00+05:30",
       "updated_at": "2026-12-08T12:45:00+05:30"
     }
@@ -636,8 +633,7 @@ description: Box of 10 modular switches.
 specifications: {"Color": "White"} (optional JSON)
 is_featured: false (optional)
 images[]: <file1>, <file2> (single or multiple; first image becomes cover, SKU is auto-generated)
-remove_gallery_ids: [5] (optional, for edit)
-remove_main_image: true (optional, for edit)
+remove_images: ["http://127.0.0.1:8000/media/products/gallery/switch2.jpg"] (optional, for edit)
 response:
 {
   "status": "success",
