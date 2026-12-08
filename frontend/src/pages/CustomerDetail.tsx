@@ -37,6 +37,7 @@ export function CustomerDetail() {
     const { id } = useParams();
     const nav = useNavigate();
     const [editing, setEditing] = useState(false);
+    const [imgFailed, setImgFailed] = useState(false);
     const q = useData(`customers/${id}`);
     const data = q.data ?? {};
     const customer = obj(data.customer);
@@ -49,7 +50,6 @@ export function CustomerDetail() {
 
     const fullName = rawStr(customer.name) || rawStr(customer.username) || 'Customer';
     const imgUrl = rawStr(customer.profile_image);
-    const [imgFailed, setImgFailed] = useState(false);
     const isActive = Boolean(customer.is_active);
     const custCode = `#CUST-${String(Number(customer.id ?? id ?? 0)).padStart(3, '0')}`;
 
