@@ -91,6 +91,195 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
             ? Math.round(((mrpNum - saleNum) / mrpNum) * 100)
             : 0;
 
+    const primaryFields = spec.fields.filter(f => !f.optional);
+    const optionalFields = spec.fields.filter(f => f.optional);
+
+    const renderField = (f: Field) => {
+        const defaultValue = initial(f, record);
+        const rawOpts = f.options ?? rows(data[f.source ?? ''])
+            .filter(r => f.name !== 'subcategory' || !category || String(r.category_id) === category)
+            .map(r => ({ value: String(r.id), label: text(r.name ?? r.title ?? r.username) }));
+        const opts =
+            f.type === 'select' && defaultValue && !rawOpts.some(o => o.value === String(defaultValue)) && f.name !== 'category' && f.name !== 'subcategory'
+                ? [{ value: String(defaultValue), label: String(defaultValue) }, ...rawOpts]
+                : rawOpts;
+        const picked = filePreviews[f.name] ?? [];
+        const hasSeparateMainField = spec.fields.some(sf => sf.name === 'main_image' || sf.name === 'image');
+        const existingGallery = hasGalleryForm && f.name === 'gallery_images' ? rows(record.gallery_images) : [];
+        const existingMainUrl =
+            !f.multiple && !removeMainImg && typeof record.image === 'string' && record.image
+                ? record.image
+                : null;
+        const unbundledMainUrl =
+            f.name === 'gallery_images' && !hasSeparateMainField && typeof record.image === 'string' && record.image &&
+            !existingGallery.some(g => String(g.url) === record.image)
+                ? record.image
+                : null;
+
+        return (
+            <label
+                key={f.name}
+                className={f.type === 'textarea' || f.type === 'file' ? 'span-2' : f.type === 'checkbox' ? 'checkbox-field' : ''}
+            >
+                {f.type === 'checkbox' ? (
+                    <>
+                        <input type="checkbox" name={f.name} defaultChecked={Boolean(defaultValue)} />
+                        <span>{f.label}</span>
+                    </>
+                ) : (
+                    <>
+                        <span className="field-label">
+                            {f.label}
+                            {f.required && <span className="required"> *</span>}
+                        </span>
+                        {f.type === 'select' ? (
+                            f.name === 'category' ? (
+                                <select
+                                    name={f.name}
+                                    required={f.required}
+                                    value={category}
+                                    onChange={e => {
+                                        const nextCat = e.target.value;
+                                        setCategory(nextCat);
+                                        const validSubs = rows(data.subcategories)
+                                            .filter(s => !nextCat || String(s.category_id) === nextCat)
+                                            .map(s => String(s.id));
+                                        if (subcategory && !validSubs.includes(subcategory)) {
+                                            setSubcategory('');
+                                        }
+                                    }}
+                                >
+                                    <option value="">Select category</option>
+                                    {opts.map(o => (
+                                        <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
+                                    ))}
+                                </select>
+                            ) : f.name === 'subcategory' ? (
+                                <select
+                                    name={f.name}
+                                    required={f.required}
+                                    value={subcategory}
+                                    onChange={e => setSubcategory(e.target.value)}
+                                >
+                                    <option value="">None</option>
+                                    {opts.map(o => (
+                                        <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <select
+                                    name={f.name}
+                                    required={f.required}
+                                    defaultValue={String(defaultValue)}
+                                >
+                                    {!f.required && !f.options && <option value="">None</option>}
+                                    {f.required && <option value="">Select an option</option>}
+                                    {opts.map(o => (
+                                        <option key={o.value} value={o.value}>{f.options ? o.label : titleCase(o.label)}</option>
+                                    ))}
+                                </select>
+                            )
+                        ) : f.type === 'textarea' ? (
+                            <textarea name={f.name} rows={2} defaultValue={String(defaultValue)} />
+                        ) : f.type === 'file' ? (
+                            <>
+                                <input
+                                    name={f.name}
+                                    type="file"
+                                    accept="image/*"
+                                    multiple={f.multiple}
+                                    onChange={e => handleFileChange(f.name, e.target.files)}
+                                />
+                                {removeMainImg && !f.multiple && (
+                                    <input type="hidden" name="remove_main_image" value="1" />
+                                )}
+                                {picked.length > 0 && (
+                                    <div className="form-image-previews">
+                                        {picked.map((src, i) => (
+                                            <img key={`${src}-${i}`} className="preview-image" src={src} alt="Selected preview" />
+                                        ))}
+                                    </div>
+                                )}
+                                {picked.length === 0 && existingMainUrl && (
+                                    <div className="form-image-existing">
+                                        <img className="preview-image" src={existingMainUrl} alt="Existing uploaded image" />
+                                        {hasGalleryForm && f.name === 'main_image' && (
+                                            <button
+                                                type="button"
+                                                className="secondary btn-clear-img"
+                                                onClick={() => setRemoveMainImg(true)}
+                                            >
+                                                Remove uploaded image
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                                {(existingGallery.length > 0 || unbundledMainUrl) && (
+                                    <div className="gallery-edit-grid">
+                                        {unbundledMainUrl && (
+                                            <label className="gallery-edit-item">
+                                                <img src={unbundledMainUrl} alt="Cover item" className="gallery-edit-thumb" />
+                                                <span className="gallery-remove-check">
+                                                    <input type="checkbox" name="remove_main_image" value="1" />
+                                                    Remove
+                                                </span>
+                                            </label>
+                                        )}
+                                        {existingGallery.map(g => (
+                                            <label key={String(g.id)} className="gallery-edit-item">
+                                                <img src={String(g.url)} alt="Gallery item" className="gallery-edit-thumb" />
+                                                <span className="gallery-remove-check">
+                                                    <input type="checkbox" name="remove_gallery_ids" value={String(g.id)} />
+                                                    Remove
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                )}
+                            </>
+                        ) : isProductForm && f.name === 'price' ? (
+                            <input
+                                name={f.name}
+                                type="number"
+                                required={f.required}
+                                step={f.step}
+                                min={f.min}
+                                value={priceVal}
+                                onChange={e => setPriceVal(e.target.value)}
+                            />
+                        ) : isProductForm && f.name === 'mrp' ? (
+                            <>
+                                <input
+                                    name={f.name}
+                                    type="number"
+                                    required={f.required}
+                                    step={f.step}
+                                    min={f.min}
+                                    value={mrpVal}
+                                    onChange={e => setMrpVal(e.target.value)}
+                                />
+                                {invalidMrp ? (
+                                    <span className="small-error">MRP should be greater than or equal to selling price.</span>
+                                ) : discountPct > 0 ? (
+                                    <span className="muted fine">{discountPct}% OFF · Saves {money(mrpNum - saleNum)}</span>
+                                ) : null}
+                            </>
+                        ) : (
+                            <input
+                                name={f.name}
+                                type={f.type ?? 'text'}
+                                required={f.required}
+                                step={f.step}
+                                min={f.min}
+                                defaultValue={String(defaultValue)}
+                            />
+                        )}
+                    </>
+                )}
+            </label>
+        );
+    };
+
     return (
         <form
             className="panel edit-form"
@@ -111,187 +300,16 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                 </>
             )}
             <div className="form-grid">
-                {spec.fields.map(f => {
-                    const defaultValue = initial(f, record);
-                    const opts = f.options ?? rows(data[f.source ?? ''])
-                        .filter(r => f.name !== 'subcategory' || !category || String(r.category_id) === category)
-                        .map(r => ({ value: String(r.id), label: text(r.name ?? r.title ?? r.username) }));
-                    const picked = filePreviews[f.name] ?? [];
-                    const hasSeparateMainField = spec.fields.some(sf => sf.name === 'main_image' || sf.name === 'image');
-                    const existingGallery = hasGalleryForm && f.name === 'gallery_images' ? rows(record.gallery_images) : [];
-                    const existingMainUrl =
-                        !f.multiple && !removeMainImg && typeof record.image === 'string' && record.image
-                            ? record.image
-                            : null;
-                    const unbundledMainUrl =
-                        f.name === 'gallery_images' && !hasSeparateMainField && typeof record.image === 'string' && record.image &&
-                        !existingGallery.some(g => String(g.url) === record.image)
-                            ? record.image
-                            : null;
-
-                    return (
-                        <label
-                            key={f.name}
-                            className={f.type === 'textarea' || f.type === 'file' ? 'span-2' : f.type === 'checkbox' ? 'checkbox-field' : ''}
-                        >
-                            {f.type === 'checkbox' ? (
-                                <>
-                                    <input type="checkbox" name={f.name} defaultChecked={Boolean(defaultValue)} />
-                                    <span>{f.label}</span>
-                                </>
-                            ) : (
-                                <>
-                                    <span className="field-label">
-                                        {f.label}
-                                        {f.required && <span className="required"> *</span>}
-                                    </span>
-                                    {f.type === 'select' ? (
-                                        f.name === 'category' ? (
-                                            <select
-                                                name={f.name}
-                                                required={f.required}
-                                                value={category}
-                                                onChange={e => {
-                                                    const nextCat = e.target.value;
-                                                    setCategory(nextCat);
-                                                    const validSubs = rows(data.subcategories)
-                                                        .filter(s => !nextCat || String(s.category_id) === nextCat)
-                                                        .map(s => String(s.id));
-                                                    if (subcategory && !validSubs.includes(subcategory)) {
-                                                        setSubcategory('');
-                                                    }
-                                                }}
-                                            >
-                                                <option value="">Select category</option>
-                                                {opts.map(o => (
-                                                    <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
-                                                ))}
-                                            </select>
-                                        ) : f.name === 'subcategory' ? (
-                                            <select
-                                                name={f.name}
-                                                required={f.required}
-                                                value={subcategory}
-                                                onChange={e => setSubcategory(e.target.value)}
-                                            >
-                                                <option value="">None</option>
-                                                {opts.map(o => (
-                                                    <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
-                                                ))}
-                                            </select>
-                                        ) : (
-                                            <select
-                                                name={f.name}
-                                                required={f.required}
-                                                defaultValue={String(defaultValue)}
-                                            >
-                                                <option value="">{f.required ? 'Select an option' : 'None'}</option>
-                                                {opts.map(o => (
-                                                    <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
-                                                ))}
-                                            </select>
-                                        )
-                                    ) : f.type === 'textarea' ? (
-                                        <textarea name={f.name} rows={2} defaultValue={String(defaultValue)} />
-                                    ) : f.type === 'file' ? (
-                                        <>
-                                            <input
-                                                name={f.name}
-                                                type="file"
-                                                accept="image/*"
-                                                multiple={f.multiple}
-                                                onChange={e => handleFileChange(f.name, e.target.files)}
-                                            />
-                                            {removeMainImg && !f.multiple && (
-                                                <input type="hidden" name="remove_main_image" value="1" />
-                                            )}
-                                            {picked.length > 0 && (
-                                                <div className="form-image-previews">
-                                                    {picked.map((src, i) => (
-                                                        <img key={`${src}-${i}`} className="preview-image" src={src} alt="Selected preview" />
-                                                    ))}
-                                                </div>
-                                            )}
-                                            {picked.length === 0 && existingMainUrl && (
-                                                <div className="form-image-existing">
-                                                    <img className="preview-image" src={existingMainUrl} alt="Existing uploaded image" />
-                                                    {hasGalleryForm && f.name === 'main_image' && (
-                                                        <button
-                                                            type="button"
-                                                            className="secondary btn-clear-img"
-                                                            onClick={() => setRemoveMainImg(true)}
-                                                        >
-                                                            Remove uploaded image
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            )}
-                                            {(existingGallery.length > 0 || unbundledMainUrl) && (
-                                                <div className="gallery-edit-grid">
-                                                    {unbundledMainUrl && (
-                                                        <label className="gallery-edit-item">
-                                                            <img src={unbundledMainUrl} alt="Cover item" className="gallery-edit-thumb" />
-                                                            <span className="gallery-remove-check">
-                                                                <input type="checkbox" name="remove_main_image" value="1" />
-                                                                Remove
-                                                            </span>
-                                                        </label>
-                                                    )}
-                                                    {existingGallery.map(g => (
-                                                        <label key={String(g.id)} className="gallery-edit-item">
-                                                            <img src={String(g.url)} alt="Gallery item" className="gallery-edit-thumb" />
-                                                            <span className="gallery-remove-check">
-                                                                <input type="checkbox" name="remove_gallery_ids" value={String(g.id)} />
-                                                                Remove
-                                                            </span>
-                                                        </label>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </>
-                                    ) : isProductForm && f.name === 'price' ? (
-                                        <input
-                                            name={f.name}
-                                            type="number"
-                                            required={f.required}
-                                            step={f.step}
-                                            min={f.min}
-                                            value={priceVal}
-                                            onChange={e => setPriceVal(e.target.value)}
-                                        />
-                                    ) : isProductForm && f.name === 'mrp' ? (
-                                        <>
-                                            <input
-                                                name={f.name}
-                                                type="number"
-                                                required={f.required}
-                                                step={f.step}
-                                                min={f.min}
-                                                value={mrpVal}
-                                                onChange={e => setMrpVal(e.target.value)}
-                                            />
-                                            {invalidMrp ? (
-                                                <span className="small-error">MRP should be greater than or equal to selling price.</span>
-                                            ) : discountPct > 0 ? (
-                                                <span className="muted fine">{discountPct}% OFF · Saves {money(mrpNum - saleNum)}</span>
-                                            ) : null}
-                                        </>
-                                    ) : (
-                                        <input
-                                            name={f.name}
-                                            type={f.type ?? 'text'}
-                                            required={f.required}
-                                            step={f.step}
-                                            min={f.min}
-                                            defaultValue={String(defaultValue)}
-                                        />
-                                    )}
-                                </>
-                            )}
-                        </label>
-                    );
-                })}
+                {primaryFields.map(renderField)}
             </div>
+            {optionalFields.length > 0 && (
+                <details className="form-optional-details">
+                    <summary>More options (optional — Area, Radius, Tags, Inclusions &amp; Exclusions)</summary>
+                    <div className="form-grid">
+                        {optionalFields.map(renderField)}
+                    </div>
+                </details>
+            )}
             {mutation.isError && <ErrorState error={mutation.error} />}
             <div className="form-footer">
                 {extraFooter}

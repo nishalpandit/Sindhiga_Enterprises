@@ -39,6 +39,7 @@ export type Field = {
     step?: string;
     min?: string;
     multiple?: boolean;
+    optional?: boolean;
 };
 export type FormSpec = {
     path: string;
@@ -140,18 +141,30 @@ export const forms: FormSpec[] = [
         fields: [
             { name: 'title', label: 'Service title', required: true },
             cat,
-            { name: 'vendor', label: 'Provider', sourceKey: 'vendor_id', type: 'select', source: 'providers' },
             { name: 'base_price', label: 'Base price (₹)', type: 'number', step: '0.01', min: '0', required: true },
-            { name: 'duration', label: 'Duration', value: '45 mins' },
-            { name: 'brand_name', label: 'Brand used' },
-            { name: 'locality', label: 'Locality / Service area' },
-            { name: 'service_radius_km', label: 'Service radius (km)', type: 'number', step: '0.5', min: '0', value: '10' },
-            { name: 'tags', label: 'Tags / Keywords' },
+            {
+                name: 'duration',
+                label: 'Duration',
+                type: 'select',
+                options: [
+                    { value: '30 mins', label: '30 mins' },
+                    { value: '45 mins', label: '45 mins' },
+                    { value: '60 mins', label: '60 mins' },
+                    { value: '90 mins', label: '90 mins' },
+                    { value: '120 mins', label: '120 mins' },
+                    { value: '2-3 hours', label: '2-3 hours' },
+                ],
+                value: '45 mins',
+            },
+            { name: 'vendor', label: 'Provider', sourceKey: 'vendor_id', type: 'select', source: 'providers' },
             { name: 'status', label: 'Status', type: 'select', options: options('active', 'paused', 'draft'), value: 'active' },
-            { name: 'description', label: 'Description', type: 'textarea' },
-            { name: 'inclusions', label: 'Inclusions (comma or line separated)', type: 'textarea' },
-            { name: 'exclusions', label: 'Exclusions (comma or line separated)', type: 'textarea' },
             { name: 'gallery_images', label: 'Service images (select one or multiple)', type: 'file', multiple: true },
+            { name: 'description', label: 'Description', type: 'textarea' },
+            { name: 'locality', label: 'Locality / Service area', optional: true },
+            { name: 'service_radius_km', label: 'Service radius (km)', type: 'number', step: '0.5', min: '0', value: '10', optional: true },
+            { name: 'tags', label: 'Tags / Keywords', optional: true },
+            { name: 'inclusions', label: 'Inclusions (comma or line separated)', type: 'textarea', optional: true },
+            { name: 'exclusions', label: 'Exclusions (comma or line separated)', type: 'textarea', optional: true },
         ],
     },
     { path: 'services/time-slots', title: 'Time slot', record: 'slot', back: 'services/time-slots', fields: [{ name: 'label', label: 'Label', required: true }, { name: 'start_time', label: 'Start time (e.g. 09:00 AM)', required: true }, { name: 'end_time', label: 'End time (e.g. 11:00 AM)', required: true }, { name: 'order', label: 'Sort order', type: 'number', step: '1', value: '0', min: '0' }, active] },
