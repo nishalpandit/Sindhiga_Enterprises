@@ -75,7 +75,7 @@ CONTEXT={
  'ecom_categories':'categories','ecom_category_form':'mode category', 'ecom_subcategory_form':'mode sub categories',
  'ecom_products':'products categories q selected_category stock_status status_filter total_count inventory_summary','ecom_product_form':'mode product categories subcategories',
  'ecom_orders':'orders status_filter q total_count order_summary available_riders','ecom_order_detail':'order items available_riders',
- 'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns',
+ 'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns return_summary status_filter q',
  'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category',
  'service_catalog_form':'mode service categories providers','service_providers':'providers q status_filter',
  'service_bookings':'bookings status_filter available_providers','service_time_slots':'slots','service_time_slot_form':'mode slot',
@@ -226,7 +226,20 @@ def serialize(obj):
                 created_at=obj.created_at,
             )
         if kind=='PayoutRequest': result['provider']=name(obj.vendor)
-        if kind=='ReturnRequest': result.update(order_number=obj.order.order_number,customer=name(obj.customer),items=serialize(obj.order.items.all()))
+        if kind=='ReturnRequest':
+            cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
+            cust_img=getattr(cust_profile,'profile_image',None)
+            cust_orders_count=obj.customer.product_orders.count() if obj.customer_id else 0
+            result.update(
+                order_number=obj.order.order_number,
+                order_total=float(obj.order.total_amount),
+                order_status=obj.order.order_status,
+                customer=name(obj.customer) or obj.order.customer_name,
+                customer_phone=obj.order.customer_phone or getattr(cust_profile,'phone_number',None),
+                customer_image=cust_img.url if (cust_img and getattr(cust_img,'name','')) else None,
+                customer_orders_count=cust_orders_count,
+                items=serialize(obj.order.items.all()),
+            )
         if kind=='Product':
             imgs=[]
             if obj.image: imgs.append(obj.image.url)
@@ -503,8 +516,8 @@ def endpoint(view, handler):
                 if handler=='super_admin_service_catalog_edit' and not m.QuickService.objects.filter(pk=kwargs['service_id']).exists(): return error('Service not found.',404)
                 return view(request,**kwargs)
             if handler in BLOCKED: return error(BLOCKED[handler],409)
-            if handler=='super_admin_ecom_return_action' and kwargs.get('action')!='approve':
-                return error('Return rejection and refund effects require owner confirmation (B01).',409)
+            if handler=='super_admin_ecom_return_action' and kwargs.get('action') not in ('approve','reject','refund','note'):
+                return error('Invalid return action.',400)
             # Consume only previous messages before calling old handler.
             list(get_messages(request))
             with transaction.atomic():
@@ -515,7 +528,9 @@ def endpoint(view, handler):
                     return response
                 if handler=='super_admin_ecom_return_action':
                     ret=m.ReturnRequest.objects.select_for_update().get(pk=kwargs['return_id'])
-                    if ret.status!='REQUESTED': return error('Only a requested return can be approved.',409)
+                    act=kwargs.get('action')
+                    if act=='refund' and ret.status=='REFUNDED': return error('Return has already been refunded.',409)
+                    if act in ('approve','reject') and ret.status=='REFUNDED': return error('Refunded return cannot be modified.',409)
                 result=view(request,**kwargs)
                 feedback=list(get_messages(request))
                 failures=[str(x) for x in feedback if x.level>=levels.ERROR]

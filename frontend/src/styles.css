@@ -758,6 +758,49 @@ tbody tr:hover { background: #fafbfd; }
     .ord-step-line { display: none; }
     .ord-fin-grid, .ord-item-nums { grid-template-columns: 1fr; }
 }
+
+/* ── Returns & Refunds ─────────────────────────────────────────────────── */
+.ret-title-row { display: flex; align-items: center; gap: 10px; }
+.ret-header-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ret-search-form { position: relative; display: flex; align-items: center; min-width: 240px; }
+.ret-search-form input { width: 100%; padding: 8px 54px 8px 34px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #fff; }
+.ret-search-form input:focus { outline: none; border-color: #822438; }
+
+.ret-kpi-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.ord-kpi-icon.red { background: #ffe4e6; color: #be123c; }
+.ord-kpi-badge.red { background: #e11d48; }
+.ret-reason-cell { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ret-modal-card { max-width: 720px; }
+.ret-modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; max-height: 75vh; overflow-y: auto; }
+.ret-top-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ret-info-box { border: 1px solid #e2e8f0; border-radius: 9px; padding: 12px 14px; background: #f8fafc; display: flex; flex-direction: column; gap: 8px; }
+.ret-box-label, .ret-section-label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .45px; color: #64748b; margin-bottom: 6px; }
+.ret-info-box .ret-box-label { margin-bottom: 0; }
+.ret-req-split { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ret-req-date { font-size: 13px; font-weight: 650; color: #0f172a; margin-top: 2px; }
+.ret-refund-box { text-align: right; background: #fefce8; border: 1px solid #fef08a; border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; gap: 1px; }
+.ret-refund-amt { font-size: 15px; font-weight: 800; color: #b45309; }
+
+.ret-reason-card { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; }
+.ret-reason-icon { width: 28px; height: 28px; border-radius: 7px; background: #fef3c7; color: #b45309; display: inline-flex; align-items: center; justify-content: center; flex: none; margin-top: 2px; }
+.ret-reason-card strong { font-size: 13px; color: #0f172a; }
+.ret-reason-card p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; }
+
+.ret-items-list { display: flex; flex-direction: column; gap: 8px; }
+.ret-item-card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 9px; background: #fff; }
+.ret-notes-block { display: flex; flex-direction: column; gap: 8px; }
+.ret-notes-block textarea { width: 100%; padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; resize: vertical; }
+.ret-notes-block textarea:focus { outline: none; border-color: #822438; }
+.ret-save-note-btn { padding: 5px 11px; font-size: 12px; }
+.ret-modal-footer { justify-content: space-between; flex-wrap: wrap; }
+
+@media (max-width: 1000px) {
+    .ret-kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .ret-kpi-strip, .ret-top-grid { grid-template-columns: 1fr; }
+}
 .preview-image { max-width: 140px; max-height: 100px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; }
 
 /* ── Detail Views & Modals ──────────────────────────────────────────────── */

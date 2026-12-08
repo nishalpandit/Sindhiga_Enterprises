@@ -13,6 +13,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { Payments } from './pages/Payments';
 import { ProductFormPage } from './pages/ProductFormPage';
 import { Reports } from './pages/Reports';
+import { ReturnsPage } from './pages/ReturnsPage';
 import { ServiceFormPage } from './pages/ServiceFormPage';
 
 export default function App() {
@@ -23,10 +24,11 @@ export default function App() {
             <Route path="/super-admin" element={<Layout />}>
                 <Route index element={<Navigate to="dashboard" replace />} />
                 <Route path="dashboard" element={<Dashboard />} />
-                {lists.filter(s => s.path !== 'ecom/orders').map(s => (
+                {lists.filter(s => s.path !== 'ecom/orders' && s.path !== 'ecom/returns').map(s => (
                     <Route key={s.path} path={s.path} element={<ListPage key={s.path} spec={s} />} />
                 ))}
                 <Route path="ecom/orders" element={<OrdersPage />} />
+                <Route path="ecom/returns" element={<ReturnsPage />} />
                 <Route path="ecom/products/create" element={<ProductFormPage key="ecom/products/create" mode="create" />} />
                 <Route path="ecom/products/:id/edit" element={<ProductFormPage key="ecom/products/edit" mode="edit" />} />
                 <Route path="services/catalog/create" element={<ServiceFormPage key="services/catalog/create" mode="create" />} />

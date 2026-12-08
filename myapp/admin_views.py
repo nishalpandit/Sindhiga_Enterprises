@@ -770,21 +770,109 @@ def super_admin_ecom_coupon_delete(request, coupon_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_returns(request):
     """Order return and refund requests."""
-    returns_qs = ReturnRequest.objects.select_related('order', 'customer').order_by('-created_at')
+    status_filter = request.GET.get('status', '').strip().upper()
+    q = request.GET.get('q', '').strip()
+
+    all_rets = ReturnRequest.objects.all()
+    return_summary = {
+        'all': all_rets.count(),
+        'requested': all_rets.filter(status='REQUESTED').count(),
+        'approved': all_rets.filter(status__in=['APPROVED', 'PICKED_UP']).count(),
+        'completed': all_rets.filter(status='REFUNDED').count(),
+        'rejected': all_rets.filter(status='REJECTED').count(),
+    }
+
+    returns_qs = (
+        ReturnRequest.objects.select_related('order', 'customer', 'customer__user_profile')
+        .prefetch_related('order__items__product__gallery_images')
+        .order_by('-created_at')
+    )
+    if status_filter:
+        if status_filter == 'COMPLETED':
+            returns_qs = returns_qs.filter(status='REFUNDED')
+        elif status_filter == 'APPROVED':
+            returns_qs = returns_qs.filter(status__in=['APPROVED', 'PICKED_UP'])
+        else:
+            returns_qs = returns_qs.filter(status=status_filter)
+    if q:
+        returns_qs = returns_qs.filter(
+            Q(order__order_number__icontains=q)
+            | Q(order__customer_name__icontains=q)
+            | Q(customer__first_name__icontains=q)
+            | Q(customer__last_name__icontains=q)
+            | Q(customer__username__icontains=q)
+            | Q(reason__icontains=q)
+        )
+
+    if request.GET.get('export') == 'csv':
+        resp = HttpResponse(content_type='text/csv')
+        resp['Content-Disposition'] = 'attachment; filename="returns_export.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(['Return ID', 'Order Number', 'Customer', 'Phone', 'Refund Amount', 'Status', 'Reason', 'Admin Notes', 'Requested At'])
+        for r in returns_qs:
+            cust_name = (r.customer.get_full_name() or r.customer.username) if r.customer else r.order.customer_name
+            writer.writerow([
+                r.id,
+                r.order.order_number,
+                cust_name,
+                r.order.customer_phone,
+                f'{r.refund_amount:.2f}',
+                r.status,
+                r.reason,
+                r.admin_notes or '',
+                r.created_at.strftime('%Y-%m-%d %H:%M'),
+            ])
+        return resp
+
     returns_page = Paginator(returns_qs, 10).get_page(request.GET.get('page'))
-    return render(request, 'superadmin/ecom_returns.html', {'returns': returns_page})
+    return render(request, 'superadmin/ecom_returns.html', {
+        'returns': returns_page,
+        'return_summary': return_summary,
+        'status_filter': status_filter,
+        'q': q,
+    })
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_return_action(request, return_id, action):
+    from .customer_services import credit_customer_wallet, notify_customer
+
     ret = get_object_or_404(ReturnRequest.objects.select_related('order', 'customer'), pk=return_id)
-    if action == 'approve':
+    notes = (request.POST.get('admin_notes') or request.POST.get('notes') or '').strip()
+
+    if action == 'note':
+        ret.admin_notes = notes
+        ret.save(update_fields=['admin_notes', 'updated_at'])
+        messages.success(request, f"Note saved for return request #{ret.id}.")
+    elif action == 'approve':
         ret.status = 'APPROVED'
+        ret.admin_notes = notes or ret.admin_notes or 'Return approved by admin. Pickup scheduled.'
         ret.save()
+        notify_customer(
+            ret.customer,
+            f"Return Approved: {ret.order.order_number}",
+            ret.admin_notes,
+            notification_type='order',
+            reference_id=ret.order.order_number,
+            data={'order_id': ret.order_id, 'return_id': ret.id, 'status': 'APPROVED'},
+        )
         messages.success(request, f"Return request #{ret.id} approved.")
     elif action == 'reject':
-        ret.status = 'REJECTED'
-        ret.save()
+        with transaction.atomic():
+            ret.status = 'REJECTED'
+            ret.admin_notes = notes or ret.admin_notes or 'Return request declined by admin.'
+            ret.save()
+            if ret.order.order_status == 'RETURN_REQUESTED':
+                ret.order.order_status = 'DELIVERED'
+                ret.order.save(update_fields=['order_status', 'updated_at'])
+        notify_customer(
+            ret.customer,
+            f"Return Update: {ret.order.order_number}",
+            ret.admin_notes,
+            notification_type='order',
+            reference_id=ret.order.order_number,
+            data={'order_id': ret.order_id, 'return_id': ret.id, 'status': 'REJECTED'},
+        )
         messages.info(request, f"Return request #{ret.id} rejected.")
     elif action == 'refund':
         if ret.status != 'REFUNDED':
@@ -792,11 +880,30 @@ def super_admin_ecom_return_action(request, return_id, action):
                 refund_amt = ret.refund_amount if ret.refund_amount and ret.refund_amount > 0 else ret.order.total_amount
                 ret.refund_amount = refund_amt
                 ret.status = 'REFUNDED'
+                ret.admin_notes = notes or ret.admin_notes or 'Return approved & refund credited to customer wallet.'
                 ret.save()
-                profile, _ = UserProfile.objects.get_or_create(user=ret.customer)
-                profile.wallet_balance = (profile.wallet_balance or Decimal('0.00')) + refund_amt
-                profile.save(update_fields=['wallet_balance'])
-            messages.success(request, f"Return #{ret.id} refunded (₹{refund_amt} credited to customer wallet).")
+                ret.order.order_status = 'RETURNED'
+                ret.order.payment_status = 'REFUNDED'
+                ret.order.save(update_fields=['order_status', 'payment_status', 'updated_at'])
+                if refund_amt and refund_amt > 0:
+                    credit_customer_wallet(
+                        user=ret.customer,
+                        amount=refund_amt,
+                        source='order_refund',
+                        reference_id=ret.order.order_number,
+                        order=ret.order,
+                        description=f"Refund for returned order {ret.order.order_number}",
+                        txn_type='refund',
+                    )
+            notify_customer(
+                ret.customer,
+                f"Refund Credited: {ret.order.order_number}",
+                f"₹{refund_amt:.2f} credited to your wallet.",
+                notification_type='order',
+                reference_id=ret.order.order_number,
+                data={'order_id': ret.order_id, 'return_id': ret.id, 'status': 'REFUNDED'},
+            )
+            messages.success(request, f"Return #{ret.id} approved & refunded (₹{refund_amt:.2f} credited to wallet).")
     return redirect('super_admin_ecom_returns')
 
 
