@@ -550,8 +550,7 @@ API: List E-Commerce Categories, Subcategories & Unit Options
 url: http://127.0.0.1:8000/api/vendor/ecom/categories/
 method: GET
 status: 200
-headers:
-Authorization: Bearer <token>
+headers: None (Public — no token required)
 response:
 {
   "status": "success",
@@ -577,8 +576,8 @@ url: http://127.0.0.1:8000/api/vendor/ecom/products/
 method: GET
 status: 200
 headers:
-Authorization: Bearer <token>
-query params (optional): q, category_id, status (active|draft|out_of_stock), stock (out|low|in_stock)
+Authorization: Bearer <token> (optional — no token required for public active products; vendor token scopes to own products)
+query params (optional): q, category_id, subcategory_id, vendor_id, status (active|draft|out_of_stock), stock (out|low|in_stock)
 response:
 {
   "status": "success",

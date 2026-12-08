@@ -1114,13 +1114,21 @@ class CustomerFlowchartAPITests(TestCase):
             b'\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82'
         )
 
-        # Categories endpoint: no image field, includes subcategories & unit_options
-        cat_res = self.client.get('/api/vendor/ecom/categories/', **v1_headers)
+        # Categories endpoint: public (no token required), no image field, includes subcategories & unit_options
+        cat_res = self.client.get('/api/vendor/ecom/categories/')
         self.assertEqual(cat_res.status_code, 200)
         cat_json = cat_res.json()
         self.assertTrue(len(cat_json['categories']) >= 1)
         self.assertNotIn('image', cat_json['categories'][0])
         self.assertIn('Box', cat_json['unit_options'])
+
+        # Public products list works without token; create/edit/delete require token
+        pub_list = self.client.get('/api/vendor/ecom/products/')
+        self.assertEqual(pub_list.status_code, 200)
+        self.assertEqual(
+            self.client.post('/api/vendor/ecom/products/', {'title': 'Unauth'}).status_code,
+            401,
+        )
 
         with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
             # Reject invalid unit and invalid MRP
@@ -1176,6 +1184,12 @@ class CustomerFlowchartAPITests(TestCase):
             self.assertEqual(prod['unit'], 'Pack')
             self.assertEqual(len(prod['images']), 2)
             self.assertNotIn('gallery_images', prod)
+
+            # Public detail works without token; edit/stock/delete require token
+            self.assertEqual(self.client.get(f"/api/vendor/ecom/products/{prod['id']}/").status_code, 200)
+            self.assertEqual(self.client.post(f"/api/vendor/ecom/products/{prod['id']}/", {'title': 'Hack'}).status_code, 401)
+            self.assertEqual(self.client.post(f"/api/vendor/ecom/products/{prod['id']}/stock/", {'stock_quantity': '1'}).status_code, 401)
+            self.assertEqual(self.client.delete(f"/api/vendor/ecom/products/{prod['id']}/").status_code, 401)
 
             # Cross-vendor isolation: vendor 2 cannot view or edit vendor 1's product
             self.assertEqual(self.client.get(f"/api/vendor/ecom/products/{prod['id']}/", **v2_headers).status_code, 404)

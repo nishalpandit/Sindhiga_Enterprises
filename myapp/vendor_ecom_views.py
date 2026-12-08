@@ -130,13 +130,9 @@ def _collect_uploaded_images(request):
 
 @csrf_exempt
 def vendor_ecom_categories_api(request):
-    """List e-commerce categories and subcategories (no category image field)."""
+    """List e-commerce categories and subcategories publicly (no token required)."""
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'GET method required.'}, status=405)
-
-    _, err = _auth_vendor(request)
-    if err:
-        return err
 
     categories = ProductCategory.objects.filter(status='active').prefetch_related('subcategories').order_by('order', 'name')
     data = []
@@ -163,14 +159,20 @@ def vendor_ecom_categories_api(request):
 def vendor_ecom_products_api(request, product_id=None):
     """
     Vendor E-Commerce Product CRUD API.
+    - GET: public (no token required); scopes to vendor's products when a vendor token is sent.
+    - POST / PUT / PATCH / DELETE: Bearer token mandatory.
     URLs: /api/vendor/ecom/products/ and /api/vendor/ecom/products/<int:product_id>/
     """
-    user, err = _auth_vendor(request)
-    if err:
-        return err
-
     if request.method == 'GET':
-        qs = Product.objects.filter(vendor=user).select_related('category', 'subcategory').prefetch_related('gallery_images')
+        user = _auth_user(request)
+        qs = Product.objects.select_related('category', 'subcategory').prefetch_related('gallery_images')
+        if user and (user.role in PROVIDER_ROLES or user.is_superuser):
+            qs = qs.filter(vendor=user)
+        else:
+            qs = qs.filter(status='active')
+            vendor_id = request.GET.get('vendor_id', '').strip()
+            if vendor_id.isdigit():
+                qs = qs.filter(vendor_id=int(vendor_id))
         if product_id is not None:
             prod = qs.filter(id=product_id).first()
             if not prod:
@@ -183,6 +185,9 @@ def vendor_ecom_products_api(request, product_id=None):
         cat_id = request.GET.get('category_id', '').strip()
         if cat_id.isdigit():
             qs = qs.filter(category_id=int(cat_id))
+        sub_id = request.GET.get('subcategory_id', '').strip()
+        if sub_id.isdigit():
+            qs = qs.filter(subcategory_id=int(sub_id))
         status_filter = request.GET.get('status', '').strip()
         if status_filter in _ALLOWED_PRODUCT_STATUSES:
             qs = qs.filter(status=status_filter)
@@ -196,6 +201,10 @@ def vendor_ecom_products_api(request, product_id=None):
 
         products = [_serialize_vendor_product(request, p) for p in qs.order_by('-created_at')]
         return JsonResponse({'status': 'success', 'count': len(products), 'products': products}, status=200)
+
+    user, err = _auth_vendor(request)
+    if err:
+        return err
 
     if request.method == 'DELETE':
         data = _get_payload(request)
