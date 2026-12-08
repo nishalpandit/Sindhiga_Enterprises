@@ -1,13 +1,44 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { itemImages, money, obj, rows, text } from '../api';
+import {
+    ArrowLeft,
+    CheckCircle2,
+    Clock,
+    MapPin,
+    Package,
+    Phone,
+    Printer,
+    Star,
+    Truck,
+    User,
+    UserCheck,
+} from 'lucide-react';
+import { itemImages, money, obj, rows, text, type Row } from '../api';
 import { href, useData } from '../lib/portal';
-import { Details } from '../components/Details';
+import { printOrderInvoice } from '../lib/invoice';
 import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
-import { Action } from '../components/RowActions';
-import { Table, Value } from '../components/Table';
+import { Action, DispatchAction } from '../components/RowActions';
+import { Value } from '../components/Table';
+
+function formatTs(raw: unknown) {
+    if (!raw) return null;
+    const s = String(raw).replace('T', ' ').slice(0, 16);
+    return s || null;
+}
+
+const STEP_RANK: Record<string, number> = {
+    PENDING: 1,
+    CONFIRMED: 1,
+    PACKED: 2,
+    ASSIGNED: 3,
+    PICKED_UP: 4,
+    OUT_FOR_DELIVERY: 4,
+    DELIVERED: 5,
+    RETURN_REQUESTED: 5,
+    RETURNED: 5,
+    CANCELLED: 0,
+};
 
 export function OrderDetail() {
     const { id } = useParams();
@@ -16,84 +47,381 @@ export function OrderDetail() {
     const data = q.data ?? {};
     const order = obj(data.order);
     const itemRows = rows(data.items);
+    const riders = rows(data.available_riders);
 
     if (q.isPending) return <Loading />;
-    if (q.isError) return <ErrorState error={q.error} />;
+    if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
+
+    const orderStatus = String(order.order_status ?? 'PENDING').toUpperCase();
+    const rank = STEP_RANK[orderStatus] ?? 1;
+    const hasPartner = Boolean(order.delivery_partner_id) && text(order.delivery_partner) !== '—';
+    const canPack = ['PENDING', 'CONFIRMED'].includes(orderStatus);
+    const canAssign = orderStatus === 'PACKED' && !order.delivery_partner_id;
+    const totalUnits = itemRows.reduce((acc, it) => acc + Number(it.quantity ?? 0), 0);
+
+    const custImg = typeof order.customer_image === 'string' && order.customer_image ? order.customer_image : null;
+    const dpImg = typeof order.delivery_partner_image === 'string' && order.delivery_partner_image ? order.delivery_partner_image : null;
+
+    const progressSteps = [
+        { label: 'Order Placed', ts: formatTs(order.created_at), done: rank >= 1 || orderStatus === 'CANCELLED', icon: <Clock size={14} /> },
+        { label: 'Packed', ts: formatTs(order.packed_at), done: rank >= 2 || Boolean(order.packed_at), icon: <Package size={14} /> },
+        { label: 'Assigned', ts: hasPartner ? text(order.delivery_partner) : null, done: rank >= 3 || hasPartner, icon: <UserCheck size={14} /> },
+        { label: 'Out for Delivery', ts: formatTs(order.picked_up_at), done: rank >= 4 || Boolean(order.picked_up_at), icon: <Truck size={14} /> },
+        { label: 'Delivered', ts: formatTs(order.delivered_at), done: rank >= 5 || Boolean(order.delivered_at), icon: <Star size={14} /> },
+    ];
+
+    const timelineEntries: Array<{ title: string; ts: string; detail: string }> = [];
+    if (order.delivered_at || orderStatus === 'DELIVERED') {
+        timelineEntries.push({
+            title: 'Delivered',
+            ts: formatTs(order.delivered_at) ?? formatTs(order.updated_at) ?? '',
+            detail: hasPartner ? `Delivered by ${text(order.delivery_partner)}.` : 'Order marked as delivered.',
+        });
+    }
+    if (order.picked_up_at || ['PICKED_UP', 'OUT_FOR_DELIVERY'].includes(orderStatus)) {
+        timelineEntries.push({
+            title: orderStatus === 'PICKED_UP' ? 'Picked Up' : 'Out for Delivery',
+            ts: formatTs(order.picked_up_at) ?? formatTs(order.updated_at) ?? '',
+            detail: hasPartner ? `Dispatched with ${text(order.delivery_partner)}.` : 'Order is in transit.',
+        });
+    }
+    if (hasPartner || rank >= 3) {
+        timelineEntries.push({
+            title: 'Assigned',
+            ts: formatTs(order.updated_at) ?? '',
+            detail: hasPartner
+                ? `Assigned to Delivery Partner ${text(order.delivery_partner)} (${text(order.delivery_assignment_status)}).`
+                : 'Assigned to delivery partner.',
+        });
+    }
+    if (order.packed_at || rank >= 2) {
+        timelineEntries.push({
+            title: 'Packed',
+            ts: formatTs(order.packed_at) ?? '',
+            detail: 'Items packed & ready for dispatch.',
+        });
+    }
+    if (order.confirmed_at || orderStatus === 'CONFIRMED') {
+        timelineEntries.push({
+            title: 'Confirmed',
+            ts: formatTs(order.confirmed_at) ?? '',
+            detail: 'Order confirmed.',
+        });
+    }
+    if (orderStatus === 'CANCELLED') {
+        timelineEntries.push({
+            title: 'Cancelled',
+            ts: formatTs(order.updated_at) ?? '',
+            detail: text(order.cancellation_reason) !== '—' ? text(order.cancellation_reason) : 'Order was cancelled.',
+        });
+    }
+    timelineEntries.push({
+        title: 'Placed',
+        ts: formatTs(order.created_at) ?? '',
+        detail: `Order placed (${money(order.total_amount)}, ${text(order.payment_method)} · ${text(order.payment_status)}).`,
+    });
+
+    const addressFull = [
+        order.delivery_address_text,
+        order.delivery_city,
+        order.delivery_state,
+        order.delivery_pincode,
+    ].filter(Boolean).map(String).join(', ');
 
     return (
-        <div className="detail-stack">
-            <section className="panel">
-                <div className="detail-card-head">
-                    <div className="detail-title-group">
-                        <span className="code-badge">{text(order.order_number)}</span>
-                        <h2>Order details</h2>
-                    </div>
-                    <div className="toolbar-actions">
-                        {['PENDING', 'CONFIRMED'].includes(String(order.order_status)) && (
-                            <Action path={`ecom/orders/${id}/pack`} label="Mark packed" />
-                        )}
-                        <Link className="secondary" to={href('ecom/orders')}>
-                            <ArrowLeft size={15} /> Orders
-                        </Link>
-                    </div>
+        <div className="ord-detail-page">
+            {/* Top Bar */}
+            <div className="ord-detail-head">
+                <div className="ord-detail-title-group">
+                    <Link className="secondary" to={href('ecom/orders')}>
+                        <ArrowLeft size={15} /> Back to Orders
+                    </Link>
+                    <span className="code-badge">{text(order.order_number)}</span>
+                    <h2>Order Details</h2>
+                    <Value v={order.order_status} kind="status" />
                 </div>
-                <div className="detail-body">
-                    <Details
-                        data={order}
-                        fields={[
-                            { key: 'customer_name', label: 'Customer' },
-                            { key: 'customer_phone', label: 'Phone' },
-                            { key: 'delivery_address_text', label: 'Delivery address' },
-                            { key: 'order_status', label: 'Order status', kind: 'status' },
-                            { key: 'payment_method', label: 'Payment method' },
-                            { key: 'payment_status', label: 'Payment status', kind: 'status' },
-                            { key: 'delivery_partner', label: 'Delivery partner' },
-                            { key: 'delivery_assignment_status', label: 'Assignment', kind: 'status' },
-                            { key: 'total_amount', label: 'Total amount', kind: 'money' },
-                        ]}
-                    />
+                <div className="toolbar-actions">
+                    {Boolean(order.customer_phone) && (
+                        <a className="secondary" href={`tel:${String(order.customer_phone)}`}>
+                            <Phone size={14} /> Call Customer
+                        </a>
+                    )}
+                    <button type="button" className="secondary" onClick={() => printOrderInvoice(order, itemRows)}>
+                        <Printer size={14} /> Print Invoice
+                    </button>
+                    {canPack && <Action path={`ecom/orders/${id}/pack`} label="Mark Packed" />}
+                </div>
+            </div>
+
+            {/* Order Progress Card */}
+            <section className="panel ord-progress-card">
+                <div className="ord-stepper">
+                    {progressSteps.map((step, idx) => (
+                        <div key={step.label} className={`ord-step ${step.done ? 'done' : ''}`}>
+                            <div className="ord-step-node">
+                                <span className="ord-step-circle">{step.done ? <CheckCircle2 size={14} /> : step.icon}</span>
+                                {idx < progressSteps.length - 1 && <span className={`ord-step-line ${progressSteps[idx + 1].done ? 'done' : ''}`} />}
+                            </div>
+                            <div className="ord-step-text">
+                                <strong>{step.label}</strong>
+                                {step.ts && <span className="muted fine">{step.ts}</span>}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                <div className="ord-progress-meta">
+                    <div className="ord-progress-status">
+                        <span className="muted">Status:</span>
+                        <Value v={order.order_status} kind="status" />
+                        {hasPartner && (
+                            <span className="muted fine">
+                                {orderStatus === 'DELIVERED' ? `Verified with ${text(order.delivery_partner)}` : `Partner: ${text(order.delivery_partner)}`}
+                            </span>
+                        )}
+                    </div>
+                    <div className="ord-progress-actions">
+                        {canPack && <Action path={`ecom/orders/${id}/pack`} label="Mark Packed" />}
+                        {canAssign && (
+                            <DispatchAction
+                                path={`delivery/assign/${id}/`}
+                                field="partner_id"
+                                candidates={riders}
+                                idKey="user_id"
+                                label="Assign Delivery Partner"
+                            />
+                        )}
+                    </div>
                 </div>
             </section>
 
-            <section className="panel">
-                <div className="panel-toolbar compact">
-                    <div className="toolbar-meta">
-                        <strong>Order items</strong>
-                        <span className="count-pill">{itemRows.length}</span>
-                    </div>
-                    <div className="order-totals">
-                        <span>Subtotal: <strong>{money(order.items_subtotal)}</strong></span>
-                        <span>Delivery: <strong>{money(order.delivery_fee)}</strong></span>
-                        <span>Total: <strong className="amount-highlight">{money(order.total_amount)}</strong></span>
-                    </div>
-                </div>
-                <Table
-                    data={itemRows}
-                    columns={[
-                        { key: 'product_title', label: 'Product' },
-                        { key: 'unit_price', label: 'Unit price', kind: 'money' },
-                        { key: 'quantity', label: 'Quantity' },
-                        { key: 'total_price', label: 'Total', kind: 'money' },
-                    ]}
-                    renderCell={(r, c) => {
-                        if (c.key === 'product_title') {
-                            const imgs = itemImages(r);
-                            return (
-                                <div className="order-item-cell">
-                                    <ThumbStrip
-                                        images={imgs}
-                                        alt={text(r.product_title)}
-                                        onOpen={i => setLightbox({ images: imgs, index: i, title: text(r.product_title) })}
-                                    />
-                                    <strong className="cell-primary">{text(r.product_title)}</strong>
+            {/* 2-Column Details Grid */}
+            <div className="ord-detail-grid">
+                {/* Left Column: Cards 1, 2, 3 */}
+                <div className="ord-detail-col">
+                    {/* 1. Customer & Delivery Information */}
+                    <section className="panel ord-card">
+                        <h3 className="svc-card-title">1. Customer &amp; Delivery Information</h3>
+                        <div className="ord-cust-top">
+                            <div className="order-item-cell">
+                                {custImg ? (
+                                    <img src={custImg} alt={text(order.customer_name)} className="ord-avatar-lg" />
+                                ) : (
+                                    <span className="ord-avatar-lg-empty"><User size={20} /></span>
+                                )}
+                                <div>
+                                    <strong className="ord-person-name">{text(order.customer_name)}</strong>
+                                    {Number(order.customer_orders_count ?? 0) > 0 && (
+                                        <div className="muted fine">
+                                            {Number(order.customer_orders_count) > 3 ? 'Regular Buyer · ' : ''}
+                                            {String(order.customer_orders_count)} {Number(order.customer_orders_count) === 1 ? 'order' : 'orders'}
+                                        </div>
+                                    )}
                                 </div>
-                            );
-                        }
-                        if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
-                        return <>{text(r[c.key])}</>;
-                    }}
-                />
-            </section>
+                            </div>
+                            <div className="ord-phone-box">
+                                <span className="muted fine">Phone</span>
+                                <div className="ord-phone-row">
+                                    <strong>{text(order.customer_phone)}</strong>
+                                    {Boolean(order.customer_phone) && (
+                                        <a className="secondary ord-call-btn" href={`tel:${String(order.customer_phone)}`}>
+                                            <Phone size={12} /> Call
+                                        </a>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                        <div className="ord-address-block">
+                            <span className="muted fine">Delivery Address</span>
+                            <div className="ord-address-val">
+                                <MapPin size={14} />
+                                <span>{addressFull || '—'}</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* 2. Delivery & Fulfillment */}
+                    <section className="panel ord-card">
+                        <h3 className="svc-card-title">2. Delivery &amp; Fulfillment</h3>
+                        <div className="ord-fulfill-row">
+                            <div>
+                                <span className="muted fine">Delivery Partner</span>
+                                {hasPartner ? (
+                                    <div className="order-item-cell ord-partner-box">
+                                        {dpImg ? (
+                                            <img src={dpImg} alt={text(order.delivery_partner)} className="provider-avatar" />
+                                        ) : (
+                                            <span className="provider-avatar-empty"><User size={15} /></span>
+                                        )}
+                                        <div>
+                                            <strong>{text(order.delivery_partner)}</strong>
+                                            <div className="muted fine">
+                                                {order.delivery_partner_rating != null ? `★ ${Number(order.delivery_partner_rating).toFixed(1)}` : ''}
+                                                {order.delivery_partner_rating != null && Boolean(order.delivery_partner_phone) ? ' · ' : ''}
+                                                {Boolean(order.delivery_partner_phone) ? String(order.delivery_partner_phone) : ''}
+                                            </div>
+                                        </div>
+                                        {Boolean(order.delivery_partner_phone) && (
+                                            <a className="secondary ord-call-btn" href={`tel:${String(order.delivery_partner_phone)}`}>
+                                                <Phone size={12} /> Call
+                                            </a>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="ord-partner-box">
+                                        <span className="ord-unassigned-pill">— Unassigned</span>
+                                    </div>
+                                )}
+                            </div>
+                            <div>
+                                <span className="muted fine">Assignment Status</span>
+                                <div className="ord-assign-val">
+                                    <Value v={order.delivery_assignment_status} kind="status" />
+                                    {Boolean(order.delivered_at) && <span className="muted fine">{formatTs(order.delivered_at)}</span>}
+                                </div>
+                            </div>
+                        </div>
+                        {canAssign && (
+                            <div className="ord-dispatch-box">
+                                <DispatchAction
+                                    path={`delivery/assign/${id}/`}
+                                    field="partner_id"
+                                    candidates={riders}
+                                    idKey="user_id"
+                                    label="Assign Delivery Partner"
+                                />
+                            </div>
+                        )}
+                    </section>
+
+                    {/* 3. Payment & Financials */}
+                    <section className="panel ord-card">
+                        <h3 className="svc-card-title">3. Payment &amp; Financials</h3>
+                        <div className="ord-pay-top">
+                            <div>
+                                <span className="muted fine">Payment Method</span>
+                                <div className="ord-pay-method-row">
+                                    <strong>{text(order.payment_method)}</strong>
+                                    {Boolean(order.transaction_id) && <code className="code-badge">{text(order.transaction_id)}</code>}
+                                </div>
+                            </div>
+                            <div>
+                                <span className="muted fine">Payment Status</span>
+                                <div><Value v={order.payment_status} kind="status" /></div>
+                            </div>
+                        </div>
+                        <div className="ord-fin-grid">
+                            <div>
+                                <span className="muted fine">Subtotal</span>
+                                <strong>{money(order.items_subtotal)}</strong>
+                            </div>
+                            {Number(order.coupon_discount ?? 0) > 0 && (
+                                <div>
+                                    <span className="muted fine">Discount</span>
+                                    <strong>-{money(order.coupon_discount)}</strong>
+                                </div>
+                            )}
+                            <div>
+                                <span className="muted fine">Delivery Fee</span>
+                                <strong>{money(order.delivery_fee)}</strong>
+                            </div>
+                            <div>
+                                <span className="muted fine">Total Amount</span>
+                                <div className="ord-total-row">
+                                    <strong className="amount-highlight">{money(order.total_amount)}</strong>
+                                    <span className={`ord-pay-pill ${String(order.payment_status).toUpperCase() === 'PAID' ? 'paid' : 'pending'}`}>
+                                        {String(order.payment_status).toUpperCase() === 'PAID' ? 'Invoice Paid' : 'Payment Pending'}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                {/* Right Column: Cards 4 & 5 */}
+                <div className="ord-detail-col">
+                    {/* 4. Order Items */}
+                    <section className="panel ord-card">
+                        <h3 className="svc-card-title">
+                            4. Order Items ({itemRows.length} {itemRows.length === 1 ? 'item' : 'items'}, {totalUnits} {totalUnits === 1 ? 'unit' : 'units'})
+                        </h3>
+                        <div className="ord-items-list">
+                            {itemRows.map((it: Row) => {
+                                const imgs = itemImages(it);
+                                return (
+                                    <div key={String(it.id)} className="ord-item-row">
+                                        <div className="ord-item-head">
+                                            <ThumbStrip
+                                                images={imgs}
+                                                alt={text(it.product_title)}
+                                                onOpen={i => setLightbox({ images: imgs, index: i, title: text(it.product_title) })}
+                                            />
+                                            <div className="ord-item-info">
+                                                <strong>{text(it.product_title)}</strong>
+                                                {Boolean(it.unit) && <span className="muted fine">{text(it.unit)}</span>}
+                                            </div>
+                                        </div>
+                                        <div className="ord-item-nums">
+                                            <div>
+                                                <span className="muted fine">Unit Price</span>
+                                                <strong>{money(it.unit_price)}</strong>
+                                            </div>
+                                            <div>
+                                                <span className="muted fine">Quantity</span>
+                                                <div className="ord-qty-wrap">
+                                                    <strong>{text(it.quantity)} {Boolean(it.unit) ? text(it.unit) : ''}</strong>
+                                                    <span className="ord-qty-pill">Qty: {text(it.quantity)}</span>
+                                                </div>
+                                            </div>
+                                            <div className="ord-item-total">
+                                                <span className="muted fine">Total Price</span>
+                                                <strong>{money(it.total_price)}</strong>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <div className="ord-items-summary">
+                            <div>
+                                <span className="muted fine">Subtotal:</span>
+                                <strong>{money(order.items_subtotal)}</strong>
+                            </div>
+                            <div>
+                                <span className="muted fine">Delivery:</span>
+                                <strong>{money(order.delivery_fee)}</strong>
+                            </div>
+                            {Number(order.coupon_discount ?? 0) > 0 && (
+                                <div>
+                                    <span className="muted fine">Discount:</span>
+                                    <strong>-{money(order.coupon_discount)}</strong>
+                                </div>
+                            )}
+                            <div>
+                                <span className="muted fine">Grand Total:</span>
+                                <strong className="amount-highlight">{money(order.total_amount)}</strong>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* 5. Order Activity & Timeline */}
+                    <section className="panel ord-card">
+                        <h3 className="svc-card-title">5. Order Activity &amp; Timeline</h3>
+                        <ul className="ord-timeline">
+                            {timelineEntries.map((ev, idx) => (
+                                <li key={`${ev.title}-${idx}`} className={idx === 0 ? 'latest' : ''}>
+                                    <span className="ord-tl-dot" />
+                                    <div>
+                                        <strong>{ev.title}</strong>
+                                        <div className="muted fine">
+                                            {ev.ts ? `${ev.ts} · ` : ''}{ev.detail}
+                                        </div>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                </div>
+            </div>
 
             {lightbox && (
                 <ImageLightbox

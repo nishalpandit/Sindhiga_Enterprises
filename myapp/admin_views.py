@@ -550,20 +550,88 @@ def super_admin_ecom_product_delete(request, product_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_orders(request):
     """Order listing and management."""
+    from datetime import timedelta
+
     status_filter = request.GET.get('status', '').strip()
     q = request.GET.get('q', '').strip()
+    method_filter = request.GET.get('method', '').strip().upper()
+    date_range = request.GET.get('date_range', '').strip().lower()
+    start_date = request.GET.get('start_date', '').strip()
+    end_date = request.GET.get('end_date', '').strip()
 
-    orders_qs = ProductOrder.objects.select_related('customer', 'delivery_partner').order_by('-created_at')
+    all_orders = ProductOrder.objects.all()
+    order_summary = {
+        'all': all_orders.count(),
+        'pending': all_orders.filter(order_status='PENDING').count(),
+        'packed': all_orders.filter(order_status='PACKED').count(),
+        'assigned': all_orders.filter(order_status='ASSIGNED').count(),
+        'out_for_delivery': all_orders.filter(order_status__in=['PICKED_UP', 'OUT_FOR_DELIVERY']).count(),
+        'delivered': all_orders.filter(order_status='DELIVERED').count(),
+        'cancelled': all_orders.filter(order_status='CANCELLED').count(),
+    }
+
+    orders_qs = (
+        ProductOrder.objects.select_related(
+            'customer',
+            'customer__user_profile',
+            'delivery_partner',
+            'delivery_partner__delivery_partner_profile',
+        )
+        .prefetch_related('items__product__gallery_images')
+        .order_by('-created_at')
+    )
 
     if status_filter:
-        orders_qs = orders_qs.filter(order_status=status_filter)
+        if status_filter == 'OUT_FOR_DELIVERY':
+            orders_qs = orders_qs.filter(order_status__in=['PICKED_UP', 'OUT_FOR_DELIVERY'])
+        else:
+            orders_qs = orders_qs.filter(order_status=status_filter)
+    if method_filter in ('COD', 'ONLINE', 'WALLET'):
+        orders_qs = orders_qs.filter(payment_method=method_filter)
     if q:
         orders_qs = orders_qs.filter(
-            Q(order_number__icontains=q) |
-            Q(customer_name__icontains=q) |
-            Q(customer_phone__icontains=q)
+            Q(order_number__icontains=q)
+            | Q(customer_name__icontains=q)
+            | Q(customer_phone__icontains=q)
+            | Q(delivery_city__icontains=q)
+            | Q(delivery_address_text__icontains=q)
         )
 
+    today = timezone.localdate()
+    if date_range == 'today':
+        orders_qs = orders_qs.filter(created_at__date=today)
+    elif date_range == 'yesterday':
+        orders_qs = orders_qs.filter(created_at__date=today - timedelta(days=1))
+    elif date_range == 'last_7':
+        orders_qs = orders_qs.filter(created_at__date__gte=today - timedelta(days=6))
+    elif date_range == 'custom':
+        if start_date:
+            orders_qs = orders_qs.filter(created_at__date__gte=start_date)
+        if end_date:
+            orders_qs = orders_qs.filter(created_at__date__lte=end_date)
+
+    if request.GET.get('export') == 'csv':
+        resp = HttpResponse(content_type='text/csv')
+        resp['Content-Disposition'] = 'attachment; filename="orders_export.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(['Order ID', 'Date', 'Customer', 'Phone', 'City', 'Amount', 'Payment Method', 'Payment Status', 'Order Status', 'Delivery Partner'])
+        for o in orders_qs:
+            dp_name = (o.delivery_partner.get_full_name() or o.delivery_partner.username) if o.delivery_partner else 'Unassigned'
+            writer.writerow([
+                o.order_number,
+                o.created_at.strftime('%Y-%m-%d %H:%M'),
+                o.customer_name,
+                o.customer_phone,
+                o.delivery_city,
+                f'{o.total_amount:.2f}',
+                o.payment_method,
+                o.payment_status,
+                o.order_status,
+                dp_name,
+            ])
+        return resp
+
+    available_riders = DeliveryPartnerProfile.objects.select_related('user', 'user__user_profile').filter(user__is_active=True, is_verified=True)
     paginator = Paginator(orders_qs, 10)
     page_number = request.GET.get('page')
     orders = paginator.get_page(page_number)
@@ -572,16 +640,26 @@ def super_admin_ecom_orders(request):
         'orders': orders,
         'status_filter': status_filter,
         'q': q,
-        'total_count': orders_qs.count()
+        'total_count': orders_qs.count(),
+        'order_summary': order_summary,
+        'available_riders': available_riders,
     })
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_order_detail(request, order_id):
     """Order detail view with packaging and rider assignment."""
-    order = get_object_or_404(ProductOrder.objects.select_related('customer', 'delivery_partner'), pk=order_id)
-    items = order.items.select_related('product')
-    available_riders = DeliveryPartnerProfile.objects.select_related('user').filter(user__is_active=True, is_verified=True)
+    order = get_object_or_404(
+        ProductOrder.objects.select_related(
+            'customer',
+            'customer__user_profile',
+            'delivery_partner',
+            'delivery_partner__delivery_partner_profile',
+        ),
+        pk=order_id,
+    )
+    items = order.items.select_related('product').prefetch_related('product__gallery_images')
+    available_riders = DeliveryPartnerProfile.objects.select_related('user', 'user__user_profile').filter(user__is_active=True, is_verified=True)
 
     return render(request, 'superadmin/ecom_order_detail.html', {
         'order': order,

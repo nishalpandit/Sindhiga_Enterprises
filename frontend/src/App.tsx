@@ -9,6 +9,7 @@ import { FormPage } from './pages/FormPage';
 import { ListPage } from './pages/ListPage';
 import { Login } from './pages/Login';
 import { OrderDetail } from './pages/OrderDetail';
+import { OrdersPage } from './pages/OrdersPage';
 import { Payments } from './pages/Payments';
 import { ProductFormPage } from './pages/ProductFormPage';
 import { Reports } from './pages/Reports';
@@ -22,9 +23,10 @@ export default function App() {
             <Route path="/super-admin" element={<Layout />}>
                 <Route index element={<Navigate to="dashboard" replace />} />
                 <Route path="dashboard" element={<Dashboard />} />
-                {lists.map(s => (
+                {lists.filter(s => s.path !== 'ecom/orders').map(s => (
                     <Route key={s.path} path={s.path} element={<ListPage key={s.path} spec={s} />} />
                 ))}
+                <Route path="ecom/orders" element={<OrdersPage />} />
                 <Route path="ecom/products/create" element={<ProductFormPage key="ecom/products/create" mode="create" />} />
                 <Route path="ecom/products/:id/edit" element={<ProductFormPage key="ecom/products/edit" mode="edit" />} />
                 <Route path="services/catalog/create" element={<ServiceFormPage key="services/catalog/create" mode="create" />} />

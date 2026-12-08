@@ -57,7 +57,7 @@ FIELDS={
  'ProductCategory':'id name slug description icon_class status product_count',
  'ProductSubCategory':'id category_id name slug status',
  'Product':'id title category_id subcategory_id brand description specifications mrp_price sale_price discount_percent stock_quantity sku unit status image_url is_featured created_at updated_at',
- 'ProductOrder':'id order_number customer_name customer_phone delivery_address_text delivery_city delivery_state delivery_pincode items_subtotal coupon_discount delivery_fee total_amount payment_method payment_status order_status delivery_assignment_status created_at delivery_partner_id',
+ 'ProductOrder':'id order_number customer_name customer_phone delivery_address_text delivery_city delivery_state delivery_pincode items_subtotal coupon_discount delivery_fee total_amount payment_method payment_status transaction_id order_status delivery_assignment_status delivery_notes cancellation_reason created_at confirmed_at packed_at picked_up_at delivered_at updated_at delivery_partner_id',
  'OrderItem':'id product_title product_image unit_price quantity total_price',
  'Coupon':'id code discount_type discount_value min_order_amount valid_until is_active usage_count',
  'ReturnRequest':'id order_id reason status refund_amount admin_notes created_at',
@@ -74,7 +74,7 @@ CONTEXT={
  'customers':'customers q status_filter total_count', 'customer_detail':'customer addresses orders bookings', 'customer_form':'mode customer',
  'ecom_categories':'categories','ecom_category_form':'mode category', 'ecom_subcategory_form':'mode sub categories',
  'ecom_products':'products categories q selected_category stock_status status_filter total_count inventory_summary','ecom_product_form':'mode product categories subcategories',
- 'ecom_orders':'orders status_filter q total_count','ecom_order_detail':'order items available_riders',
+ 'ecom_orders':'orders status_filter q total_count order_summary available_riders','ecom_order_detail':'order items available_riders',
  'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns',
  'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category',
  'service_catalog_form':'mode service categories providers','service_providers':'providers q status_filter',
@@ -178,8 +178,23 @@ def serialize(obj):
         if kind=='ServiceBooking':
             cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
             result.update(customer=name(obj.customer), customer_phone=getattr(cust_profile,'phone_number',None), provider=name(obj.vendor))
-        if kind=='ProductOrder': result['delivery_partner']=name(obj.delivery_partner)
+        if kind=='ProductOrder':
+            result['delivery_partner']=name(obj.delivery_partner)
+            cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
+            cust_img=getattr(cust_profile,'profile_image',None)
+            result['customer_image']=cust_img.url if (cust_img and getattr(cust_img,'name','')) else None
+            result['customer_orders_count']=obj.customer.product_orders.count() if obj.customer_id else 0
+            dp_profile=getattr(obj.delivery_partner,'delivery_partner_profile',None) if obj.delivery_partner_id else None
+            dp_img=getattr(dp_profile,'profile_image',None) if dp_profile else None
+            if dp_profile and not (dp_img and getattr(dp_img,'name','')):
+                dp_up=getattr(obj.delivery_partner,'user_profile',None)
+                dp_img=getattr(dp_up,'profile_image',None)
+            result['delivery_partner_image']=dp_img.url if (dp_img and getattr(dp_img,'name','')) else None
+            result['delivery_partner_phone']=dp_profile.phone_number if dp_profile else None
+            result['delivery_partner_rating']=float(dp_profile.rating) if dp_profile and dp_profile.rating is not None else None
+            result['items']=serialize(obj.items.all())
         if kind=='OrderItem':
+            result['unit']=obj.product.unit if obj.product_id else '1 Unit'
             imgs=[]
             candidates=([obj.product_image] if obj.product_image else [])
             if obj.product:
@@ -475,7 +490,7 @@ def endpoint(view, handler):
         try:
             if request.method=='GET':
                 if handler=='super_admin_commissions': return commission_read()
-                if handler in ('super_admin_reports', 'super_admin_payments'):
+                if handler in ('super_admin_reports', 'super_admin_payments', 'super_admin_ecom_orders'):
                     start=forms.DateField(required=False).clean(request.GET.get('start_date'))
                     end=forms.DateField(required=False).clean(request.GET.get('end_date'))
                     if start and end and start>end: raise ValidationError('End date must not precede start date.')
