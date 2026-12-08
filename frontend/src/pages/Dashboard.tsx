@@ -161,22 +161,6 @@ export function Dashboard() {
     const activeTrend =
         period === 'monthly' ? monthlyTrend : period === 'daily' ? weeklyVolume : customTrend;
 
-    const periodHeading =
-        period === 'monthly'
-            ? 'Last 6 Months'
-            : period === 'daily'
-              ? 'Last 7 Days'
-              : startDate && endDate
-                ? `${startDate} to ${endDate}`
-                : 'Custom Range';
-
-    const periodSubtitle =
-        period === 'monthly'
-            ? 'Monthly Revenue vs Service Bookings'
-            : period === 'daily'
-              ? 'Daily Revenue vs Service Bookings'
-              : 'Selected Date Range Revenue vs Service Bookings';
-
     const categoryVolume: CategoryStat[] = rows(data.category_volume).map((r) => ({
         name: text(r.name) || 'General',
         count: num(r.count),
@@ -286,12 +270,7 @@ export function Dashboard() {
                         {/* Left: Revenue & Bookings Trend */}
                         <article className="dash-card dash-trend-card">
                             <div className="dash-card-head">
-                                <div>
-                                    <h2 className="dash-card-title">
-                                        Revenue &amp; Bookings Trend ({periodHeading})
-                                    </h2>
-                                    <p className="dash-card-sub">{periodSubtitle}</p>
-                                </div>
+                                <h2 className="dash-card-title">Revenue &amp; Bookings Trend</h2>
                                 <div className="dash-trend-controls">
                                     <div className="dash-period-wrap">
                                         <button
