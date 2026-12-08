@@ -680,8 +680,8 @@ tbody tr:hover { background: #fafbfd; }
 .ord-kpi-badge.green { background: #16a34a; }
 .ord-kpi-label { font-size: 13px; font-weight: 700; color: #0f172a; }
 
-.ord-filter-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--border); background: #fcfcfd; }
-.ord-search-form { position: relative; flex: 1 1 260px; display: flex; align-items: center; }
+.ord-filter-bar { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--border); background: #fcfcfd; width: 100%; }
+.ord-search-form { position: relative; flex: 1 1 220px; min-width: 0; display: flex; align-items: center; }
 .ord-search-icon { position: absolute; left: 11px; color: #94a3b8; pointer-events: none; }
 .ord-search-form input { width: 100%; padding: 8px 60px 8px 34px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #fff; }
 .ord-search-form input:focus { outline: none; border-color: #822438; }
@@ -977,7 +977,7 @@ tbody tr:hover { background: #fafbfd; }
 .provider-photo-empty { width: 72px; height: 72px; border-radius: 10px; border: 1px dashed #cbd5e1; background: #fff; color: #94a3b8; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .provider-banner-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .provider-banner-meta strong { font-size: 15px; font-weight: 700; color: #0f172a; }
-.provider-avatar-thumb { width: 38px; height: 38px; border-radius: 999px; object-fit: cover; border: 1px solid var(--border); background: #fff; flex: none; display: block; }
+.provider-avatar, .provider-avatar-thumb { width: 38px; height: 38px; min-width: 38px; min-height: 38px; border-radius: 999px; object-fit: cover; border: 1px solid var(--border); background: #fff; flex: none; display: block; }
 .provider-avatar-empty { width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--border); background: #f8fafc; color: #94a3b8; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .thumb-btn:hover .provider-avatar-thumb, .thumb-btn:hover .provider-photo-lg { border-color: #822438; box-shadow: 0 2px 8px rgba(130, 36, 56, .18); }
 .kyc-section { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
