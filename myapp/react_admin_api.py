@@ -70,7 +70,7 @@ FIELDS={
  'GlobalSettings':'qs_commission_percent platform_commission_percent platform_flat_fee cgst_percent sgst_percent tax_calculation_mode qs_flat_fee qs_cgst_percent qs_sgst_percent qs_tax_mode',
 }
 CONTEXT={
- 'dashboard':'total_customers total_orders total_service_bookings total_revenue',
+ 'dashboard':'total_customers total_orders total_service_bookings total_revenue ecom_revenue services_revenue kpi_trends monthly_trend weekly_volume category_volume service_fulfillment',
  'customers':'customers q status_filter total_count', 'customer_detail':'customer addresses orders bookings', 'customer_form':'mode customer',
  'ecom_categories':'categories','ecom_category_form':'mode category', 'ecom_subcategory_form':'mode sub categories',
  'ecom_products':'products categories q selected_category stock_status status_filter total_count inventory_summary','ecom_product_form':'mode product categories subcategories',

@@ -74,19 +74,98 @@ def super_admin_logout_view(request):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_dashboard(request):
     """Admin dashboard overview and operational metrics."""
+    from datetime import timedelta
+    from .models import OrderItem
+
+    now_date = timezone.now().date()
+    week_ago = now_date - timedelta(days=6)
+    month_start = now_date.replace(day=1)
+
     total_customers = CustomUser.objects.filter(role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False).count()
+    new_customers_month = CustomUser.objects.filter(
+        role__in=['CUSTOMER', 'USER'], is_superuser=False, is_staff=False, date_joined__date__gte=month_start
+    ).count()
     total_orders = ProductOrder.objects.count()
+    orders_this_week = ProductOrder.objects.filter(created_at__date__gte=week_ago).count()
     total_service_bookings = ServiceBooking.objects.count()
+    bookings_this_week = ServiceBooking.objects.filter(created_at__date__gte=week_ago).count()
 
-    ecom_revenue = ProductOrder.objects.filter(payment_status='PAID').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
-    services_revenue = ServiceBooking.objects.filter(payment_status='PAID').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
+    ecom_revenue = ProductOrder.objects.filter(payment_status__iexact='PAID').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
+    services_revenue = ServiceBooking.objects.filter(payment_status__iexact='PAID').aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
     total_revenue = ecom_revenue + services_revenue
+    month_ecom_rev = ProductOrder.objects.filter(payment_status__iexact='PAID', created_at__date__gte=month_start).aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
+    month_svc_rev = ServiceBooking.objects.filter(payment_status__iexact='PAID', created_at__date__gte=month_start).aggregate(sum=Sum('total_amount'))['sum'] or Decimal('0.00')
+    revenue_this_month = float(month_ecom_rev + month_svc_rev)
 
-    total_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR']).count()
+    total_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).count()
+    online_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True, vendor_profile__is_online=True).count()
     total_riders = DeliveryPartnerProfile.objects.count()
     pending_orders_count = ProductOrder.objects.filter(order_status='PENDING').count()
     packed_orders_count = ProductOrder.objects.filter(order_status='PACKED').count()
     unassigned_bookings_count = ServiceBooking.objects.filter(status='pending').count()
+
+    # Last 6 calendar months trend
+    monthly_trend = []
+    cur_y, cur_m = now_date.year, now_date.month
+    month_pairs = []
+    for _ in range(6):
+        month_pairs.append((cur_y, cur_m))
+        cur_m -= 1
+        if cur_m == 0:
+            cur_m = 12
+            cur_y -= 1
+    month_pairs.reverse()
+    import calendar
+    for yr, mo in month_pairs:
+        m_orders_qs = ProductOrder.objects.filter(created_at__year=yr, created_at__month=mo)
+        m_bookings_qs = ServiceBooking.objects.filter(created_at__year=yr, created_at__month=mo)
+        m_rev_o = m_orders_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        m_rev_b = m_bookings_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        monthly_trend.append({
+            'label': calendar.month_abbr[mo],
+            'revenue': float(m_rev_o + m_rev_b),
+            'orders': m_orders_qs.count(),
+            'bookings': m_bookings_qs.count(),
+        })
+
+    # Last 7 days daily volume + revenue
+    weekly_volume = []
+    for offset in range(6, -1, -1):
+        d = now_date - timedelta(days=offset)
+        d_orders_qs = ProductOrder.objects.filter(created_at__date=d)
+        d_bookings_qs = ServiceBooking.objects.filter(created_at__date=d)
+        d_rev_o = d_orders_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        d_rev_b = d_bookings_qs.filter(payment_status__iexact='PAID').aggregate(s=Sum('total_amount'))['s'] or Decimal('0.00')
+        weekly_volume.append({
+            'label': d.strftime('%a'),
+            'date': d.strftime('%Y-%m-%d'),
+            'revenue': float(d_rev_o + d_rev_b),
+            'orders': d_orders_qs.count(),
+            'bookings': d_bookings_qs.count(),
+        })
+
+    # Category-wise sales & booking volume across product categories and service categories
+    cat_totals = {}
+    for row in OrderItem.objects.filter(product__category__isnull=False).values('product__category__name').annotate(cnt=Count('id')):
+        cname = row['product__category__name']
+        cat_totals[cname] = cat_totals.get(cname, 0) + int(row['cnt'] or 0)
+    for row in ServiceBooking.objects.filter(quick_service__category__isnull=False).values('quick_service__category__name').annotate(cnt=Count('id')):
+        cname = row['quick_service__category__name']
+        cat_totals[cname] = cat_totals.get(cname, 0) + int(row['cnt'] or 0)
+    total_cat_events = sum(cat_totals.values()) or 1
+    category_volume = [
+        {
+            'name': k,
+            'count': v,
+            'percent': round((v / total_cat_events) * 100),
+        }
+        for k, v in sorted(cat_totals.items(), key=lambda x: (-x[1], x[0]))[:6]
+    ]
+
+    completed_bookings = ServiceBooking.objects.filter(status='completed').count()
+    in_progress_bookings = ServiceBooking.objects.filter(status__in=['heading', 'in_progress']).count()
+    assigned_bookings = ServiceBooking.objects.filter(status__in=['assigned', 'accepted']).count()
+    fulfillment_rate = round((completed_bookings / total_service_bookings) * 100) if total_service_bookings > 0 else 0
 
     recent_orders = ProductOrder.objects.select_related('customer', 'delivery_partner').order_by('-created_at')[:8]
     recent_bookings = ServiceBooking.objects.select_related('customer', 'vendor').order_by('-created_at')[:8]
@@ -104,8 +183,25 @@ def super_admin_dashboard(request):
         'total_orders': total_orders,
         'total_service_bookings': total_service_bookings,
         'total_revenue': total_revenue,
-        'ecom_revenue': ecom_revenue,
-        'services_revenue': services_revenue,
+        'ecom_revenue': float(ecom_revenue),
+        'services_revenue': float(services_revenue),
+        'kpi_trends': {
+            'customers_month': new_customers_month,
+            'orders_week': orders_this_week,
+            'bookings_week': bookings_this_week,
+            'revenue_month': revenue_this_month,
+        },
+        'monthly_trend': monthly_trend,
+        'weekly_volume': weekly_volume,
+        'category_volume': category_volume,
+        'service_fulfillment': {
+            'rate': fulfillment_rate,
+            'completed': completed_bookings,
+            'in_progress': in_progress_bookings,
+            'assigned': assigned_bookings,
+            'active_providers': total_providers,
+            'online_providers': online_providers,
+        },
         'total_vendors': total_providers,
         'total_delivery_partners': total_riders,
         'pending_orders_count': pending_orders_count,
