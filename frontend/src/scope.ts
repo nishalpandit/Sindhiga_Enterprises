@@ -40,6 +40,7 @@ export type Field = {
     min?: string;
     multiple?: boolean;
     optional?: boolean;
+    chips?: boolean;
 };
 export type FormSpec = {
     path: string;
@@ -111,6 +112,7 @@ export const forms: FormSpec[] = [
                 name: 'unit',
                 label: 'Unit',
                 type: 'select',
+                chips: true,
                 options: [
                     { value: '1 Unit', label: '1 Unit' },
                     { value: 'Piece', label: 'Piece' },
@@ -124,7 +126,7 @@ export const forms: FormSpec[] = [
                 ],
                 value: '1 Unit',
             },
-            { name: 'status', label: 'Publication status', type: 'select', options: options('active', 'draft', 'out_of_stock'), value: 'active' },
+            { name: 'status', label: 'Publication status', type: 'select', chips: true, options: options('active', 'draft', 'out_of_stock'), value: 'active' },
             { name: 'description', label: 'Description', type: 'textarea' },
             { name: 'main_image', label: 'Main product image', type: 'file', sourceKey: 'image' },
             { name: 'gallery_images', label: 'Gallery images (optional multiple)', type: 'file', multiple: true },
@@ -146,6 +148,7 @@ export const forms: FormSpec[] = [
                 name: 'duration',
                 label: 'Duration',
                 type: 'select',
+                chips: true,
                 options: [
                     { value: '30 mins', label: '30 mins' },
                     { value: '45 mins', label: '45 mins' },
@@ -157,7 +160,7 @@ export const forms: FormSpec[] = [
                 value: '45 mins',
             },
             { name: 'vendor', label: 'Provider', sourceKey: 'vendor_id', type: 'select', source: 'providers' },
-            { name: 'status', label: 'Status', type: 'select', options: options('active', 'paused', 'draft'), value: 'active' },
+            { name: 'status', label: 'Status', type: 'select', chips: true, options: options('active', 'paused', 'draft'), value: 'active' },
             { name: 'gallery_images', label: 'Service images (select one or multiple)', type: 'file', multiple: true },
             { name: 'description', label: 'Description', type: 'textarea' },
             { name: 'locality', label: 'Locality / Service area', optional: true },

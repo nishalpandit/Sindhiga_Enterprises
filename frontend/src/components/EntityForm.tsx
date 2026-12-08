@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Upload, X, Zap } from 'lucide-react';
 import { money, obj, rows, text, write, type Data, type Row } from '../api';
 import type { Field, FormSpec } from '../scope';
 import { href, showToast, titleCase, useData } from '../lib/portal';
@@ -35,6 +35,54 @@ function initial(f: Field, record: Row) {
     return f.type === 'date' ? String(v).slice(0, 10) : String(v);
 }
 
+const SERVICE_PRESETS = [
+    {
+        label: 'Switchboard & MCB Repair',
+        categoryMatch: 'electrical',
+        base_price: '299',
+        duration: '45 mins',
+        description: 'Complete inspection and repair of switchboards, sockets, and tripping MCBs.',
+        inclusions: 'Fault diagnosis\nSwitch / MCB testing\nPost-work safety check',
+        exclusions: 'Replacement spare parts',
+    },
+    {
+        label: 'Split AC Foam Jet Servicing',
+        categoryMatch: 'ac',
+        base_price: '599',
+        duration: '60 mins',
+        description: 'Deep foam-jet cleaning of indoor & outdoor AC units with cooling check.',
+        inclusions: 'Filter & coil foam wash\nDrain pipe flush\nGas pressure & cooling check',
+        exclusions: 'Gas refill & spare parts',
+    },
+    {
+        label: 'Ceiling Fan / Light Install',
+        categoryMatch: 'light',
+        base_price: '249',
+        duration: '30 mins',
+        description: 'Safe installation or replacement of ceiling fan, panel light, or fixture.',
+        inclusions: 'Mounting & wiring connection\nBalancing & speed test',
+        exclusions: 'Fan/light unit & extra wiring',
+    },
+    {
+        label: 'Inverter & Battery Setup',
+        categoryMatch: 'inverter',
+        base_price: '699',
+        duration: '90 mins',
+        description: 'Complete home inverter and battery installation with backup load testing.',
+        inclusions: 'Inverter-battery wiring\nLoad & backup verification',
+        exclusions: 'Inverter, battery & heavy cabling',
+    },
+    {
+        label: 'Plumbing Tap & Pipe Fix',
+        categoryMatch: 'plumb',
+        base_price: '249',
+        duration: '30 mins',
+        description: 'Quick fix for leaking taps, angle valves, and minor pipe joints.',
+        inclusions: 'Leak inspection\nTap/washer replacement',
+        exclusions: 'New fittings & concealed pipe work',
+    },
+];
+
 export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: {
     spec: FormSpec;
     data: Data;
@@ -49,12 +97,39 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
     const isProductForm = spec.path === 'ecom/products';
     const isServiceForm = spec.path === 'services/catalog';
     const hasGalleryForm = isProductForm || isServiceForm;
+    const formRef = useRef<HTMLFormElement>(null);
     const [category, setCategory] = useState(String(record.category_id ?? ''));
     const [subcategory, setSubcategory] = useState(String(record.subcategory_id ?? ''));
     const [priceVal, setPriceVal] = useState(String(record.sale_price ?? ''));
     const [mrpVal, setMrpVal] = useState(String(record.mrp_price ?? ''));
+    const [chipValues, setChipValues] = useState<Record<string, string>>(() => {
+        const init: Record<string, string> = {};
+        spec.fields.forEach(f => {
+            if (f.chips) init[f.name] = String(initial(f, record));
+        });
+        return init;
+    });
     const [filePreviews, setFilePreviews] = useState<Record<string, string[]>>({});
+    const [dragField, setDragField] = useState<string | null>(null);
     const [removeMainImg, setRemoveMainImg] = useState(false);
+
+    const applyServicePreset = (preset: (typeof SERVICE_PRESETS)[number]) => {
+        const form = formRef.current;
+        if (!form) return;
+        const setInput = (name: string, value: string) => {
+            const el = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+            if (el) el.value = value;
+        };
+        setInput('title', preset.label);
+        setInput('base_price', preset.base_price);
+        setInput('description', preset.description);
+        setInput('inclusions', preset.inclusions);
+        setInput('exclusions', preset.exclusions);
+        setChipValues(prev => ({ ...prev, duration: preset.duration, status: 'active' }));
+        const cats = rows(data.categories);
+        const match = cats.find(c => String(c.name ?? '').toLowerCase().includes(preset.categoryMatch));
+        if (match) setCategory(String(match.id));
+    };
 
     useEffect(() => {
         return () => {
@@ -166,6 +241,25 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                                         <option key={o.value} value={o.value}>{titleCase(o.label)}</option>
                                     ))}
                                 </select>
+                            ) : f.chips ? (
+                                <>
+                                    <input type="hidden" name={f.name} value={chipValues[f.name] ?? String(defaultValue)} />
+                                    <div className="chip-group" role="group" aria-label={f.label}>
+                                        {opts.map(o => {
+                                            const activeChip = (chipValues[f.name] ?? String(defaultValue)) === o.value;
+                                            return (
+                                                <button
+                                                    key={o.value}
+                                                    type="button"
+                                                    className={`chip-btn ${activeChip ? 'active' : ''}`}
+                                                    onClick={() => setChipValues(prev => ({ ...prev, [f.name]: o.value }))}
+                                                >
+                                                    {f.options ? o.label : titleCase(o.label)}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </>
                             ) : (
                                 <select
                                     name={f.name}
@@ -183,13 +277,43 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                             <textarea name={f.name} rows={2} defaultValue={String(defaultValue)} />
                         ) : f.type === 'file' ? (
                             <>
-                                <input
-                                    name={f.name}
-                                    type="file"
-                                    accept="image/*"
-                                    multiple={f.multiple}
-                                    onChange={e => handleFileChange(f.name, e.target.files)}
-                                />
+                                <div
+                                    className={`file-dropzone ${dragField === f.name ? 'dragging' : ''}`}
+                                    onDragOver={e => {
+                                        e.preventDefault();
+                                        setDragField(f.name);
+                                    }}
+                                    onDragLeave={() => setDragField(null)}
+                                    onDrop={e => {
+                                        e.preventDefault();
+                                        setDragField(null);
+                                        const dtFiles = e.dataTransfer.files;
+                                        if (dtFiles && dtFiles.length > 0) {
+                                            const inputEl = formRef.current?.elements.namedItem(f.name) as HTMLInputElement | null;
+                                            if (inputEl) {
+                                                const dt = new DataTransfer();
+                                                Array.from(dtFiles).forEach(file => dt.items.add(file));
+                                                inputEl.files = dt.files;
+                                            }
+                                            handleFileChange(f.name, dtFiles);
+                                        }
+                                    }}
+                                >
+                                    <input
+                                        name={f.name}
+                                        type="file"
+                                        accept="image/*"
+                                        multiple={f.multiple}
+                                        className="file-dropzone-input"
+                                        onChange={e => handleFileChange(f.name, e.target.files)}
+                                    />
+                                    <Upload size={15} />
+                                    <span>
+                                        {picked.length > 0
+                                            ? `${picked.length} image${picked.length > 1 ? 's' : ''} selected (click or drop to change)`
+                                            : `Click or drag & drop ${f.multiple ? 'images' : 'image'} here`}
+                                    </span>
+                                </div>
                                 {removeMainImg && !f.multiple && (
                                     <input type="hidden" name="remove_main_image" value="1" />
                                 )}
@@ -282,6 +406,7 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
 
     return (
         <form
+            ref={formRef}
             className="panel edit-form"
             onSubmit={e => {
                 e.preventDefault();
@@ -292,6 +417,23 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                 mutation.mutate(new FormData(e.currentTarget));
             }}
         >
+            {isServiceForm && !record.id && (
+                <div className="quick-presets-bar">
+                    <span className="quick-presets-label"><Zap size={13} /> Quick fill:</span>
+                    <div className="quick-presets-list">
+                        {SERVICE_PRESETS.map(p => (
+                            <button
+                                key={p.label}
+                                type="button"
+                                className="preset-chip"
+                                onClick={() => applyServicePreset(p)}
+                            >
+                                + {p.label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
             {spec.path === 'services/categories' && <input type="hidden" name="service_type" value="quick_service" />}
             {spec.path === 'services/catalog' && (
                 <>
