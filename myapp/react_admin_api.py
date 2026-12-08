@@ -304,7 +304,7 @@ def validate_write(request,handler,kwargs):
             f=request.FILES[key]
             if f.size>10*1024*1024: raise ValidationError('Image must be at most 10 MB.')
             forms.ImageField().clean(f); f.seek(0)
-    for gf in request.FILES.getlist('gallery_images'):
+    for gf in request.FILES.getlist('gallery_images') + request.FILES.getlist('images'):
         if gf.size>10*1024*1024: raise ValidationError('Each gallery image must be at most 10 MB.')
         forms.ImageField().clean(gf); gf.seek(0)
     if handler=='super_admin_customer_edit':

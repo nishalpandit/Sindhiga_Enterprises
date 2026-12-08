@@ -526,8 +526,7 @@ description: Complete switchboard and MCB inspection & repair.
 inclusions: ["Safety check", "MCB testing"]
 exclusions: ["Spare parts cost"]
 status: active
-image: <file>
-gallery_images[]: <file1>, <file2>
+images[]: <file1>, <file2> (supports single or multiple images; first image is used as cover)
 remove_gallery_ids: [3, 4] (optional, for edit)
 response:
 {

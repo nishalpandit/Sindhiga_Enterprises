@@ -3747,8 +3747,17 @@ def vendor_services_api(request, service_id=None):
 
             # Image (from multipart upload or preset URL)
             img_file = request.FILES.get('image') or request.FILES.get('cover_image') or request.FILES.get('file')
+            gal_files = (
+                request.FILES.getlist('images')
+                or request.FILES.getlist('images[]')
+                or request.FILES.getlist('gallery_images')
+                or request.FILES.getlist('gallery_images[]')
+            )
             if img_file:
                 qs_obj.image = img_file
+            elif not qs_obj.image and gal_files:
+                qs_obj.image = gal_files[0]
+                gal_files = gal_files[1:]
             image_preset = data.get('image_preset') or data.get('image_url')
             if image_preset:
                 qs_obj.image_url = image_preset
@@ -3764,7 +3773,6 @@ def vendor_services_api(request, service_id=None):
                 clean_ids = [int(x) for x in remove_ids if str(x).isdigit()]
                 if clean_ids:
                     qs_obj.gallery_images.filter(id__in=clean_ids).delete()
-            gal_files = request.FILES.getlist('gallery_images') or request.FILES.getlist('gallery_images[]') or request.FILES.getlist('images')
             if gal_files:
                 next_order = qs_obj.gallery_images.count()
                 for offset, gf in enumerate(gal_files):
@@ -3886,8 +3894,17 @@ def vendor_services_api(request, service_id=None):
                 image_url=image_url_val
             )
             
-            # Save uploaded image file from multipart form-data
+            # Save uploaded image file(s) from multipart form-data
             img_file = request.FILES.get('image') or request.FILES.get('cover_image') or request.FILES.get('file')
+            gal_files = (
+                request.FILES.getlist('images')
+                or request.FILES.getlist('images[]')
+                or request.FILES.getlist('gallery_images')
+                or request.FILES.getlist('gallery_images[]')
+            )
+            if not img_file and gal_files:
+                img_file = gal_files[0]
+                gal_files = gal_files[1:]
             if img_file:
                 qs.image = img_file
                 qs.save()
@@ -3897,14 +3914,6 @@ def vendor_services_api(request, service_id=None):
                 qs.save(update_fields=['image_url'])
 
             from .models import QuickServiceImage
-            remove_ids = data.get('remove_gallery_ids')
-            if hasattr(request, 'POST') and request.POST.getlist('remove_gallery_ids'):
-                remove_ids = request.POST.getlist('remove_gallery_ids')
-            if isinstance(remove_ids, list):
-                clean_ids = [int(x) for x in remove_ids if str(x).isdigit()]
-                if clean_ids:
-                    qs_obj.gallery_images.filter(id__in=clean_ids).delete()
-            gal_files = request.FILES.getlist('gallery_images') or request.FILES.getlist('gallery_images[]') or request.FILES.getlist('images')
             for idx, gf in enumerate(gal_files):
                 QuickServiceImage.objects.create(service=qs, image=gf, order=idx)
 

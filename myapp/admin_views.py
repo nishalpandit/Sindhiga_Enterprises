@@ -875,6 +875,10 @@ def super_admin_service_catalog_create(request):
         exclusions = _parse_service_list(request.POST.get('exclusions'))
         service_packages = _parse_service_packages(request.POST.get('service_packages'))
         image = request.FILES.get('main_image') or request.FILES.get('image')
+        gal_files = request.FILES.getlist('gallery_images') or request.FILES.getlist('images')
+        if not image and gal_files:
+            image = gal_files[0]
+            gal_files = gal_files[1:]
         image_url = (request.POST.get('image_url') or '').strip() or None
 
         if not title:
@@ -906,7 +910,7 @@ def super_admin_service_catalog_create(request):
             image=image,
             image_url=image_url,
         )
-        for idx, gal_file in enumerate(request.FILES.getlist('gallery_images')):
+        for idx, gal_file in enumerate(gal_files):
             QuickServiceImage.objects.create(service=svc, image=gal_file, order=idx)
         messages.success(request, f'Service "{title}" added to catalog.')
         return redirect('super_admin_service_catalog')
@@ -962,18 +966,23 @@ def super_admin_service_catalog_edit(request, service_id):
             service.service_packages = _parse_service_packages(request.POST.get('service_packages'))
         if 'image_url' in request.POST:
             service.image_url = (request.POST.get('image_url') or '').strip() or None
-        if request.POST.get('remove_main_image') in ('1', 'true', 'on') and not (request.FILES.get('main_image') or request.FILES.get('image')):
-            service.image = None
+        remove_main = request.POST.get('remove_main_image') in ('1', 'true', 'on')
         new_main = request.FILES.get('main_image') or request.FILES.get('image')
+        gal_files = request.FILES.getlist('gallery_images') or request.FILES.getlist('images')
+        if remove_main and not new_main:
+            service.image = None
         if new_main:
             service.image = new_main
+        elif not service.image and gal_files:
+            service.image = gal_files[0]
+            gal_files = gal_files[1:]
         service.save()
 
         remove_ids = [x for x in request.POST.getlist('remove_gallery_ids') if str(x).isdigit()]
         if remove_ids:
             service.gallery_images.filter(id__in=remove_ids).delete()
         next_order = (service.gallery_images.aggregate(mx=Max('order')).get('mx') or 0) + 1
-        for offset, gal_file in enumerate(request.FILES.getlist('gallery_images')):
+        for offset, gal_file in enumerate(gal_files):
             QuickServiceImage.objects.create(service=service, image=gal_file, order=next_order + offset)
 
         messages.success(request, f'Service "{service.title}" updated.')

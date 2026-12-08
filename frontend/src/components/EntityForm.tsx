@@ -117,9 +117,15 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                         .filter(r => f.name !== 'subcategory' || !category || String(r.category_id) === category)
                         .map(r => ({ value: String(r.id), label: text(r.name ?? r.title ?? r.username) }));
                     const picked = filePreviews[f.name] ?? [];
+                    const hasSeparateMainField = spec.fields.some(sf => sf.name === 'main_image' || sf.name === 'image');
                     const existingGallery = hasGalleryForm && f.name === 'gallery_images' ? rows(record.gallery_images) : [];
                     const existingMainUrl =
                         !f.multiple && !removeMainImg && typeof record.image === 'string' && record.image
+                            ? record.image
+                            : null;
+                    const unbundledMainUrl =
+                        f.name === 'gallery_images' && !hasSeparateMainField && typeof record.image === 'string' && record.image &&
+                        !existingGallery.some(g => String(g.url) === record.image)
                             ? record.image
                             : null;
 
@@ -220,8 +226,17 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                                                     )}
                                                 </div>
                                             )}
-                                            {existingGallery.length > 0 && (
+                                            {(existingGallery.length > 0 || unbundledMainUrl) && (
                                                 <div className="gallery-edit-grid">
+                                                    {unbundledMainUrl && (
+                                                        <label className="gallery-edit-item">
+                                                            <img src={unbundledMainUrl} alt="Cover item" className="gallery-edit-thumb" />
+                                                            <span className="gallery-remove-check">
+                                                                <input type="checkbox" name="remove_main_image" value="1" />
+                                                                Remove
+                                                            </span>
+                                                        </label>
+                                                    )}
                                                     {existingGallery.map(g => (
                                                         <label key={String(g.id)} className="gallery-edit-item">
                                                             <img src={String(g.url)} alt="Gallery item" className="gallery-edit-thumb" />
