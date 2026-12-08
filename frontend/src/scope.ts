@@ -163,8 +163,6 @@ export const forms: FormSpec[] = [
             { name: 'status', label: 'Status', type: 'select', chips: true, options: options('active', 'paused', 'draft'), value: 'active' },
             { name: 'gallery_images', label: 'Service images (select one or multiple)', type: 'file', multiple: true },
             { name: 'description', label: 'Description', type: 'textarea' },
-            { name: 'locality', label: 'Locality / Service area', optional: true },
-            { name: 'service_radius_km', label: 'Service radius (km)', type: 'number', step: '0.5', min: '0', value: '10', optional: true },
             { name: 'tags', label: 'Tags / Keywords', optional: true },
             { name: 'inclusions', label: 'Inclusions (comma or line separated)', type: 'textarea', optional: true },
             { name: 'exclusions', label: 'Exclusions (comma or line separated)', type: 'textarea', optional: true },
