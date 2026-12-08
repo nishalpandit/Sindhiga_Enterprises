@@ -183,7 +183,7 @@ export function OrderDetail() {
                         {canPack && <Action path={`ecom/orders/${id}/pack`} label="Mark Packed" />}
                         {canAssign && (
                             <DispatchAction
-                                path={`delivery/assign/${id}/`}
+                                path={`delivery/assignments/${id}/`}
                                 field="partner_id"
                                 candidates={riders}
                                 idKey="user_id"
@@ -283,7 +283,7 @@ export function OrderDetail() {
                         {canAssign && (
                             <div className="ord-dispatch-box">
                                 <DispatchAction
-                                    path={`delivery/assign/${id}/`}
+                                    path={`delivery/assignments/${id}/`}
                                     field="partner_id"
                                     candidates={riders}
                                     idKey="user_id"

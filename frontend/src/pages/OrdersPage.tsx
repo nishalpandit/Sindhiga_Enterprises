@@ -283,7 +283,7 @@ export function OrdersPage() {
                                                         quickAssignId === orderId ? (
                                                             <div className="ord-quick-assign">
                                                                 <DispatchAction
-                                                                    path={`delivery/assign/${orderId}/`}
+                                                                    path={`delivery/assignments/${orderId}/`}
                                                                     field="partner_id"
                                                                     candidates={riders}
                                                                     idKey="user_id"
