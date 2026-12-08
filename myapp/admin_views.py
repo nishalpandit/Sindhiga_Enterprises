@@ -985,20 +985,63 @@ def super_admin_service_catalog(request):
     """Services catalog and pricing management."""
     q = request.GET.get('q', '').strip()
     cat_id = request.GET.get('category', '').strip()
+    status_filter = request.GET.get('status', '').strip().lower()
 
-    services_qs = QuickService.objects.select_related('category', 'vendor').prefetch_related('gallery_images').order_by('title')
+    all_svcs = QuickService.objects.all()
+    catalog_summary = {
+        'all': all_svcs.count(),
+        'active': all_svcs.filter(status='active').count(),
+        'paused': all_svcs.filter(status='paused').count(),
+        'draft': all_svcs.filter(status='draft').count(),
+    }
+
+    services_qs = (
+        QuickService.objects.select_related('category', 'vendor', 'vendor__vendor_profile')
+        .prefetch_related('gallery_images')
+        .annotate(bookings_count=Count('bookings'))
+        .order_by('title')
+    )
     if q:
-        services_qs = services_qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
+        services_qs = services_qs.filter(
+            Q(title__icontains=q)
+            | Q(description__icontains=q)
+            | Q(category__name__icontains=q)
+            | Q(vendor__first_name__icontains=q)
+            | Q(vendor__last_name__icontains=q)
+        )
     if cat_id:
         services_qs = services_qs.filter(category_id=cat_id)
+    if status_filter in ('active', 'paused', 'draft'):
+        services_qs = services_qs.filter(status=status_filter)
 
-    categories = Category.objects.all().order_by('name')
+    if request.GET.get('export') == 'csv':
+        resp = HttpResponse(content_type='text/csv')
+        resp['Content-Disposition'] = 'attachment; filename="service_catalog_export.csv"'
+        writer = csv.writer(resp)
+        writer.writerow(['ID', 'Title', 'Category', 'Provider', 'Base Price', 'Duration', 'Bookings', 'Status'])
+        for s in services_qs:
+            p_name = (s.vendor.get_full_name() or s.vendor.username) if s.vendor else 'Unassigned'
+            writer.writerow([
+                s.id,
+                s.title,
+                s.category.name if s.category else '',
+                p_name,
+                f'{s.base_price:.2f}',
+                s.duration or '45 mins',
+                s.bookings_count,
+                s.status,
+            ])
+        return resp
+
+    categories = Category.objects.exclude(service_type='job').order_by('name')
     services = Paginator(services_qs, 10).get_page(request.GET.get('page'))
     return render(request, 'superadmin/service_catalog.html', {
         'services': services,
         'categories': categories,
         'q': q,
-        'selected_category': cat_id
+        'selected_category': cat_id,
+        'status_filter': status_filter,
+        'catalog_summary': catalog_summary,
     })
 
 

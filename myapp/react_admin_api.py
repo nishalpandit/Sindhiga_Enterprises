@@ -76,7 +76,7 @@ CONTEXT={
  'ecom_products':'products categories q selected_category stock_status status_filter total_count inventory_summary','ecom_product_form':'mode product categories subcategories',
  'ecom_orders':'orders status_filter q total_count order_summary available_riders','ecom_order_detail':'order items available_riders',
  'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns return_summary status_filter q',
- 'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category',
+ 'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category status_filter catalog_summary',
  'service_catalog_form':'mode service categories providers','service_providers':'providers q status_filter',
  'service_bookings':'bookings status_filter q booking_summary available_providers','service_booking_detail':'booking available_providers','service_time_slots':'slots','service_time_slot_form':'mode slot',
  'delivery_partners':'partners q status_filter','delivery_assignments':'orders riders','delivery_tracking':'deliveries',
@@ -163,6 +163,11 @@ def serialize(obj):
         if kind=='Product': result['subcategory_name']=obj.subcategory.name if obj.subcategory_id else None
         if kind=='QuickService':
             result['provider']=name(obj.vendor)
+            vp=getattr(obj.vendor,'vendor_profile',None) if obj.vendor_id else None
+            vp_img=(vp.image or vp.profile_image) if vp else None
+            result['provider_image']=vp_img.url if (vp_img and getattr(vp_img,'name','')) else None
+            result['provider_rating']=float(vp.rating) if (vp and vp.rating is not None) else None
+            result['bookings_count']=getattr(obj,'bookings_count',None) if hasattr(obj,'bookings_count') else obj.bookings.count()
             imgs=[]
             if obj.image: imgs.append(obj.image.url)
             if obj.image_url and obj.image_url not in imgs: imgs.append(obj.image_url)
