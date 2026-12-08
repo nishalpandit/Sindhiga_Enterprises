@@ -1084,3 +1084,160 @@ class CustomerFlowchartAPITests(TestCase):
     def _token_for(self, user):
         from .Api_views import _get_or_create_auth_token
         return _get_or_create_auth_token(user)
+
+    def test_vendor_ecommerce_management_api(self):
+        from .models import OrderItem, ReturnRequest
+
+        vendor_user = User.objects.create_user(
+            username='vendor_ecom_1',
+            password='pass',
+            role='VENDOR',
+            first_name='Ramesh',
+            last_name='Elec',
+        )
+        other_vendor = User.objects.create_user(
+            username='vendor_ecom_2',
+            password='pass',
+            role='VENDOR',
+        )
+        v1_headers = {'HTTP_AUTHORIZATION': f'Bearer {self._token_for(vendor_user)}'}
+        v2_headers = {'HTTP_AUTHORIZATION': f'Bearer {self._token_for(other_vendor)}'}
+
+        sub = ProductSubCategory.objects.create(
+            category=self.pcat,
+            name='LED Bulbs',
+            slug='led-bulbs',
+        )
+        tiny_png = (
+            b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
+            b'\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00'
+            b'\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82'
+        )
+
+        # Categories endpoint: no image field, includes subcategories & unit_options
+        cat_res = self.client.get('/api/vendor/ecom/categories/', **v1_headers)
+        self.assertEqual(cat_res.status_code, 200)
+        cat_json = cat_res.json()
+        self.assertTrue(len(cat_json['categories']) >= 1)
+        self.assertNotIn('image', cat_json['categories'][0])
+        self.assertIn('Box', cat_json['unit_options'])
+
+        with tempfile.TemporaryDirectory() as tmp_media, override_settings(MEDIA_ROOT=tmp_media):
+            # Reject invalid unit and invalid MRP
+            bad_unit = self.client.post(
+                '/api/vendor/ecom/products/',
+                {
+                    'title': 'Bad Unit Bulb',
+                    'category_id': self.pcat.id,
+                    'sale_price': '100',
+                    'stock_quantity': '5',
+                    'unit': 'InvalidUnit',
+                },
+                **v1_headers,
+            )
+            self.assertEqual(bad_unit.status_code, 400)
+
+            bad_mrp = self.client.post(
+                '/api/vendor/ecom/products/',
+                {
+                    'title': 'Bad MRP Bulb',
+                    'category_id': self.pcat.id,
+                    'sale_price': '200',
+                    'mrp_price': '150',
+                    'stock_quantity': '5',
+                    'unit': 'Piece',
+                },
+                **v1_headers,
+            )
+            self.assertEqual(bad_mrp.status_code, 400)
+
+            # Create product with auto-generated SKU and single multi-image field images[]
+            create_res = self.client.post(
+                '/api/vendor/ecom/products/',
+                {
+                    'title': 'Philips 12W LED Bulb',
+                    'category_id': self.pcat.id,
+                    'subcategory_id': sub.id,
+                    'sale_price': '150.00',
+                    'mrp_price': '200.00',
+                    'stock_quantity': '20',
+                    'unit': 'Pack',
+                    'description': 'Warm white 12W LED bulb.',
+                    'images': [
+                        SimpleUploadedFile('p1.png', tiny_png, content_type='image/png'),
+                        SimpleUploadedFile('p2.png', tiny_png, content_type='image/png'),
+                    ],
+                },
+                **v1_headers,
+            )
+            self.assertEqual(create_res.status_code, 201, create_res.content)
+            prod = create_res.json()['product']
+            self.assertTrue(prod['sku'].startswith('SKU-'))
+            self.assertEqual(prod['unit'], 'Pack')
+            self.assertEqual(len(prod['images']), 2)
+            self.assertEqual(len(prod['gallery_images']), 1)
+
+            # Cross-vendor isolation: vendor 2 cannot view or edit vendor 1's product
+            self.assertEqual(self.client.get(f"/api/vendor/ecom/products/{prod['id']}/", **v2_headers).status_code, 404)
+            self.assertEqual(self.client.delete(f"/api/vendor/ecom/products/{prod['id']}/", **v2_headers).status_code, 404)
+
+            # Quick stock update
+            stock_res = self.client.post(
+                f"/api/vendor/ecom/products/{prod['id']}/stock/",
+                {'stock_quantity': '35'},
+                **v1_headers,
+            )
+            self.assertEqual(stock_res.status_code, 200)
+            self.assertEqual(stock_res.json()['product']['stock_quantity'], 35)
+
+            # Edit product and remove gallery image
+            gal_id = prod['gallery_images'][0]['id']
+            edit_res = self.client.post(
+                f"/api/vendor/ecom/products/{prod['id']}/",
+                {
+                    'title': 'Philips 12W LED Bulb Updated',
+                    'remove_gallery_ids': [str(gal_id)],
+                },
+                **v1_headers,
+            )
+            self.assertEqual(edit_res.status_code, 200, edit_res.content)
+            self.assertEqual(len(edit_res.json()['product']['images']), 1)
+
+            # Order & Return visibility and pack action
+            prod_obj = Product.objects.get(id=prod['id'])
+            cust = User.objects.create_user(username='ecom_cust_v', password='pass', role='CUSTOMER')
+            order = ProductOrder.objects.create(
+                order_number='ORD-VTEST-01',
+                customer=cust,
+                customer_name='Test Cust',
+                customer_phone='9999999999',
+                delivery_address_text='MG Road',
+                items_subtotal=Decimal('300.00'),
+                total_amount=Decimal('300.00'),
+            )
+            OrderItem.objects.create(
+                order=order,
+                product=prod_obj,
+                product_title=prod_obj.title,
+                unit_price=Decimal('150.00'),
+                quantity=2,
+                total_price=Decimal('300.00'),
+            )
+            ReturnRequest.objects.create(
+                order=order,
+                customer=cust,
+                reason='Wrong wattage',
+                refund_amount=Decimal('150.00'),
+            )
+
+            orders_res = self.client.get('/api/vendor/ecom/orders/', **v1_headers)
+            self.assertEqual(orders_res.status_code, 200)
+            self.assertEqual(orders_res.json()['count'], 1)
+
+            pack_res = self.client.post(f"/api/vendor/ecom/orders/{order.id}/", {'action': 'pack'}, **v1_headers)
+            self.assertEqual(pack_res.status_code, 200)
+            self.assertEqual(pack_res.json()['order']['order_status'], 'PACKED')
+
+            ret_res = self.client.get('/api/vendor/ecom/returns/', **v1_headers)
+            self.assertEqual(ret_res.status_code, 200)
+            self.assertEqual(ret_res.json()['count'], 1)
