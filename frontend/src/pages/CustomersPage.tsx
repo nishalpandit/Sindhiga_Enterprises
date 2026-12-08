@@ -8,8 +8,6 @@ import {
     Pencil,
     RefreshCw,
     Search,
-    Star,
-    UserPlus,
     Users,
 } from 'lucide-react';
 import { obj, rows, text, type Row } from '../api';
@@ -49,10 +47,8 @@ export function CustomersPage() {
     const data = q.data ?? {};
     const summary = obj(data.customer_summary);
     const list = rows(data.customers);
-    const cityList = Array.isArray(data.cities) ? data.cities.map(String) : [];
 
     const activeStatus = params.status ?? '';
-    const activeCity = params.city ?? '';
 
     const updateParams = (nextObj: Record<string, string>) => {
         const cleaned = Object.fromEntries(Object.entries(nextObj).filter(([, v]) => v !== ''));
@@ -92,22 +88,6 @@ export function CustomersPage() {
             icon: <Ban size={17} />,
             tone: 'slate',
         },
-        {
-            key: 'vip',
-            label: 'VIP Buyers',
-            sub: 'High-value customers',
-            count: Number(summary.vip ?? 0),
-            icon: <Star size={17} />,
-            tone: 'amber',
-        },
-        {
-            key: 'new_month',
-            label: 'New This Month',
-            sub: 'Newly joined',
-            count: Number(summary.new_month ?? 0),
-            icon: <UserPlus size={17} />,
-            tone: 'blue',
-        },
     ];
 
     const exportHref = `/api/admin/portal/customers/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`;
@@ -131,8 +111,8 @@ export function CustomersPage() {
                 </div>
             </div>
 
-            {/* 5 Status KPI Cards */}
-            <div className="ret-kpi-strip">
+            {/* 3 Status KPI Cards */}
+            <div className="cust-kpi-strip">
                 {kpiCards.map(card => {
                     const isActive = activeStatus === card.key;
                     return (
@@ -209,30 +189,7 @@ export function CustomersPage() {
                             >
                                 Blocked ({Number(summary.blocked ?? 0)})
                             </button>
-                            <button
-                                type="button"
-                                className={`ord-pill ${activeStatus === 'vip' ? 'active' : ''}`}
-                                onClick={() => setFilter('status', 'vip')}
-                            >
-                                VIP ({Number(summary.vip ?? 0)})
-                            </button>
                         </div>
-                    </div>
-
-                    <div className="cust-filter-right">
-                        <select
-                            aria-label="Filter by Location"
-                            className="cust-loc-select"
-                            value={activeCity}
-                            onChange={e => setFilter('city', e.target.value)}
-                        >
-                            <option value="">All Locations</option>
-                            {cityList.map(city => (
-                                <option key={city} value={city}>
-                                    {city}
-                                </option>
-                            ))}
-                        </select>
                     </div>
                 </div>
 

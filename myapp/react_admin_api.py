@@ -71,7 +71,7 @@ FIELDS={
 }
 CONTEXT={
  'dashboard':'total_customers total_orders total_service_bookings total_revenue ecom_revenue services_revenue kpi_trends monthly_trend weekly_volume custom_trend start_date end_date category_volume service_fulfillment',
- 'customers':'customers q status_filter city_filter cities customer_summary total_count', 'customer_detail':'customer addresses orders bookings', 'customer_form':'mode customer',
+ 'customers':'customers q status_filter customer_summary total_count', 'customer_detail':'customer addresses orders bookings', 'customer_form':'mode customer',
  'ecom_categories':'categories','ecom_category_form':'mode category', 'ecom_subcategory_form':'mode sub categories',
  'ecom_products':'products categories q selected_category stock_status status_filter total_count inventory_summary','ecom_product_form':'mode product categories subcategories',
  'ecom_orders':'orders status_filter q total_count order_summary available_riders','ecom_order_detail':'order items available_riders',

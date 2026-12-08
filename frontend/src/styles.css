@@ -1317,6 +1317,7 @@ tbody tr:hover { background: #fafbfd; }
 }
 
 /* Customer Management & Detail */
+.cust-kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .cust-kpi-card { align-items: stretch; }
 .cust-kpi-copy { display: flex; flex-direction: column; gap: 2px; text-align: left; }
 .cust-kpi-sub { font-size: 11.5px; color: #7a6b70; font-weight: 450; }
@@ -1495,5 +1496,6 @@ tbody tr:hover { background: #fafbfd; }
     .cust-detail-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
+    .cust-kpi-strip { grid-template-columns: 1fr; }
     .cust-info-grid { grid-template-columns: 1fr; }
 }
