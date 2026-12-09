@@ -237,14 +237,14 @@ def customer_profile_api(request):
         if 'last_name' in data:
             user.last_name = str(data.get('last_name', '')).strip()
         if 'email' in data:
-            email = str(data.get('email', '')).strip()
+            email = str(data.get('email') or '').strip()
             if email and User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
                 return JsonResponse({'status': 'error', 'message': f"Email '{email}' is already registered."}, status=400)
             user.email = email
         user.save(update_fields=['first_name', 'last_name', 'email'])
 
-        if 'phone_number' in data or 'mobile' in data:
-            raw_phone = str(data.get('phone_number') or data.get('mobile') or '').strip()
+        if 'phone_number' in data or 'mobile' in data or 'phone' in data:
+            raw_phone = str(data.get('phone_number') or data.get('mobile') or data.get('phone') or '').strip()
             if raw_phone:
                 norm = _normalize_phone(raw_phone)
                 if len(norm) != 10:

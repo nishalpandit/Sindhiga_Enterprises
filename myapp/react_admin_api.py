@@ -583,3 +583,614 @@ def endpoint(view, handler):
         except (InvalidOperation,ValueError,TypeError): return error('Invalid request. Check required fields and values.',400)
         except IntegrityError: return error('Duplicate or related record prevents this operation.',409)
     return wrapped
+
+
+def _portal_guard(request, allowed_methods):
+    if not allowed(request.user):
+        return error('Superuser preview access required.', 403)
+    if request.method not in allowed_methods:
+        return error('Method not allowed.', 405)
+    return None
+
+
+def _recompute_product_rating(product):
+    from django.db.models import Avg, Count
+    if not product:
+        return
+    agg = product.reviews.aggregate(avg=Avg('rating'), count=Count('id'))
+    cnt = int(agg['count'] or 0)
+    product.rating = Decimal(str(round(agg['avg'], 1))) if agg['avg'] is not None else Decimal('0.0')
+    product.reviews_count = cnt
+    product.save(update_fields=['rating', 'reviews_count'])
+
+
+def _recompute_vendor_rating(vendor):
+    from django.db.models import Avg
+    if not vendor:
+        return
+    profile = getattr(vendor, 'vendor_profile', None)
+    if not profile:
+        return
+    avg = m.ServiceReview.objects.filter(vendor=vendor, status='published').aggregate(avg=Avg('rating'))['avg']
+    profile.rating = Decimal(str(round(avg, 1))) if avg is not None else Decimal('0.0')
+    profile.save(update_fields=['rating'])
+
+
+# ── Support Tickets, Feedback & Complaints Portal APIs ────────────────────────
+
+def _serialize_portal_ticket(ticket, include_thread=False):
+    cust = ticket.customer
+    prof = getattr(cust, 'user_profile', None) if cust else None
+    out = {
+        'id': ticket.id,
+        'ticket_number': ticket.ticket_number,
+        'ticket_type': ticket.ticket_type,
+        'ticket_type_display': ticket.get_ticket_type_display(),
+        'category': ticket.category,
+        'category_display': ticket.get_category_display(),
+        'customer_id': ticket.customer_id,
+        'customer_name': name(cust) if cust else 'Customer',
+        'customer_email': getattr(cust, 'email', '') or '',
+        'customer_phone': getattr(prof, 'phone_number', '') or '',
+        'order_id': ticket.order_id,
+        'order_number': ticket.order.order_number if ticket.order else None,
+        'booking_id': ticket.booking_id,
+        'booking_number': ticket.booking.booking_number if ticket.booking else None,
+        'subject': ticket.subject,
+        'message': ticket.message,
+        'rating': ticket.rating,
+        'attachment': ticket.attachment.url if (ticket.attachment and getattr(ticket.attachment, 'name', '')) else None,
+        'status': ticket.status,
+        'status_display': ticket.get_status_display(),
+        'admin_response': ticket.admin_response or '',
+        'resolved_by': name(ticket.resolved_by) if ticket.resolved_by else None,
+        'resolved_at': ticket.resolved_at,
+        'created_at': ticket.created_at,
+        'updated_at': ticket.updated_at,
+    }
+    if include_thread:
+        out['thread'] = [
+            {
+                'id': msg.id,
+                'sender_id': msg.sender_id,
+                'sender_name': name(msg.sender),
+                'sender_role': msg.sender.role,
+                'message': msg.message,
+                'attachment': msg.attachment.url if (msg.attachment and getattr(msg.attachment, 'name', '')) else None,
+                'created_at': msg.created_at,
+            }
+            for msg in ticket.messages.select_related('sender').all()
+        ]
+    return out
+
+
+@never_cache
+@csrf_protect
+def portal_support_tickets(request):
+    from django.db.models import Q
+    guard = _portal_guard(request, ('GET',))
+    if guard:
+        return guard
+
+    base_qs = m.SupportFeedbackTicket.objects.select_related(
+        'customer', 'customer__user_profile', 'order', 'booking', 'resolved_by'
+    )
+    summary = {
+        'all': base_qs.count(),
+        'open': base_qs.filter(status='open').count(),
+        'in_progress': base_qs.filter(status='in_progress').count(),
+        'resolved': base_qs.filter(status__in=['resolved', 'closed']).count(),
+        'support': base_qs.filter(ticket_type='support').count(),
+        'complaint': base_qs.filter(ticket_type='complaint').count(),
+        'feedback': base_qs.filter(ticket_type='feedback').count(),
+    }
+
+    qs = base_qs
+    ticket_type = (request.GET.get('ticket_type') or '').strip().lower()
+    if ticket_type in ('support', 'complaint', 'feedback'):
+        qs = qs.filter(ticket_type=ticket_type)
+
+    status_filter = (request.GET.get('status') or '').strip().lower()
+    if status_filter in ('open', 'in_progress', 'resolved', 'closed'):
+        qs = qs.filter(status=status_filter)
+
+    q_text = (request.GET.get('q') or '').strip()
+    if q_text:
+        qs = qs.filter(
+            Q(ticket_number__icontains=q_text)
+            | Q(subject__icontains=q_text)
+            | Q(message__icontains=q_text)
+            | Q(customer__first_name__icontains=q_text)
+            | Q(customer__last_name__icontains=q_text)
+            | Q(customer__username__icontains=q_text)
+            | Q(customer__email__icontains=q_text)
+            | Q(customer__user_profile__phone_number__icontains=q_text)
+        )
+
+    page_obj = Paginator(qs.order_by('-created_at'), 12).get_page(request.GET.get('page'))
+    return JsonResponse({
+        'status': 'success',
+        'data': {
+            'summary': summary,
+            'tickets': {
+                'items': [_serialize_portal_ticket(t) for t in page_obj.object_list],
+                'page': page_obj.number,
+                'pages': page_obj.paginator.num_pages,
+                'total': page_obj.paginator.count,
+            },
+            'type_filter': ticket_type,
+            'status_filter': status_filter,
+            'q': q_text,
+        },
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_support_ticket_detail(request, ticket_number):
+    guard = _portal_guard(request, ('GET',))
+    if guard:
+        return guard
+
+    ticket = m.SupportFeedbackTicket.objects.select_related(
+        'customer', 'customer__user_profile', 'order', 'booking', 'resolved_by'
+    ).filter(ticket_number__iexact=str(ticket_number).strip()).first()
+    if not ticket:
+        return error('Ticket not found.', 404)
+
+    return JsonResponse({
+        'status': 'success',
+        'data': {'ticket': _serialize_portal_ticket(ticket, include_thread=True)},
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_support_ticket_respond(request, ticket_number):
+    from django.utils import timezone
+    from .customer_services import notify_customer
+
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+
+    with transaction.atomic():
+        ticket = m.SupportFeedbackTicket.objects.select_for_update().select_related('customer').filter(
+            ticket_number__iexact=str(ticket_number).strip()
+        ).first()
+        if not ticket:
+            return error('Ticket not found.', 404)
+
+        new_status = (request.POST.get('status') or ticket.status).strip().lower()
+        if new_status not in ('open', 'in_progress', 'resolved', 'closed'):
+            return error('Invalid ticket status.', 400)
+
+        admin_response = (request.POST.get('admin_response') or request.POST.get('message') or '').strip()
+        if not admin_response and new_status == ticket.status:
+            return error('Provide a response message or update the ticket status.', 400)
+
+        ticket.status = new_status
+        if admin_response:
+            ticket.admin_response = admin_response
+            m.SupportTicketMessage.objects.create(ticket=ticket, sender=request.user, message=admin_response)
+        if new_status in ('resolved', 'closed'):
+            ticket.resolved_by = request.user
+            ticket.resolved_at = timezone.now()
+        else:
+            ticket.resolved_by = None
+            ticket.resolved_at = None
+        ticket.save()
+
+        notify_customer(
+            user=ticket.customer,
+            title=f'Support Update: {ticket.ticket_number}',
+            message=admin_response or f'Your ticket status is now {ticket.get_status_display()}.',
+            notification_type='support',
+            reference_id=ticket.ticket_number,
+            data={'ticket_number': ticket.ticket_number, 'status': ticket.status},
+        )
+
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Ticket {ticket.ticket_number} updated ({ticket.get_status_display()}).',
+        'data': {'ticket': _serialize_portal_ticket(ticket, include_thread=True)},
+    })
+
+
+# ── Promotional Banners Portal APIs ───────────────────────────────────────────
+
+def _serialize_portal_banner(banner):
+    img_url = ''
+    if banner.image and getattr(banner.image, 'name', ''):
+        img_url = banner.image.url
+    elif banner.image_url:
+        img_url = banner.image_url
+    return {
+        'id': banner.id,
+        'title': banner.title,
+        'subtitle': banner.subtitle or '',
+        'badge_text': banner.badge_text or '',
+        'banner_type': banner.banner_type,
+        'banner_type_display': banner.get_banner_type_display(),
+        'image': img_url,
+        'image_url': banner.image_url or '',
+        'target_type': banner.target_type,
+        'target_id': banner.target_id,
+        'coupon_id': banner.coupon_id,
+        'coupon_code': banner.coupon.code if banner.coupon else None,
+        'order': banner.order,
+        'is_active': banner.is_active,
+        'valid_from': banner.valid_from,
+        'valid_until': banner.valid_until.strftime('%Y-%m-%d') if banner.valid_until else '',
+        'created_at': banner.created_at,
+    }
+
+
+def _apply_banner_form(request, banner=None):
+    from django.utils import timezone
+    title = (request.POST.get('title') or '').strip()
+    if not title:
+        raise ValidationError('Banner title is required.')
+
+    banner_type = (request.POST.get('banner_type') or 'general').strip().lower()
+    if banner_type not in ('general', 'ecommerce', 'service'):
+        raise ValidationError('Invalid banner type.')
+
+    target_type = (request.POST.get('target_type') or 'none').strip().lower()
+    if target_type not in ('none', 'category', 'product', 'service_category', 'service', 'coupon'):
+        raise ValidationError('Invalid target type.')
+
+    target_id_raw = (request.POST.get('target_id') or '').strip()
+    target_id = None
+    if target_id_raw:
+        try:
+            target_id = int(target_id_raw)
+        except ValueError:
+            raise ValidationError('Target ID must be a number.')
+
+    coupon_obj = None
+    coupon_id_raw = (request.POST.get('coupon_id') or '').strip()
+    if coupon_id_raw:
+        coupon_obj = m.Coupon.objects.filter(pk=coupon_id_raw).first()
+        if not coupon_obj:
+            raise ValidationError('Selected coupon was not found.')
+
+    order_raw = (request.POST.get('order') or '0').strip()
+    try:
+        order_val = max(0, int(order_raw))
+    except ValueError:
+        raise ValidationError('Sort order must be a non-negative integer.')
+
+    valid_until = None
+    valid_until_raw = (request.POST.get('valid_until') or '').strip()
+    if valid_until_raw:
+        parsed_date = forms.DateField().clean(valid_until_raw)
+        valid_until = timezone.datetime.combine(parsed_date, timezone.datetime.max.time().replace(microsecond=0))
+
+    if 'image' in request.FILES:
+        f = request.FILES['image']
+        if f.size > 10 * 1024 * 1024:
+            raise ValidationError('Banner image must be at most 10 MB.')
+        forms.ImageField().clean(f)
+        f.seek(0)
+
+    obj_b = banner or m.PromotionalBanner()
+    obj_b.title = title
+    obj_b.subtitle = (request.POST.get('subtitle') or '').strip()
+    obj_b.badge_text = (request.POST.get('badge_text') or '').strip()
+    obj_b.banner_type = banner_type
+    obj_b.target_type = target_type
+    obj_b.target_id = target_id
+    obj_b.coupon = coupon_obj
+    obj_b.order = order_val
+    obj_b.valid_until = valid_until
+    obj_b.is_active = str(request.POST.get('is_active', '')).lower() in ('on', 'true', '1', 'yes')
+    if 'image_url' in request.POST:
+        obj_b.image_url = (request.POST.get('image_url') or '').strip()
+    if 'image' in request.FILES:
+        obj_b.image = request.FILES['image']
+    obj_b.save()
+    return obj_b
+
+
+@never_cache
+@csrf_protect
+def portal_banners(request):
+    from django.db.models import Q
+    guard = _portal_guard(request, ('GET',))
+    if guard:
+        return guard
+
+    base_qs = m.PromotionalBanner.objects.select_related('coupon')
+    summary = {
+        'all': base_qs.count(),
+        'active': base_qs.filter(is_active=True).count(),
+        'inactive': base_qs.filter(is_active=False).count(),
+    }
+
+    qs = base_qs
+    banner_type = (request.GET.get('banner_type') or '').strip().lower()
+    if banner_type in ('general', 'ecommerce', 'service'):
+        qs = qs.filter(banner_type=banner_type)
+
+    status_filter = (request.GET.get('status') or '').strip().lower()
+    if status_filter == 'active':
+        qs = qs.filter(is_active=True)
+    elif status_filter == 'inactive':
+        qs = qs.filter(is_active=False)
+
+    q_text = (request.GET.get('q') or '').strip()
+    if q_text:
+        qs = qs.filter(Q(title__icontains=q_text) | Q(subtitle__icontains=q_text) | Q(badge_text__icontains=q_text))
+
+    page_obj = Paginator(qs.order_by('order', '-created_at'), 12).get_page(request.GET.get('page'))
+    coupons = [
+        {'id': c_obj.id, 'code': c_obj.code, 'description': c_obj.description or ''}
+        for c_obj in m.Coupon.objects.filter(is_active=True).order_by('code')
+    ]
+    return JsonResponse({
+        'status': 'success',
+        'data': {
+            'summary': summary,
+            'banners': {
+                'items': [_serialize_portal_banner(b) for b in page_obj.object_list],
+                'page': page_obj.number,
+                'pages': page_obj.paginator.num_pages,
+                'total': page_obj.paginator.count,
+            },
+            'coupons': coupons,
+            'banner_type': banner_type,
+            'status_filter': status_filter,
+            'q': q_text,
+        },
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_banner_create(request):
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    try:
+        with transaction.atomic():
+            banner = _apply_banner_form(request)
+        return JsonResponse({
+            'status': 'success',
+            'message': f'Banner "{banner.title}" created.',
+            'data': {'banner': _serialize_portal_banner(banner)},
+        })
+    except ValidationError as exc:
+        return error(' '.join(exc.messages), 400)
+
+
+@never_cache
+@csrf_protect
+def portal_banner_edit(request, banner_id):
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    banner = m.PromotionalBanner.objects.filter(pk=banner_id).first()
+    if not banner:
+        return error('Banner not found.', 404)
+    try:
+        with transaction.atomic():
+            banner = _apply_banner_form(request, banner=banner)
+        return JsonResponse({
+            'status': 'success',
+            'message': f'Banner "{banner.title}" updated.',
+            'data': {'banner': _serialize_portal_banner(banner)},
+        })
+    except ValidationError as exc:
+        return error(' '.join(exc.messages), 400)
+
+
+@never_cache
+@csrf_protect
+def portal_banner_toggle(request, banner_id):
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    banner = m.PromotionalBanner.objects.filter(pk=banner_id).first()
+    if not banner:
+        return error('Banner not found.', 404)
+    banner.is_active = not banner.is_active
+    banner.save(update_fields=['is_active'])
+    state = 'activated' if banner.is_active else 'deactivated'
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Banner "{banner.title}" {state}.',
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_banner_delete(request, banner_id):
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    banner = m.PromotionalBanner.objects.filter(pk=banner_id).first()
+    if not banner:
+        return error('Banner not found.', 404)
+    title = banner.title
+    banner.delete()
+    return JsonResponse({'status': 'success', 'message': f'Banner "{title}" deleted.'})
+
+
+# ── Customer Reviews Portal APIs (Product & Home Service) ─────────────────────
+
+@never_cache
+@csrf_protect
+def portal_reviews(request):
+    from django.db.models import Q
+    guard = _portal_guard(request, ('GET',))
+    if guard:
+        return guard
+
+    kind = (request.GET.get('kind') or 'all').strip().lower()
+    if kind not in ('all', 'product', 'service'):
+        kind = 'all'
+    status_filter = (request.GET.get('status') or '').strip().lower()
+    rating_filter = (request.GET.get('rating') or '').strip()
+    q_text = (request.GET.get('q') or '').strip()
+
+    all_prod_qs = m.ProductReview.objects.select_related('product', 'customer')
+    all_srv_qs = m.ServiceReview.objects.select_related('quick_service', 'vendor', 'customer', 'booking')
+
+    prod_total = all_prod_qs.count()
+    srv_total = all_srv_qs.count()
+    srv_published = all_srv_qs.filter(status='published').count()
+    srv_hidden = all_srv_qs.filter(status='hidden').count()
+
+    rows_out = []
+    if kind in ('all', 'product') and status_filter not in ('hidden', 'pending'):
+        p_qs = all_prod_qs
+        if rating_filter.isdigit():
+            p_qs = p_qs.filter(rating=int(rating_filter))
+        if q_text:
+            p_qs = p_qs.filter(
+                Q(product__title__icontains=q_text)
+                | Q(review_text__icontains=q_text)
+                | Q(customer__first_name__icontains=q_text)
+                | Q(customer__last_name__icontains=q_text)
+                | Q(customer__username__icontains=q_text)
+            )
+        for pr in p_qs:
+            rows_out.append({
+                'uid': f'product-{pr.id}',
+                'id': pr.id,
+                'kind': 'product',
+                'target_id': pr.product_id,
+                'target_title': pr.product.title if pr.product else 'Product',
+                'customer_id': pr.customer_id,
+                'customer_name': name(pr.customer),
+                'provider_name': None,
+                'booking_number': None,
+                'rating': pr.rating,
+                'title': '',
+                'comment': pr.review_text or '',
+                'image': None,
+                'status': 'published',
+                'created_at': pr.created_at,
+            })
+
+    if kind in ('all', 'service'):
+        s_qs = all_srv_qs
+        if status_filter in ('published', 'pending', 'hidden'):
+            s_qs = s_qs.filter(status=status_filter)
+        if rating_filter.isdigit():
+            s_qs = s_qs.filter(rating=int(rating_filter))
+        if q_text:
+            s_qs = s_qs.filter(
+                Q(quick_service__title__icontains=q_text)
+                | Q(review_title__icontains=q_text)
+                | Q(comment__icontains=q_text)
+                | Q(customer__first_name__icontains=q_text)
+                | Q(customer__last_name__icontains=q_text)
+                | Q(customer__username__icontains=q_text)
+                | Q(vendor__first_name__icontains=q_text)
+                | Q(vendor__username__icontains=q_text)
+            )
+        for sr in s_qs:
+            rows_out.append({
+                'uid': f'service-{sr.id}',
+                'id': sr.id,
+                'kind': 'service',
+                'target_id': sr.quick_service_id,
+                'target_title': sr.quick_service.title if sr.quick_service else 'Home Service',
+                'customer_id': sr.customer_id,
+                'customer_name': name(sr.customer),
+                'provider_name': name(sr.vendor),
+                'booking_number': sr.booking.booking_number if sr.booking else None,
+                'rating': sr.rating,
+                'title': sr.review_title or '',
+                'comment': sr.comment or '',
+                'image': sr.review_image.url if (sr.review_image and getattr(sr.review_image, 'name', '')) else None,
+                'status': sr.status,
+                'created_at': sr.created_at,
+            })
+
+    rows_out.sort(key=lambda r: r['created_at'], reverse=True)
+    avg_rating = round(sum(r['rating'] for r in rows_out) / len(rows_out), 1) if rows_out else 0.0
+
+    page_obj = Paginator(rows_out, 15).get_page(request.GET.get('page'))
+    return JsonResponse({
+        'status': 'success',
+        'data': {
+            'summary': {
+                'all': prod_total + srv_total,
+                'product': prod_total,
+                'service': srv_total,
+                'published_service': srv_published,
+                'hidden_service': srv_hidden,
+                'avg_rating': avg_rating,
+            },
+            'reviews': {
+                'items': list(page_obj.object_list),
+                'page': page_obj.number,
+                'pages': page_obj.paginator.num_pages,
+                'total': page_obj.paginator.count,
+            },
+            'kind': kind,
+            'status_filter': status_filter,
+            'rating_filter': rating_filter,
+            'q': q_text,
+        },
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_service_review_status(request, review_id):
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    review = m.ServiceReview.objects.select_related('vendor').filter(pk=review_id).first()
+    if not review:
+        return error('Service review not found.', 404)
+
+    new_status = (request.POST.get('status') or '').strip().lower()
+    if new_status not in ('published', 'pending', 'hidden'):
+        return error('Invalid review status.', 400)
+
+    with transaction.atomic():
+        review.status = new_status
+        review.save(update_fields=['status'])
+        _recompute_vendor_rating(review.vendor)
+
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Service review marked as {review.get_status_display()}.',
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_service_review_delete(request, review_id):
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    review = m.ServiceReview.objects.select_related('vendor').filter(pk=review_id).first()
+    if not review:
+        return error('Service review not found.', 404)
+    vendor = review.vendor
+    with transaction.atomic():
+        review.delete()
+        _recompute_vendor_rating(vendor)
+    return JsonResponse({'status': 'success', 'message': 'Service review deleted.'})
+
+
+@never_cache
+@csrf_protect
+def portal_product_review_delete(request, review_id):
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    review = m.ProductReview.objects.select_related('product').filter(pk=review_id).first()
+    if not review:
+        return error('Product review not found.', 404)
+    product = review.product
+    with transaction.atomic():
+        review.delete()
+        _recompute_product_rating(product)
+    return JsonResponse({'status': 'success', 'message': 'Product review deleted.'})

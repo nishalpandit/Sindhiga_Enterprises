@@ -855,7 +855,8 @@ def checkout_order_api(request):
     is_paid_online = payment_method == 'ONLINE' and (
         bool(transaction_id) or str(data.get('payment_verified', '')).lower() == 'true'
     )
-    payment_status = 'PAID' if is_paid_online else 'PENDING'
+    is_zero_total = total_amount == Decimal('0.00')
+    payment_status = 'PAID' if (is_paid_online or is_zero_total) else 'PENDING'
 
     order = ProductOrder.objects.create(
         customer=user,
@@ -874,26 +875,29 @@ def checkout_order_api(request):
         payment_method=payment_method,
         payment_status=payment_status,
         transaction_id=transaction_id or None,
-        order_status='CONFIRMED' if is_paid_online else 'PENDING',
-        confirmed_at=timezone.now() if is_paid_online else None,
+        order_status='CONFIRMED' if (is_paid_online or is_zero_total) else 'PENDING',
+        confirmed_at=timezone.now() if (is_paid_online or is_zero_total) else None,
         delivery_notes=str(data.get('delivery_notes', '')).strip(),
     )
 
     if payment_method == 'WALLET':
-        ok, res = debit_customer_wallet(
-            user=user,
-            amount=total_amount,
-            source='order_payment',
-            reference_id=order.order_number,
-            order=order,
-            description=f"Payment for order {order.order_number}",
-            notify=False,
-        )
-        if not ok:
-            transaction.set_rollback(True)
-            return JsonResponse({'status': 'error', 'message': res}, status=400)
+        if total_amount > Decimal('0.00'):
+            ok, res = debit_customer_wallet(
+                user=user,
+                amount=total_amount,
+                source='order_payment',
+                reference_id=order.order_number,
+                order=order,
+                description=f"Payment for order {order.order_number}",
+                notify=False,
+            )
+            if not ok:
+                transaction.set_rollback(True)
+                return JsonResponse({'status': 'error', 'message': res}, status=400)
+            order.transaction_id = f"WALLET-{res.id}"
+        else:
+            order.transaction_id = 'WALLET-FREE'
         order.payment_status = 'PAID'
-        order.transaction_id = f"WALLET-{res.id}"
         order.order_status = 'CONFIRMED'
         order.confirmed_at = timezone.now()
         order.save(update_fields=['payment_status', 'transaction_id', 'order_status', 'confirmed_at'])
@@ -970,18 +974,21 @@ def order_payment_confirm_api(request, order_id):
     data = _get_payload(request)
     method = str(data.get('payment_method') or order.payment_method or 'ONLINE').strip().upper()
     if method == 'WALLET':
-        ok, res = debit_customer_wallet(
-            user=user,
-            amount=order.total_amount,
-            source='order_payment',
-            reference_id=order.order_number,
-            order=order,
-            description=f"Wallet payment for order {order.order_number}",
-        )
-        if not ok:
-            return JsonResponse({'status': 'error', 'message': res}, status=400)
+        if order.total_amount > Decimal('0.00'):
+            ok, res = debit_customer_wallet(
+                user=user,
+                amount=order.total_amount,
+                source='order_payment',
+                reference_id=order.order_number,
+                order=order,
+                description=f"Wallet payment for order {order.order_number}",
+            )
+            if not ok:
+                return JsonResponse({'status': 'error', 'message': res}, status=400)
+            order.transaction_id = f"WALLET-{res.id}"
+        else:
+            order.transaction_id = 'WALLET-FREE'
         order.payment_method = 'WALLET'
-        order.transaction_id = f"WALLET-{res.id}"
     else:
         txn_id = str(data.get('transaction_id') or '').strip()
         if not txn_id:

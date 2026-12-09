@@ -5593,12 +5593,16 @@ def user_profile_api(request):
     return JsonResponse({
         'status': 'success',
         'profile': {
+            'user_id': user.id,
+            'user_code': f'USR{user.id:03d}',
+            'name': user.get_full_name() or user.first_name or user.username,
             'first_name': user.first_name,
             'last_name': user.last_name,
             'email': user.email,
             'phone_number': profile.phone_number or '',
             'city': profile.city or '',
             'state': profile.state or '',
+            'role': user.role,
             'profile_image': profile_img_url,
         }
     })
@@ -5638,18 +5642,25 @@ def user_update_profile_api(request):
     if 'last_name' in data:
         user.last_name = str(data.get('last_name', '')).strip()
     if 'email' in data:
-        email = str(data.get('email', '')).strip()
+        email = str(data.get('email') or '').strip()
         if email and User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
             return JsonResponse({'status': 'error', 'message': f"Email '{email}' is already registered."}, status=400)
         user.email = email
     user.save(update_fields=['first_name', 'last_name', 'email'])
 
-    if 'phone_number' in data:
-        profile.phone_number = data.get('phone_number', '').strip()
+    if 'phone_number' in data or 'mobile' in data or 'phone' in data:
+        raw_phone = str(data.get('phone_number') or data.get('mobile') or data.get('phone') or '').strip()
+        if raw_phone:
+            norm = _normalize_phone(raw_phone)
+            if len(norm) != 10:
+                return JsonResponse({'status': 'error', 'message': 'Please enter a valid 10-digit mobile number.'}, status=400)
+            if UserProfile.objects.filter(Q(phone_number=raw_phone) | Q(phone_number=norm)).exclude(user=user).exists():
+                return JsonResponse({'status': 'error', 'message': 'Phone number is already linked to another account.'}, status=400)
+            profile.phone_number = norm
     if 'city' in data:
-        profile.city = data.get('city', '').strip()
+        profile.city = str(data.get('city', '')).strip()
     if 'state' in data:
-        profile.state = data.get('state', '').strip()
+        profile.state = str(data.get('state', '')).strip()
         
     if 'profile_image' in request.FILES:
         profile.profile_image = request.FILES['profile_image']
@@ -5664,12 +5675,16 @@ def user_update_profile_api(request):
         'status': 'success',
         'message': 'Profile updated successfully',
         'profile': {
+            'user_id': user.id,
+            'user_code': f'USR{user.id:03d}',
+            'name': user.get_full_name() or user.first_name or user.username,
             'first_name': user.first_name,
             'last_name': user.last_name,
             'email': user.email,
             'phone_number': profile.phone_number or '',
             'city': profile.city or '',
             'state': profile.state or '',
+            'role': user.role,
             'profile_image': profile_img_url,
         }
     })

@@ -256,7 +256,7 @@ export function Dashboard() {
                                     <div className="dash-kpi-bottom">
                                         <strong className="dash-kpi-value">{item.value}</strong>
                                         <span className={`dash-kpi-pill ${item.trend.negative ? 'neg' : 'pos'}`}>
-                                            <TrendIcon size={12} />
+                                             <TrendIcon size={12} />
                                             <span>{item.trend.text}</span>
                                         </span>
                                     </div>

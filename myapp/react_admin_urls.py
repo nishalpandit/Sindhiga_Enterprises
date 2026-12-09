@@ -1,6 +1,23 @@
 from django.urls import path
 from . import admin_views as legacy
-from .react_admin_api import session, sign_in, sign_out, endpoint
+from .react_admin_api import (
+    session,
+    sign_in,
+    sign_out,
+    endpoint,
+    portal_support_tickets,
+    portal_support_ticket_detail,
+    portal_support_ticket_respond,
+    portal_banners,
+    portal_banner_create,
+    portal_banner_edit,
+    portal_banner_toggle,
+    portal_banner_delete,
+    portal_reviews,
+    portal_service_review_status,
+    portal_service_review_delete,
+    portal_product_review_delete,
+)
 
 urlpatterns = [
     path("auth/session/", session),
@@ -69,4 +86,16 @@ urlpatterns = [
     path('payouts/', endpoint(legacy.super_admin_payouts, 'super_admin_payouts')),
     path('payouts/<int:payout_id>/<str:action>/', endpoint(legacy.super_admin_payout_action, 'super_admin_payout_action')),
     path('reports/', endpoint(legacy.super_admin_reports, 'super_admin_reports')),
+    path('support/tickets/', portal_support_tickets),
+    path('support/tickets/<str:ticket_number>/', portal_support_ticket_detail),
+    path('support/tickets/<str:ticket_number>/respond/', portal_support_ticket_respond),
+    path('ecom/banners/', portal_banners),
+    path('ecom/banners/create/', portal_banner_create),
+    path('ecom/banners/<int:banner_id>/edit/', portal_banner_edit),
+    path('ecom/banners/<int:banner_id>/toggle/', portal_banner_toggle),
+    path('ecom/banners/<int:banner_id>/delete/', portal_banner_delete),
+    path('reviews/', portal_reviews),
+    path('reviews/service/<int:review_id>/status/', portal_service_review_status),
+    path('reviews/service/<int:review_id>/delete/', portal_service_review_delete),
+    path('reviews/product/<int:review_id>/delete/', portal_product_review_delete),
 ]

@@ -1,4 +1,4 @@
-﻿import tempfile
+import tempfile
 import shutil
 from datetime import date, timedelta
 from decimal import Decimal
@@ -1080,6 +1080,213 @@ class CustomerFlowchartAPITests(TestCase):
         comm_after = admin_client.get('/api/admin/portal/commissions/').json()['data']
         self.assertEqual(float(comm_after['settings_obj']['qs_commission_percent']), 15.0)
         self.assertEqual(float(comm_after['settings_obj']['qs_flat_fee']), 10.0)
+
+    def test_app_api_configuration_coupons_tracking_and_cors(self):
+        # 1. CORS preflight and headers on /api/customer/* (and NOT on /api/admin/portal/*)
+        preflight = self.client.options('/api/customer/profile')
+        self.assertEqual(preflight.status_code, 200)
+        self.assertEqual(preflight['Access-Control-Allow-Origin'], '*')
+        self.assertIn('Authorization', preflight['Access-Control-Allow-Headers'])
+
+        admin_preflight = self.client.get('/api/admin/portal/auth/session/')
+        self.assertFalse(admin_preflight.has_header('Access-Control-Allow-Origin'))
+
+        # 2. Non-trailing-slash POST auth + unified /api/customer/ namespace
+        otp_res = self.client.post('/api/customer/auth/send-otp', {'mobile': '9876500777'})
+        self.assertEqual(otp_res.status_code, 200)
+        otp = otp_res.json()['otp']
+        ver_res = self.client.post('/api/customer/auth/verify-otp', {'mobile': '9876500777', 'otp': otp, 'name': 'Neha Verma'})
+        self.assertEqual(ver_res.status_code, 200)
+        self.assertEqual(ver_res['Access-Control-Allow-Origin'], '*')
+        headers = {'HTTP_AUTHORIZATION': f"Bearer {ver_res.json()['token']}"}
+
+        chk = self.client.post('/api/customer/auth/check-phone', {'mobile': '9876500777', 'role': 'CUSTOMER'})
+        self.assertEqual(chk.status_code, 200)
+        self.assertTrue(chk.json()['is_registered'])
+
+        # 3. Unified /api/customer/addresses + dashboard + ecommerce aliases without trailing slash
+        addr_res = self.client.post(
+            '/api/customer/addresses',
+            {'title': 'Home', 'address_line_1': '22 Station Rd', 'city': 'Ranchi', 'state': 'Jharkhand', 'pincode': '834001'},
+            **headers,
+        )
+        self.assertEqual(addr_res.status_code, 201)
+        addr_id = addr_res.json()['address_id']
+
+        dash = self.client.get('/api/customer/dashboard', **headers)
+        self.assertEqual(dash.status_code, 200)
+
+        self.assertEqual(self.client.get('/api/customer/ecommerce/categories', **headers).status_code, 200)
+        self.assertEqual(
+            self.client.post('/api/customer/ecommerce/cart/add', {'product_id': self.product.id, 'quantity': 1}, **headers).status_code,
+            200,
+        )
+
+        # 4. Zero-total WALLET checkout via 100% coupon
+        free_coupon = Coupon.objects.create(
+            code='FREEALL',
+            description='100% off up to 1000',
+            discount_type='percentage',
+            discount_value=Decimal('100.00'),
+            min_order_amount=Decimal('0.00'),
+            max_discount_amount=Decimal('1000.00'),
+        )
+        # Subtotal 300 -> 100% discount = 300; delivery_fee 40 still applies (< 499). Make cart qty 2 (600 >= 499, free delivery)
+        self.client.post('/api/customer/ecommerce/cart/update', {'product_id': self.product.id, 'quantity': 2}, **headers)
+        zero_chk = self.client.post(
+            '/api/customer/ecommerce/checkout',
+            {'address_id': addr_id, 'payment_method': 'WALLET', 'coupon_code': free_coupon.code},
+            **headers,
+        )
+        self.assertEqual(zero_chk.status_code, 201)
+        self.assertEqual(zero_chk.json()['total_amount'], 0.0)
+        self.assertEqual(zero_chk.json()['payment_status'], 'PAID')
+
+        # 5. Service booking with coupon_code + dedicated booking /track/ endpoint
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        self.client.post('/api/customer/wallet/add-money', {'amount': '600.00'}, **headers)
+        bk_res = self.client.post(
+            '/api/customer/services/book-with-slot',
+            {
+                'service_id': self.service_sub.id,
+                'booking_date': tomorrow,
+                'time_slot_id': self.slot.id,
+                'address_id': addr_id,
+                'package_name': 'Full Board Replace',
+                'coupon_code': 'SAVE50',
+                'payment_method': 'WALLET',
+            },
+            **headers,
+        )
+        self.assertEqual(bk_res.status_code, 201)
+        bk_data = bk_res.json()
+        self.assertEqual(bk_data['subtotal'], 599.0)
+        self.assertEqual(bk_data['coupon_code'], 'SAVE50')
+        self.assertEqual(bk_data['discount_amount'], 50.0)
+        self.assertEqual(bk_data['total_amount'], 549.0)
+        self.assertEqual(bk_data['payment_status'], 'PAID')
+
+        bid = bk_data['booking_id']
+        trk1 = self.client.get(f'/api/services/my-bookings/{bid}/track/', **headers)
+        trk2 = self.client.get(f'/api/customer/services/bookings/{bid}/track', **headers)
+        self.assertEqual(trk1.status_code, 200)
+        self.assertEqual(trk2.status_code, 200)
+        self.assertEqual(trk1.json()['tracking']['booking_id'], bid)
+        self.assertEqual(len(trk1.json()['tracking']['timeline']), 6)
+
+    def test_admin_portal_support_banners_and_reviews(self):
+        from .models import ProductReview, PromotionalBanner, ServiceReview, SupportFeedbackTicket
+
+        admin = User.objects.create_superuser(
+            username='portal_superadmin',
+            email='portaladmin@test.local',
+            password='AdminPassword123!',
+            role='ADMIN',
+        )
+        admin_client = Client()
+        self.assertEqual(
+            admin_client.post('/api/admin/portal/auth/login/', {
+                'username': admin.username,
+                'password': 'AdminPassword123!',
+            }).status_code,
+            200,
+        )
+
+        # 1. Support, Feedback & Complaints in React Admin Portal
+        cust_id, cust_hdrs = self._auth_customer(mobile='9876500888', name='Kavya Rao')
+        t_res = self.client.post(
+            '/api/customer/support/tickets',
+            {'category': 'app', 'subject': 'Invoice copy', 'message': 'Need GST bill'},
+            **cust_hdrs,
+        )
+        self.assertEqual(t_res.status_code, 201)
+        t_num = t_res.json()['ticket']['ticket_number']
+
+        sup_list = admin_client.get('/api/admin/portal/support/tickets/')
+        self.assertEqual(sup_list.status_code, 200)
+        self.assertEqual(sup_list.json()['data']['summary']['all'], 1)
+
+        sup_det = admin_client.get(f'/api/admin/portal/support/tickets/{t_num}/')
+        self.assertEqual(sup_det.status_code, 200)
+        self.assertEqual(sup_det.json()['data']['ticket']['ticket_number'], t_num)
+
+        sup_resp = admin_client.post(
+            f'/api/admin/portal/support/tickets/{t_num}/respond/',
+            {'status': 'resolved', 'admin_response': 'Invoice sent to your email.'},
+        )
+        self.assertEqual(sup_resp.status_code, 200)
+        self.assertEqual(sup_resp.json()['data']['ticket']['status'], 'resolved')
+        self.assertTrue(
+            CustomerNotification.objects.filter(user_id=cust_id, reference_id=t_num, notification_type='support').exists()
+        )
+
+        # 2. Promotional Banners CRUD & visibility in Customer /offers
+        ban_create = admin_client.post('/api/admin/portal/ecom/banners/create/', {
+            'title': 'Monsoon Offer',
+            'subtitle': 'Flat ₹50 off',
+            'badge_text': 'HOT',
+            'banner_type': 'ecommerce',
+            'target_type': 'coupon',
+            'coupon_id': str(self.coupon.id),
+            'order': '1',
+            'is_active': 'on',
+        })
+        self.assertEqual(ban_create.status_code, 200)
+        banner_id = ban_create.json()['data']['banner']['id']
+
+        offers_on = self.client.get('/api/customer/offers').json()
+        self.assertTrue(any(b['title'] == 'Monsoon Offer' for b in offers_on['banners']))
+
+        self.assertEqual(admin_client.post(f'/api/admin/portal/ecom/banners/{banner_id}/toggle/').status_code, 200)
+        offers_off = self.client.get('/api/customer/offers').json()
+        self.assertFalse(any(b['title'] == 'Monsoon Offer' for b in offers_off['banners']))
+
+        self.assertEqual(
+            admin_client.post(f'/api/admin/portal/ecom/banners/{banner_id}/edit/', {
+                'title': 'Monsoon Mega Offer',
+                'banner_type': 'general',
+                'target_type': 'none',
+                'order': '2',
+                'is_active': 'on',
+            }).status_code,
+            200,
+        )
+        self.assertEqual(PromotionalBanner.objects.get(pk=banner_id).title, 'Monsoon Mega Offer')
+        self.assertEqual(admin_client.post(f'/api/admin/portal/ecom/banners/{banner_id}/delete/').status_code, 200)
+        self.assertFalse(PromotionalBanner.objects.filter(pk=banner_id).exists())
+
+        # 3. Reviews listing & moderation (Product + Service)
+        cust_obj = User.objects.get(pk=cust_id)
+        pr = ProductReview.objects.create(product=self.product, customer=cust_obj, rating=4, review_text='Good switch')
+        self.product.rating = Decimal('4.0')
+        self.product.reviews_count = 1
+        self.product.save(update_fields=['rating', 'reviews_count'])
+
+        sr = ServiceReview.objects.create(
+            quick_service=self.service_sub,
+            customer=cust_obj,
+            vendor=self.provider,
+            rating=5,
+            review_title='Great job',
+            comment='Clean work',
+            status='published',
+        )
+
+        rev_list = admin_client.get('/api/admin/portal/reviews/')
+        self.assertEqual(rev_list.status_code, 200)
+        self.assertEqual(rev_list.json()['data']['summary']['all'], 2)
+
+        # Hide service review -> hidden from customer reviews list
+        hide_res = admin_client.post(f'/api/admin/portal/reviews/service/{sr.id}/status/', {'status': 'hidden'})
+        self.assertEqual(hide_res.status_code, 200)
+        self.assertEqual(self.client.get(f'/api/customer/services/{self.service_sub.id}/reviews').json()['total_reviews'], 0)
+
+        # Delete product review -> product rating & count recomputed to 0
+        del_pr = admin_client.post(f'/api/admin/portal/reviews/product/{pr.id}/delete/')
+        self.assertEqual(del_pr.status_code, 200)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.reviews_count, 0)
+        self.assertEqual(float(self.product.rating), 0.0)
 
     def _token_for(self, user):
         from .Api_views import _get_or_create_auth_token

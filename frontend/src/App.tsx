@@ -20,6 +20,9 @@ import { ServiceBookingsPage } from './pages/ServiceBookingsPage';
 import { ServiceCatalogPage } from './pages/ServiceCatalogPage';
 import { ServiceFormPage } from './pages/ServiceFormPage';
 import { ServiceProvidersPage } from './pages/ServiceProvidersPage';
+import { BannersPage } from './pages/BannersPage';
+import { ReviewsPage } from './pages/ReviewsPage';
+import { SupportFeedbackPage } from './pages/SupportFeedbackPage';
 
 export default function App() {
     return (
@@ -33,7 +36,10 @@ export default function App() {
                     <Route key={s.path} path={s.path} element={<ListPage key={s.path} spec={s} />} />
                 ))}
                 <Route path="customers" element={<CustomersPage />} />
+                <Route path="support" element={<SupportFeedbackPage />} />
+                <Route path="reviews" element={<ReviewsPage />} />
                 <Route path="ecom/orders" element={<OrdersPage />} />
+                <Route path="ecom/banners" element={<BannersPage />} />
                 <Route path="ecom/returns" element={<ReturnsPage />} />
                 <Route path="services/catalog" element={<ServiceCatalogPage />} />
                 <Route path="services/providers" element={<ServiceProvidersPage />} />

@@ -172,8 +172,8 @@ export const forms: FormSpec[] = [
 ];
 export const groups = [
     { title: 'Overview', items: [['dashboard', 'Dashboard', 'dashboard']] },
-    { title: 'Customer management', items: [['customers', 'Customers', 'customers']] },
-    { title: 'E-commerce management', items: [['ecom/categories', 'Categories & subcategories', 'categories'], ['ecom/products', 'Products & inventory', 'products'], ['ecom/orders', 'Orders', 'orders'], ['ecom/coupons', 'Coupons & offers', 'coupons'], ['ecom/returns', 'Returns & refunds', 'returns']] },
+    { title: 'Customer management', items: [['customers', 'Customers', 'customers'], ['support', 'Support & feedback', 'support'], ['reviews', 'Customer reviews', 'reviews']] },
+    { title: 'E-commerce management', items: [['ecom/categories', 'Categories & subcategories', 'categories'], ['ecom/products', 'Products & inventory', 'products'], ['ecom/orders', 'Orders', 'orders'], ['ecom/coupons', 'Coupons & offers', 'coupons'], ['ecom/banners', 'Promotional banners', 'banners'], ['ecom/returns', 'Returns & refunds', 'returns']] },
     { title: 'Service management', items: [['services/categories', 'Service categories', 'categories'], ['services/catalog', 'Service listings & pricing', 'services'], ['services/providers', 'Service providers', 'customers'], ['services/bookings', 'Service bookings', 'calendar'], ['services/time-slots', 'Time slots', 'clock']] },
     { title: 'Delivery management', items: [['delivery/partners', 'Delivery partners', 'truck'], ['delivery/assignments', 'Delivery assignments', 'assign'], ['delivery/tracking', 'Delivery tracking', 'tracking']] },
     { title: 'Payment & reports', items: [['payments', 'Payments', 'wallet'], ['commissions', 'Commissions', 'percent'], ['payouts', 'Provider payouts', 'bank'], ['reports', 'Sales & booking reports', 'reports']] },

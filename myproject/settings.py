@@ -14,13 +14,7 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "local-development-only-change-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = [
-    'sindhigaenterprises.brightcodeapp.com',
-    'www.sindhigaenterprises.brightcodeapp.com',
-    'localhost',
-    '127.0.0.1',
-    '192.168.1.36',
-]
+ALLOWED_HOSTS = ['*']
 CSRF_TRUSTED_ORIGINS = [
     'https://sindhigaenterprises.brightcodeapp.com',
     'http://sindhigaenterprises.brightcodeapp.com',
@@ -30,6 +24,8 @@ CSRF_TRUSTED_ORIGINS = [
     'http://localhost:5173',
     'http://127.0.0.1:8000',
     'http://localhost:8000',
+    'http://192.168.1.33:8000',
+    'http://192.168.1.33:5173',
     'http://192.168.1.36:8000',
     'http://192.168.1.36:5173',
 ]
@@ -55,6 +51,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'myproject.middleware.AppApiCorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',

@@ -1,0 +1,3406 @@
+User (Customer) App API Plain Documentation (Android & iOS)
+Base URL: http://127.0.0.1:8000 (or http://192.168.1.36:8000 on LAN)
+Auth Header: Authorization: Bearer <token>
+Notes:
+- All /api/customer/* endpoints accept both trailing-slash and non-trailing-slash URLs.
+- All responses below were generated directly against the local SQLite database (db.sqlite3).
+
+================================================================================
+SECTION A: REGISTRATION, OTP AUTH, PROFILE, ADDRESSES & HISTORY
+================================================================================
+
+API: Check Phone Registration (New / Unregistered Customer)
+url: http://127.0.0.1:8000/api/customer/auth/check-phone
+method: POST
+status: 200
+params:
+mobile: 9845099001
+role: CUSTOMER
+response:
+{
+  "status": "success",
+  "is_registered": false,
+  "mobile": "9845099001",
+  "message": "Phone number '9845099001' is not registered."
+}
+
+API: Send OTP for Registration (Customer Signup)
+url: http://127.0.0.1:8000/api/customer/auth/send-otp
+method: POST
+status: 200
+params:
+mobile: 9845099001
+purpose: signup
+response:
+{
+  "status": "success",
+  "message": "OTP sent successfully to 9845099001",
+  "mobile": "9845099001",
+  "otp": "225731",
+  "purpose": "signup",
+  "expires_in_minutes": 10
+}
+
+API: Register New Customer via Verify OTP (Auto-Register, Email Optional)
+url: http://127.0.0.1:8000/api/customer/auth/verify-otp
+method: POST
+status: 200
+params:
+mobile: 9845099001
+otp: 225731
+name: Divya Menon
+email: (optional)
+response:
+{
+  "status": "success",
+  "message": "Welcome, Divya Menon!",
+  "is_new_user": true,
+  "token": "4d3e3897ce0f22da9a77e37f4686af15390a4f2682ab4f9a",
+  "token_type": "Bearer",
+  "user": {
+    "user_id": 31,
+    "user_code": "USR031",
+    "name": "Divya Menon",
+    "username": "cust_9845099001",
+    "email": "",
+    "mobile": "9845099001",
+    "role": "CUSTOMER",
+    "wallet_balance": 0.0
+  }
+}
+
+API: Customer OTP Registration (Dedicated Signup Endpoint, Email Optional)
+url: http://127.0.0.1:8000/api/customer/auth/otp-signup
+method: POST
+status: 201
+params:
+name: Karan Mehta
+mobile: 9845099002
+otp: 111319
+email: (optional)
+response:
+{
+  "status": "success",
+  "message": "User 'Karan Mehta' registered and logged in successfully via OTP",
+  "token": "36bea243020babb44589b6ea621cbf149a9e39d6156d7caa",
+  "token_type": "Bearer",
+  "user": {
+    "id": "USR032",
+    "user_id": 32,
+    "user_code": "USR032",
+    "name": "Karan Mehta",
+    "username": "usr_9845099002",
+    "email": "",
+    "mobile": "9845099002",
+    "role": "USER"
+  }
+}
+
+API: Customer Registration with Password (Alias: /api/user/signup/, Email Optional)
+url: http://127.0.0.1:8000/api/customer/auth/signup
+method: POST
+status: 201
+params:
+name: Ritu Verma
+mobile: 9845099003
+password: Password123!
+email: (optional)
+response:
+{
+  "status": "success",
+  "message": "User 'Ritu Verma' registered successfully",
+  "token": "addb69a54e15f6ef61e031a52494f1300bc8c978a9ea5361",
+  "token_type": "Bearer",
+  "role": "USER",
+  "user": {
+    "id": "USR033",
+    "user_id": 33,
+    "user_code": "USR033",
+    "name": "Ritu Verma",
+    "username": "usr_9845099003",
+    "email": "",
+    "mobile": "9845099003",
+    "role": "USER"
+  }
+}
+
+API: Check Phone Registration (Existing Customer)
+url: http://127.0.0.1:8000/api/customer/auth/check-phone
+method: POST
+status: 200
+params:
+mobile: 9845011101
+role: CUSTOMER
+response:
+{
+  "status": "success",
+  "is_registered": true,
+  "mobile": "9845011101",
+  "message": "Phone number '9845011101' is already registered.",
+  "user": {
+    "user_id": 10,
+    "user_code": "USR010",
+    "name": "Arjun Nair",
+    "role": "CUSTOMER",
+    "email": "arjun.nair@elecmart.in"
+  },
+  "matches_role": true
+}
+
+API: Send OTP (Customer)
+url: http://127.0.0.1:8000/api/customer/auth/send-otp
+method: POST
+status: 200
+params:
+mobile: 9845011101
+purpose: login
+response:
+{
+  "status": "success",
+  "message": "OTP sent successfully to 9845011101",
+  "mobile": "9845011101",
+  "otp": "577282",
+  "purpose": "login",
+  "expires_in_minutes": 10
+}
+
+API: Verify OTP & Login (Customer)
+url: http://127.0.0.1:8000/api/customer/auth/verify-otp
+method: POST
+status: 200
+params:
+mobile: 9845011101
+otp: 577282
+response:
+{
+  "status": "success",
+  "message": "Welcome back, Arjun Nair!",
+  "is_new_user": false,
+  "token": "663eda7f469b8baa9e3f9f7ab4872133a93bc4fb5be8a0bf",
+  "token_type": "Bearer",
+  "user": {
+    "user_id": 10,
+    "user_code": "USR010",
+    "name": "Arjun Nair",
+    "username": "arjun.nair",
+    "email": "arjun.nair@elecmart.in",
+    "mobile": "9845011101",
+    "role": "CUSTOMER",
+    "wallet_balance": 0.0
+  }
+}
+
+API: Customer Dashboard Summary
+url: http://127.0.0.1:8000/api/customer/dashboard
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "data": {
+    "active_bookings_count": 1,
+    "completed_bookings_count": 0,
+    "active_orders_count": 1,
+    "completed_orders_count": 0,
+    "total_spent": 0.0,
+    "recent_bookings": [
+      {
+        "id": 2,
+        "booking_number": "BK-0002",
+        "service_title": "Switchboard & MCB Repair",
+        "package_name": "",
+        "vendor_name": "Anita Sharma",
+        "total_amount": 299.0,
+        "scheduled_date": "2026-12-04",
+        "status": "assigned",
+        "payment_status": "pending",
+        "created_at": "2026-12-04 16:57:36"
+      }
+    ]
+  }
+}
+
+API: Get Customer Profile
+url: http://127.0.0.1:8000/api/customer/profile
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "profile": {
+    "user_id": 10,
+    "user_code": "USR010",
+    "name": "Arjun Nair",
+    "first_name": "Arjun",
+    "last_name": "Nair",
+    "email": "arjun.nair@elecmart.in",
+    "phone_number": "9845011101",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "role": "CUSTOMER",
+    "profile_image": "",
+    "wallet_balance": 0.0,
+    "addresses_count": 1,
+    "orders_count": 1,
+    "bookings_count": 1,
+    "unread_notifications": 1,
+    "default_address": {
+      "id": 1,
+      "title": "Home",
+      "address_line_1": "42 MG Road, Bengaluru",
+      "address_line_2": "",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pincode": "560001",
+      "latitude": null,
+      "longitude": null,
+      "is_default": true,
+      "full_address": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001"
+    }
+  }
+}
+
+API: Update Customer Profile
+url: http://127.0.0.1:8000/api/customer/profile
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+city: Bengaluru
+state: Karnataka
+response:
+{
+  "status": "success",
+  "profile": {
+    "user_id": 10,
+    "user_code": "USR010",
+    "name": "Arjun Nair",
+    "first_name": "Arjun",
+    "last_name": "Nair",
+    "email": "arjun.nair@elecmart.in",
+    "phone_number": "9845011101",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "role": "CUSTOMER",
+    "profile_image": "",
+    "wallet_balance": 0.0,
+    "addresses_count": 1,
+    "orders_count": 1,
+    "bookings_count": 1,
+    "unread_notifications": 1,
+    "default_address": {
+      "id": 1,
+      "title": "Home",
+      "address_line_1": "42 MG Road, Bengaluru",
+      "address_line_2": "",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pincode": "560001",
+      "latitude": null,
+      "longitude": null,
+      "is_default": true,
+      "full_address": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001"
+    }
+  }
+}
+
+API: List Customer Addresses
+url: http://127.0.0.1:8000/api/customer/addresses
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "addresses": [
+    {
+      "id": 1,
+      "title": "Home",
+      "address_line_1": "42 MG Road, Bengaluru",
+      "address_line_2": "",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pincode": "560001",
+      "latitude": null,
+      "longitude": null,
+      "is_default": true,
+      "full_address": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001"
+    }
+  ]
+}
+
+API: Add Customer Address
+url: http://127.0.0.1:8000/api/customer/addresses
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+title: Work
+address_line_1: 24 Residency Road
+address_line_2: Suite 302
+city: Bengaluru
+state: Karnataka
+pincode: 560025
+latitude: 12.971600
+longitude: 77.594600
+is_default: false
+response:
+{
+  "status": "success",
+  "message": "Address added",
+  "address_id": 6,
+  "address": {
+    "id": 6,
+    "title": "Work",
+    "address_line_1": "24 Residency Road",
+    "address_line_2": "Suite 302",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "pincode": "560025",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "is_default": false,
+    "full_address": "24 Residency Road, Suite 302, Bengaluru, Karnataka, 560025"
+  }
+}
+
+API: Update Customer Address
+url: http://127.0.0.1:8000/api/customer/addresses/6
+method: PATCH
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+title: Office HQ
+address_line_2: Floor 4
+response:
+{
+  "status": "success",
+  "message": "Address updated",
+  "address": {
+    "id": 6,
+    "title": "Office HQ",
+    "address_line_1": "24 Residency Road",
+    "address_line_2": "Floor 4",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "pincode": "560025",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "is_default": false,
+    "full_address": "24 Residency Road, Floor 4, Bengaluru, Karnataka, 560025"
+  }
+}
+
+API: Set Default Address
+url: http://127.0.0.1:8000/api/customer/addresses/6/set-default
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "message": "Default address updated.",
+  "address": {
+    "id": 6,
+    "title": "Office HQ",
+    "address_line_1": "24 Residency Road",
+    "address_line_2": "Floor 4",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "pincode": "560025",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "is_default": true,
+    "full_address": "24 Residency Road, Floor 4, Bengaluru, Karnataka, 560025"
+  }
+}
+
+API: Delete Customer Address
+url: http://127.0.0.1:8000/api/customer/addresses/6
+method: DELETE
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "message": "Address deleted"
+}
+
+API: Unified Order & Booking History
+url: http://127.0.0.1:8000/api/customer/history?type=all&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "type": "all",
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 2,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "history": [
+    {
+      "record_type": "booking",
+      "id": 2,
+      "reference": "BK-0002",
+      "title": "Switchboard & MCB Repair",
+      "item_count": 1,
+      "image": "",
+      "status": "assigned",
+      "status_display": "Provider Assigned / Awaiting Acceptance",
+      "payment_method": "COD",
+      "payment_status": "pending",
+      "total_amount": 299.0,
+      "scheduled_date": "2026-12-04",
+      "time_slot": "Morning (09:00 AM - 11:00 AM)",
+      "created_at": "2026-12-04 16:57"
+    },
+    {
+      "record_type": "order",
+      "id": 1,
+      "reference": "ORD-1001",
+      "title": "Finolex 1.5 sq.mm Flame Retardant Wire (90m)",
+      "item_count": 1,
+      "image": "",
+      "status": "PENDING",
+      "status_display": "Order Placed / Pending Confirmation",
+      "payment_method": "COD",
+      "payment_status": "pending",
+      "total_amount": 1639.0,
+      "created_at": "2026-12-04 16:56"
+    }
+  ]
+}
+
+
+================================================================================
+SECTION B: E-COMMERCE MODULE
+================================================================================
+
+API: List Product Categories & Subcategories
+url: http://127.0.0.1:8000/api/customer/ecommerce/categories
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "categories": [
+    {
+      "id": 1,
+      "name": "Electrical & Wiring",
+      "slug": "electrical-wiring",
+      "description": "",
+      "icon_class": "bi-box-seam",
+      "image": null,
+      "products_count": 1,
+      "subcategories": [
+        {
+          "id": 1,
+          "name": "Wires & Cables",
+          "slug": "wires-cables",
+          "image": null,
+          "products_count": 1
+        },
+        {
+          "id": 2,
+          "name": "MCBs & Distribution Boards",
+          "slug": "mcbs-distribution-boards",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 3,
+          "name": "Voltage Stabilizers",
+          "slug": "voltage-stabilizers",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 16,
+          "name": "Conduits & Pipes",
+          "slug": "conduits-pipes",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 17,
+          "name": "Earthing & Surge Protectors",
+          "slug": "earthing-surge-protectors",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 18,
+          "name": "Industrial Plugs",
+          "slug": "industrial-plugs",
+          "image": null,
+          "products_count": 0
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Lighting & Fixtures",
+      "slug": "lighting-fixtures",
+      "description": "",
+      "icon_class": "bi-box-seam",
+      "image": null,
+      "products_count": 1,
+      "subcategories": [
+        {
+          "id": 4,
+          "name": "LED Bulbs & Tubes",
+          "slug": "led-bulbs-tubes",
+          "image": null,
+          "products_count": 1
+        },
+        {
+          "id": 5,
+          "name": "Ceiling & Panel Lights",
+          "slug": "ceiling-panel-lights",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 6,
+          "name": "Smart & Decorative Lights",
+          "slug": "smart-decorative-lights",
+          "image": null,
+          "products_count": 0
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Fans & Cooling",
+      "slug": "fans-cooling",
+      "description": "",
+      "icon_class": "bi-box-seam",
+      "image": null,
+      "products_count": 1,
+      "subcategories": [
+        {
+          "id": 10,
+          "name": "Ceiling Fans",
+          "slug": "ceiling-fans",
+          "image": null,
+          "products_count": 1
+        },
+        {
+          "id": 11,
+          "name": "Exhaust & Table Fans",
+          "slug": "exhaust-table-fans",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 12,
+          "name": "Air Coolers",
+          "slug": "air-coolers",
+          "image": null,
+          "products_count": 0
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Home Appliances",
+      "slug": "home-appliances",
+      "description": "",
+      "icon_class": "bi-box-seam",
+      "image": null,
+      "products_count": 1,
+      "subcategories": [
+        {
+          "id": 19,
+          "name": "cooker",
+          "slug": "cooker",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 13,
+          "name": "Water Heaters & Geysers",
+          "slug": "water-heaters-geysers",
+          "image": null,
+          "products_count": 1
+        },
+        {
+          "id": 14,
+          "name": "Irons & Kettles",
+          "slug": "irons-kettles",
+          "image": null,
+          "products_count": 0
+        },
+        {
+          "id": 15,
+          "name": "Inverters & Batteries",
+          "slug": "inverters-batteries",
+          "image": null,
+          "products_count": 0
+        }
+      ]
+    }
+  ]
+}
+
+API: Product Listing, Search & Filters
+url: http://127.0.0.1:8000/api/customer/ecommerce/products?in_stock=true&sort=price_low_high&page=1&page_size=2
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "count": 2,
+  "pagination": {
+    "page": 1,
+    "page_size": 2,
+    "total": 5,
+    "total_pages": 3,
+    "has_next": true,
+    "has_previous": false
+  },
+  "filters": {
+    "brands": [
+      "Anchor",
+      "Finolex",
+      "Havells",
+      "Philips",
+      "Racold"
+    ],
+    "min_price": 499.0,
+    "max_price": 9499.0
+  },
+  "products": [
+    {
+      "id": 2,
+      "title": "Philips 12W Cool Day Light LED Bulb (Pack of 4)",
+      "brand": "Philips",
+      "category_id": 2,
+      "category_name": "Lighting & Fixtures",
+      "subcategory_id": 4,
+      "subcategory_name": "LED Bulbs & Tubes",
+      "mrp_price": 640.0,
+      "sale_price": 499.0,
+      "discount_percent": 22,
+      "unit": "Pack",
+      "stock_quantity": 85,
+      "in_stock": true,
+      "rating": 4.8,
+      "reviews_count": 0,
+      "image": "",
+      "sku": "PHI-LED-12W",
+      "is_featured": false
+    },
+    {
+      "id": 3,
+      "title": "Anchor Roma 6A 1-Way Modular Switch (Box of 10)",
+      "brand": "Anchor",
+      "category_id": 3,
+      "category_name": "Switches & Sockets",
+      "subcategory_id": 7,
+      "subcategory_name": "Modular Switches",
+      "mrp_price": 720.0,
+      "sale_price": 580.0,
+      "discount_percent": 19,
+      "unit": "Box",
+      "stock_quantity": 4,
+      "in_stock": true,
+      "rating": 4.8,
+      "reviews_count": 0,
+      "image": "",
+      "sku": "ANC-SW-06A",
+      "is_featured": false
+    }
+  ]
+}
+
+API: Product Details
+url: http://127.0.0.1:8000/api/customer/ecommerce/products/3
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token> (optional)
+response:
+{
+  "status": "success",
+  "product": {
+    "id": 3,
+    "title": "Anchor Roma 6A 1-Way Modular Switch (Box of 10)",
+    "brand": "Anchor",
+    "category_id": 3,
+    "category_name": "Switches & Sockets",
+    "subcategory_id": 7,
+    "subcategory_name": "Modular Switches",
+    "mrp_price": 720.0,
+    "sale_price": 580.0,
+    "discount_percent": 19,
+    "unit": "Box",
+    "stock_quantity": 4,
+    "in_stock": true,
+    "rating": 4.8,
+    "reviews_count": 0,
+    "rating_breakdown": {
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0
+    },
+    "description": "Anchor Anchor Roma 6A 1-Way Modular Switch (Box of 10)",
+    "specifications": {},
+    "sku": "ANC-SW-06A",
+    "image": "",
+    "gallery": [],
+    "in_wishlist": false,
+    "can_review": false,
+    "reviews": [],
+    "related_products": []
+  }
+}
+
+API: Toggle Wishlist Item
+url: http://127.0.0.1:8000/api/customer/ecommerce/wishlist/toggle
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 2
+response:
+{
+  "status": "success",
+  "is_in_wishlist": true,
+  "message": "Added to wishlist"
+}
+
+API: List Wishlist
+url: http://127.0.0.1:8000/api/customer/ecommerce/wishlist
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "wishlist": [
+    {
+      "wishlist_id": 1,
+      "product_id": 2,
+      "title": "Philips 12W Cool Day Light LED Bulb (Pack of 4)",
+      "brand": "Philips",
+      "sale_price": 499.0,
+      "mrp_price": 640.0,
+      "discount_percent": 22,
+      "in_stock": true,
+      "image": ""
+    }
+  ]
+}
+
+API: Move Wishlist Item to Cart
+url: http://127.0.0.1:8000/api/customer/ecommerce/wishlist/move-to-cart
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 2
+response:
+{
+  "status": "success",
+  "message": "Moved Philips 12W Cool Day Light LED Bulb (Pack of 4) to cart",
+  "cart_item_id": 1,
+  "quantity": 1
+}
+
+API: Add to Cart
+url: http://127.0.0.1:8000/api/customer/ecommerce/cart/add
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 1
+quantity: 1
+response:
+{
+  "status": "success",
+  "message": "Added Finolex 1.5 sq.mm Flame Retardant Wire (90m) to cart",
+  "cart_item_id": 2,
+  "current_quantity": 1
+}
+
+API: Update Cart Quantity
+url: http://127.0.0.1:8000/api/customer/ecommerce/cart/update
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 2
+quantity: 2
+response:
+{
+  "status": "success",
+  "message": "Quantity updated",
+  "cart_item_id": 1,
+  "quantity": 2,
+  "total_price": 998.0
+}
+
+API: Get Cart
+url: http://127.0.0.1:8000/api/customer/ecommerce/cart
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "items": [
+    {
+      "cart_item_id": 1,
+      "product_id": 2,
+      "title": "Philips 12W Cool Day Light LED Bulb (Pack of 4)",
+      "brand": "Philips",
+      "unit": "Pack",
+      "unit_price": 499.0,
+      "mrp_price": 640.0,
+      "quantity": 2,
+      "stock_quantity": 85,
+      "in_stock": true,
+      "total_price": 998.0,
+      "image": ""
+    },
+    {
+      "cart_item_id": 2,
+      "product_id": 1,
+      "title": "Finolex 1.5 sq.mm Flame Retardant Wire (90m)",
+      "brand": "Finolex",
+      "unit": "Coil",
+      "unit_price": 1599.0,
+      "mrp_price": 1850.0,
+      "quantity": 1,
+      "stock_quantity": 42,
+      "in_stock": true,
+      "total_price": 1599.0,
+      "image": ""
+    }
+  ],
+  "item_count": 3,
+  "subtotal": 2597.0,
+  "delivery_fee": 0.0,
+  "free_delivery_threshold": 499.0,
+  "grand_total": 2597.0
+}
+
+API: List Active Coupons
+url: http://127.0.0.1:8000/api/customer/ecommerce/coupons
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "coupons": [
+    {
+      "code": "ELEC10",
+      "description": "ELEC10 promotional offer",
+      "discount_type": "percentage",
+      "discount_value": 10.0,
+      "min_order_amount": 500.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "WELCOME150",
+      "description": "WELCOME150 promotional offer",
+      "discount_type": "fixed",
+      "discount_value": 150.0,
+      "min_order_amount": 999.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "LIGHTING20",
+      "description": "LIGHTING20 promotional offer",
+      "discount_type": "percentage",
+      "discount_value": 20.0,
+      "min_order_amount": 1200.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "FANS250",
+      "description": "FANS250 promotional offer",
+      "discount_type": "fixed",
+      "discount_value": 250.0,
+      "min_order_amount": 2500.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "MONSOON15",
+      "description": "MONSOON15 promotional offer",
+      "discount_type": "percentage",
+      "discount_value": 15.0,
+      "min_order_amount": 1500.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "70FREE",
+      "description": "",
+      "discount_type": "fixed",
+      "discount_value": 70.0,
+      "min_order_amount": 300.0,
+      "max_discount_amount": null,
+      "valid_until": "2026-12-24 00:00"
+    }
+  ]
+}
+
+API: Apply Coupon / Calculate Discount
+url: http://127.0.0.1:8000/api/customer/ecommerce/coupons/apply
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token> (optional; auto-reads cart subtotal)
+params:
+code: ELEC10
+response:
+{
+  "status": "success",
+  "code": "ELEC10",
+  "discount_type": "percentage",
+  "discount_amount": 259.7,
+  "original_amount": 2597.0,
+  "final_amount": 2337.3,
+  "message": "Coupon 'ELEC10' applied successfully!"
+}
+
+API: Remove Item from Cart
+url: http://127.0.0.1:8000/api/customer/ecommerce/cart/remove
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+product_id: 2
+response:
+{
+  "status": "success",
+  "message": "Item removed from cart"
+}
+
+API: Checkout & Place Order
+url: http://127.0.0.1:8000/api/customer/ecommerce/checkout
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+payment_method: ONLINE (COD | ONLINE | WALLET)
+coupon_code: ELEC10
+delivery_notes: Call on arrival
+response:
+{
+  "status": "success",
+  "message": "Order placed successfully!",
+  "order_id": 6,
+  "order_number": "ORD-20261209-0006",
+  "delivery_otp": "284602",
+  "total_amount": 1439.1,
+  "payment_method": "ONLINE",
+  "payment_status": "PENDING",
+  "order_status": "PENDING",
+  "created_at": "2026-12-09 12:07",
+  "order": {
+    "order_id": 6,
+    "order_number": "ORD-20261209-0006",
+    "order_status": "PENDING",
+    "status_display": "Order Placed / Pending Confirmation",
+    "delivery_otp": "284602",
+    "customer_name": "Arjun Nair",
+    "customer_phone": "9845011101",
+    "delivery_address": "42 MG Road, Bengaluru, Bengaluru, Karnataka - 560001",
+    "items_subtotal": 1599.0,
+    "coupon_code": "ELEC10",
+    "coupon_discount": 159.9,
+    "delivery_fee": 0.0,
+    "total_amount": 1439.1,
+    "payment_method": "ONLINE",
+    "payment_status": "PENDING",
+    "transaction_id": "",
+    "items": [
+      {
+        "id": 6,
+        "product_id": 1,
+        "product_title": "Finolex 1.5 sq.mm Flame Retardant Wire (90m)",
+        "product_image": "",
+        "product_images": [],
+        "unit_price": 1599.0,
+        "quantity": 1,
+        "total_price": 1599.0
+      }
+    ],
+    "delivery_partner": null,
+    "delivery_assignment_status": "PENDING",
+    "timeline": [
+      {
+        "step": "Placed",
+        "status": "PENDING",
+        "done": true,
+        "timestamp": "2026-12-09 12:07"
+      },
+      {
+        "step": "Confirmed",
+        "status": "CONFIRMED",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Packed",
+        "status": "PACKED",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Picked Up",
+        "status": "PICKED_UP",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Out for Delivery",
+        "status": "OUT_FOR_DELIVERY",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Delivered",
+        "status": "DELIVERED",
+        "done": false,
+        "timestamp": null
+      }
+    ],
+    "return_request": null,
+    "can_cancel": true,
+    "can_return": false,
+    "can_confirm_payment": true,
+    "created_at": "2026-12-09 12:07"
+  }
+}
+
+API: Confirm Order Payment
+url: http://127.0.0.1:8000/api/customer/ecommerce/orders/6/payment/confirm
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+payment_method: ONLINE
+transaction_id: RAZOR_DB_9001
+response:
+{
+  "status": "success",
+  "message": "Order payment confirmed successfully.",
+  "order": {
+    "order_id": 6,
+    "order_number": "ORD-20261209-0006",
+    "order_status": "CONFIRMED",
+    "status_display": "Confirmed by Admin",
+    "delivery_otp": "284602",
+    "customer_name": "Arjun Nair",
+    "customer_phone": "9845011101",
+    "delivery_address": "42 MG Road, Bengaluru, Bengaluru, Karnataka - 560001",
+    "items_subtotal": 1599.0,
+    "coupon_code": "ELEC10",
+    "coupon_discount": 159.9,
+    "delivery_fee": 0.0,
+    "total_amount": 1439.1,
+    "payment_method": "ONLINE",
+    "payment_status": "PAID",
+    "transaction_id": "RAZOR_DB_9001",
+    "items": [
+      {
+        "id": 6,
+        "product_id": 1,
+        "product_title": "Finolex 1.5 sq.mm Flame Retardant Wire (90m)",
+        "product_image": "",
+        "product_images": [],
+        "unit_price": 1599.0,
+        "quantity": 1,
+        "total_price": 1599.0
+      }
+    ],
+    "delivery_partner": null,
+    "delivery_assignment_status": "PENDING",
+    "timeline": [
+      {
+        "step": "Placed",
+        "status": "PENDING",
+        "done": true,
+        "timestamp": "2026-12-09 12:07"
+      },
+      {
+        "step": "Confirmed",
+        "status": "CONFIRMED",
+        "done": true,
+        "timestamp": "2026-12-09 12:07"
+      },
+      {
+        "step": "Packed",
+        "status": "PACKED",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Picked Up",
+        "status": "PICKED_UP",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Out for Delivery",
+        "status": "OUT_FOR_DELIVERY",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Delivered",
+        "status": "DELIVERED",
+        "done": false,
+        "timestamp": null
+      }
+    ],
+    "return_request": null,
+    "can_cancel": true,
+    "can_return": false,
+    "can_confirm_payment": false,
+    "created_at": "2026-12-09 12:07"
+  }
+}
+
+API: List Customer Orders
+url: http://127.0.0.1:8000/api/customer/ecommerce/orders?page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 2,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "orders": [
+    {
+      "order_id": 6,
+      "order_number": "ORD-20261209-0006",
+      "order_status": "CONFIRMED",
+      "status_display": "Confirmed by Admin",
+      "total_amount": 1439.1,
+      "item_count": 1,
+      "first_item_title": "Finolex 1.5 sq.mm Flame Retardant Wire (90m)",
+      "first_item_image": "",
+      "payment_method": "ONLINE",
+      "payment_status": "PAID",
+      "delivery_otp": "284602",
+      "can_cancel": true,
+      "can_return": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "order_id": 1,
+      "order_number": "ORD-1001",
+      "order_status": "PENDING",
+      "status_display": "Order Placed / Pending Confirmation",
+      "total_amount": 1639.0,
+      "item_count": 1,
+      "first_item_title": "Finolex 1.5 sq.mm Flame Retardant Wire (90m)",
+      "first_item_image": null,
+      "payment_method": "COD",
+      "payment_status": "pending",
+      "delivery_otp": "515424",
+      "can_cancel": true,
+      "can_return": false,
+      "created_at": "2026-12-04 16:56"
+    }
+  ]
+}
+
+API: Get Order Details (Existing DB Order)
+url: http://127.0.0.1:8000/api/customer/ecommerce/orders/5
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "order": {
+    "order_id": 5,
+    "order_number": "ORD-1005",
+    "order_status": "DELIVERED",
+    "status_display": "Delivered",
+    "delivery_otp": "140089",
+    "customer_name": "Vikram Rao",
+    "customer_phone": "9845011105",
+    "delivery_address": "42 MG Road, Mangaluru, Mangaluru, Karnataka - 560001",
+    "items_subtotal": 47495.0,
+    "coupon_code": null,
+    "coupon_discount": 0.0,
+    "delivery_fee": 40.0,
+    "total_amount": 47535.0,
+    "payment_method": "ONLINE",
+    "payment_status": "PAID",
+    "transaction_id": "",
+    "items": [
+      {
+        "id": 5,
+        "product_id": 5,
+        "product_title": "Racold Eterno Pro 15L Storage Water Heater",
+        "product_image": "http://127.0.0.1:8000/media/products/gallery/WhatsApp_Image_2026-09-09_at_11.57.46_AM.jpeg",
+        "product_images": [
+          "http://127.0.0.1:8000/media/products/gallery/WhatsApp_Image_2026-09-09_at_11.57.46_AM.jpeg"
+        ],
+        "unit_price": 9499.0,
+        "quantity": 5,
+        "total_price": 47495.0
+      }
+    ],
+    "delivery_partner": {
+      "id": 17,
+      "name": "Suresh P",
+      "phone": "9880011103",
+      "vehicle": "Bike (KA03EF9012)",
+      "rating": 5.0
+    },
+    "delivery_assignment_status": "delivered",
+    "timeline": [
+      {
+        "step": "Placed",
+        "status": "PENDING",
+        "done": true,
+        "timestamp": "2026-12-04 16:56"
+      },
+      {
+        "step": "Confirmed",
+        "status": "CONFIRMED",
+        "done": true,
+        "timestamp": null
+      },
+      {
+        "step": "Packed",
+        "status": "PACKED",
+        "done": true,
+        "timestamp": null
+      },
+      {
+        "step": "Picked Up",
+        "status": "PICKED_UP",
+        "done": true,
+        "timestamp": null
+      },
+      {
+        "step": "Out for Delivery",
+        "status": "OUT_FOR_DELIVERY",
+        "done": true,
+        "timestamp": null
+      },
+      {
+        "step": "Delivered",
+        "status": "DELIVERED",
+        "done": true,
+        "timestamp": null
+      }
+    ],
+    "return_request": {
+      "return_id": 1,
+      "status": "REQUESTED",
+      "status_display": "Return Requested",
+      "reason": "Damaged packaging on arrival",
+      "refund_amount": 499.0,
+      "admin_notes": "",
+      "created_at": "2026-12-04 16:56",
+      "updated_at": "2026-12-04 16:56"
+    },
+    "can_cancel": false,
+    "can_return": true,
+    "can_confirm_payment": false,
+    "created_at": "2026-12-04 16:56"
+  }
+}
+
+API: Track Order (Live Timeline & Delivery Partner)
+url: http://127.0.0.1:8000/api/customer/ecommerce/orders/3/track
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "tracking": {
+    "order_id": 3,
+    "order_number": "ORD-1003",
+    "order_status": "ASSIGNED",
+    "status_display": "Assigned to Delivery Partner",
+    "delivery_otp": "361692",
+    "delivery_partner": {
+      "id": 15,
+      "name": "Karthik S",
+      "phone": "9880011101",
+      "vehicle": "Bike (KA01AB1234)",
+      "rating": 5.0
+    },
+    "delivery_assignment_status": "assigned",
+    "timeline": [
+      {
+        "step": "Placed",
+        "status": "PENDING",
+        "done": true,
+        "timestamp": "2026-12-04 16:56"
+      },
+      {
+        "step": "Confirmed",
+        "status": "CONFIRMED",
+        "done": true,
+        "timestamp": null
+      },
+      {
+        "step": "Packed",
+        "status": "PACKED",
+        "done": true,
+        "timestamp": null
+      },
+      {
+        "step": "Picked Up",
+        "status": "PICKED_UP",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Out for Delivery",
+        "status": "OUT_FOR_DELIVERY",
+        "done": false,
+        "timestamp": null
+      },
+      {
+        "step": "Delivered",
+        "status": "DELIVERED",
+        "done": false,
+        "timestamp": null
+      }
+    ],
+    "return_request": {
+      "return_id": 3,
+      "status": "APPROVED",
+      "status_display": "Return Approved (Pickup Scheduled)",
+      "reason": "Item not needed anymore",
+      "refund_amount": 3899.0,
+      "admin_notes": "",
+      "created_at": "2026-12-04 16:56",
+      "updated_at": "2026-12-04 17:15"
+    }
+  }
+}
+
+API: Cancel Order (Restores Stock & Refunds Paid Amount to Wallet)
+url: http://127.0.0.1:8000/api/customer/ecommerce/orders/6/cancel
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+reason: Ordered wrong wire gauge
+response:
+{
+  "status": "success",
+  "message": "Order cancelled successfully and stock restored. Amount refunded to wallet.",
+  "refunded_to_wallet": true,
+  "payment_status": "REFUNDED"
+}
+
+API: Clear Cart
+url: http://127.0.0.1:8000/api/customer/ecommerce/cart/clear
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "message": "Cart emptied successfully"
+}
+
+API: List Pending Product Reviews
+url: http://127.0.0.1:8000/api/customer/ecommerce/reviews/pending
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "count": 1,
+  "pending_reviews": [
+    {
+      "product_id": 5,
+      "product_title": "Racold Eterno Pro 15L Storage Water Heater",
+      "product_image": "http://127.0.0.1:8000/media/products/gallery/WhatsApp_Image_2026-09-09_at_11.57.46_AM.jpeg",
+      "order_id": 5,
+      "order_number": "ORD-1005",
+      "delivered_at": null
+    }
+  ]
+}
+
+API: Submit Product Rating & Review
+url: http://127.0.0.1:8000/api/customer/ecommerce/products/5/review
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+rating: 5
+review_text: Works reliably and heats fast.
+response:
+{
+  "status": "success",
+  "message": "Review submitted successfully",
+  "review": {
+    "id": 1,
+    "rating": 5,
+    "review_text": "Works reliably and heats fast.",
+    "created_at": "2026-12-09"
+  },
+  "new_rating": 5.0,
+  "reviews_count": 1
+}
+
+API: List Product Reviews & Breakdown
+url: http://127.0.0.1:8000/api/customer/ecommerce/products/5/reviews?page=1
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "average_rating": 5.0,
+  "reviews_count": 1,
+  "breakdown": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 1
+  },
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "reviews": [
+    {
+      "id": 1,
+      "customer_name": "Vikram yoo",
+      "rating": 5,
+      "review_text": "Works reliably and heats fast.",
+      "created_at": "2026-12-09"
+    }
+  ]
+}
+
+API: List Customer Return & Refund Requests
+url: http://127.0.0.1:8000/api/customer/ecommerce/returns
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "returns": [
+    {
+      "return_id": 1,
+      "order_id": 5,
+      "order_number": "ORD-1005",
+      "status": "REQUESTED",
+      "status_display": "Return Requested",
+      "reason": "Damaged packaging on arrival",
+      "refund_amount": 499.0,
+      "admin_notes": "",
+      "items": [
+        {
+          "id": 5,
+          "product_id": 5,
+          "product_title": "Racold Eterno Pro 15L Storage Water Heater",
+          "product_image": "http://127.0.0.1:8000/media/products/gallery/WhatsApp_Image_2026-09-09_at_11.57.46_AM.jpeg",
+          "product_images": [
+            "http://127.0.0.1:8000/media/products/gallery/WhatsApp_Image_2026-09-09_at_11.57.46_AM.jpeg"
+          ],
+          "unit_price": 9499.0,
+          "quantity": 5,
+          "total_price": 47495.0
+        }
+      ],
+      "created_at": "2026-12-04 16:56",
+      "updated_at": "2026-12-04 16:56"
+    }
+  ]
+}
+
+API: Get Return Request Detail
+url: http://127.0.0.1:8000/api/customer/ecommerce/returns/1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "return_request": {
+    "return_id": 1,
+    "order_id": 5,
+    "order_number": "ORD-1005",
+    "order_status": "DELIVERED",
+    "status": "REQUESTED",
+    "status_display": "Return Requested",
+    "reason": "Damaged packaging on arrival",
+    "refund_amount": 499.0,
+    "admin_notes": "",
+    "items": [
+      {
+        "id": 5,
+        "product_id": 5,
+        "product_title": "Racold Eterno Pro 15L Storage Water Heater",
+        "product_image": "http://127.0.0.1:8000/media/products/gallery/WhatsApp_Image_2026-09-09_at_11.57.46_AM.jpeg",
+        "product_images": [
+          "http://127.0.0.1:8000/media/products/gallery/WhatsApp_Image_2026-09-09_at_11.57.46_AM.jpeg"
+        ],
+        "unit_price": 9499.0,
+        "quantity": 5,
+        "total_price": 47495.0
+      }
+    ],
+    "created_at": "2026-12-04 16:56",
+    "updated_at": "2026-12-04 16:56"
+  }
+}
+
+
+================================================================================
+SECTION C: HOME SERVICES MODULE
+================================================================================
+
+API: Home Service Categories & Catalog
+url: http://127.0.0.1:8000/api/customer/services/catalog
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "catalog": [
+    {
+      "id": 2,
+      "name": "AC & Appliance",
+      "icon": "fa-snowflake",
+      "icon_color": "#3b82f6",
+      "image": "http://127.0.0.1:8000/media/categories/WhatsApp_Image_2026-10-07_at_6.41.00_AM.jpeg",
+      "services_count": 2,
+      "subcategories": [],
+      "services": [
+        {
+          "id": 2,
+          "title": "Split AC Foam Jet Servicing",
+          "description": "Split AC Foam Jet Servicing",
+          "category_id": 2,
+          "category_name": "AC & Appliance",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 599.0,
+          "base_price": 599.0,
+          "duration": "60 mins",
+          "brand_name": "",
+          "locality": "",
+          "service_radius_km": 10.0,
+          "tags": "",
+          "service_packages": [],
+          "inclusions": [],
+          "exclusions": [],
+          "delivery_mode": "home",
+          "image": "",
+          "images": [],
+          "rating": 4.8,
+          "reviews_count": 0
+        },
+        {
+          "id": 6,
+          "title": "Switchboard & MCB Repair",
+          "description": "Complete switchboard and MCB inspection & repair.",
+          "category_id": 2,
+          "category_name": "AC & Appliance",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 334.0,
+          "base_price": 334.0,
+          "duration": "45 mins",
+          "brand_name": "Havells",
+          "locality": "Indiranagar",
+          "service_radius_km": 10.0,
+          "tags": "switchboard, mcb",
+          "service_packages": [
+            {
+              "name": "Standard Service",
+              "price": 334,
+              "vendor_payout": 299.0,
+              "commission": 29.9,
+              "tax": 5.38,
+              "duration": "45 mins",
+              "desc": "Complete switchboard and MCB inspection & repair."
+            }
+          ],
+          "inclusions": [
+            "Safety check",
+            "MCB testing"
+          ],
+          "exclusions": [
+            "Spare parts cost"
+          ],
+          "delivery_mode": "both",
+          "image": "http://127.0.0.1:8000/media/quick_services/Periyar_Tourism_Nature_Emblem.png",
+          "images": [
+            "http://127.0.0.1:8000/media/quick_services/Periyar_Tourism_Nature_Emblem.png",
+            "http://127.0.0.1:8000/media/quick_services/gallery/Periyar_Tourism_Nature_Emblem.png",
+            "http://127.0.0.1:8000/media/quick_services/gallery/Periyar_Tourism_Nature_Emblem_tgXRsx6.png"
+          ],
+          "rating": 4.8,
+          "reviews_count": 0
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "name": "Electrical Repair",
+      "icon": "fa-bolt",
+      "icon_color": "#d97706",
+      "image": null,
+      "services_count": 1,
+      "subcategories": [],
+      "services": [
+        {
+          "id": 1,
+          "title": "Switchboard & MCB Repair",
+          "description": "Switchboard & MCB Repair",
+          "category_id": 1,
+          "category_name": "Electrical Repair",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 299.0,
+          "base_price": 299.0,
+          "duration": "45 mins",
+          "brand_name": "",
+          "locality": "",
+          "service_radius_km": 10.0,
+          "tags": "",
+          "service_packages": [],
+          "inclusions": [],
+          "exclusions": [],
+          "delivery_mode": "home",
+          "image": "",
+          "images": [],
+          "rating": 4.8,
+          "reviews_count": 0
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Home Lighting Setup",
+      "icon": "fa-bolt",
+      "icon_color": "#2563eb",
+      "image": null,
+      "services_count": 1,
+      "subcategories": [],
+      "services": [
+        {
+          "id": 4,
+          "title": "Chandelier & Panel Light Install",
+          "description": "Chandelier & Panel Light Install",
+          "category_id": 4,
+          "category_name": "Home Lighting Setup",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 449.0,
+          "base_price": 449.0,
+          "duration": "45 mins",
+          "brand_name": "",
+          "locality": "",
+          "service_radius_km": 10.0,
+          "tags": "",
+          "service_packages": [],
+          "inclusions": [],
+          "exclusions": [],
+          "delivery_mode": "home",
+          "image": "",
+          "images": [],
+          "rating": 4.8,
+          "reviews_count": 0
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Inverter & Battery",
+      "icon": "fa-screwdriver-wrench",
+      "icon_color": "#2563eb",
+      "image": null,
+      "services_count": 1,
+      "subcategories": [],
+      "services": [
+        {
+          "id": 5,
+          "title": "Home Inverter & Battery Setup",
+          "description": "Home Inverter & Battery Setup",
+          "category_id": 5,
+          "category_name": "Inverter & Battery",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 699.0,
+          "base_price": 699.0,
+          "duration": "90 mins",
+          "brand_name": "",
+          "locality": "",
+          "service_radius_km": 10.0,
+          "tags": "",
+          "service_packages": [],
+          "inclusions": [],
+          "exclusions": [],
+          "delivery_mode": "home",
+          "image": "",
+          "images": [],
+          "rating": 4.8,
+          "reviews_count": 0
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Plumbing",
+      "icon": "fa-droplet",
+      "icon_color": "#b83040",
+      "image": null,
+      "services_count": 1,
+      "subcategories": [],
+      "services": [
+        {
+          "id": 3,
+          "title": "Kitchen Sink & Tap Leak Fix",
+          "description": "Kitchen Sink & Tap Leak Fix",
+          "category_id": 3,
+          "category_name": "Plumbing",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 249.0,
+          "base_price": 249.0,
+          "duration": "30 mins",
+          "brand_name": "",
+          "locality": "",
+          "service_radius_km": 10.0,
+          "tags": "",
+          "service_packages": [],
+          "inclusions": [],
+          "exclusions": [],
+          "delivery_mode": "home",
+          "image": "",
+          "images": [],
+          "rating": 4.8,
+          "reviews_count": 0
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "cleaning Pipes",
+      "icon": "fa-broom",
+      "icon_color": "#8cd04c",
+      "image": null,
+      "services_count": 0,
+      "subcategories": [],
+      "services": []
+    }
+  ]
+}
+
+API: Browse / Filter Home Services
+url: http://127.0.0.1:8000/api/customer/services?page=1&page_size=2
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "total": 6,
+  "page": 1,
+  "page_size": 2,
+  "has_more": true,
+  "city": null,
+  "state": null,
+  "radius_km": null,
+  "services": [
+    {
+      "id": 6,
+      "title": "Switchboard & MCB Repair",
+      "description": "Complete switchboard and MCB inspection & repair.",
+      "category": "AC & Appliance",
+      "category_id": 2,
+      "subcategory": "switchboard, mcb",
+      "subcategory_id": null,
+      "gender": "all",
+      "delivery_mode": "both",
+      "duration": "45 mins",
+      "brand_name": "Havells",
+      "is_mono_pack": false,
+      "parlour_name": "",
+      "base_price": 334.0,
+      "service_packages": [
+        {
+          "name": "Standard Service",
+          "price": 334,
+          "vendor_payout": 299.0,
+          "commission": 29.9,
+          "tax": 5.38,
+          "duration": "45 mins",
+          "desc": "Complete switchboard and MCB inspection & repair."
+        }
+      ],
+      "image": "http://127.0.0.1:8000/media/quick_services/Periyar_Tourism_Nature_Emblem.png",
+      "images": [
+        "http://127.0.0.1:8000/media/quick_services/Periyar_Tourism_Nature_Emblem.png",
+        "http://127.0.0.1:8000/media/quick_services/gallery/Periyar_Tourism_Nature_Emblem.png",
+        "http://127.0.0.1:8000/media/quick_services/gallery/Periyar_Tourism_Nature_Emblem_tgXRsx6.png"
+      ],
+      "inclusions": [
+        "Safety check",
+        "MCB testing"
+      ],
+      "exclusions": [
+        "Spare parts cost"
+      ],
+      "tags": "switchboard, mcb",
+      "status": "active",
+      "location": "Indiranagar",
+      "latitude": null,
+      "longitude": null,
+      "locality": "Indiranagar",
+      "service_radius_km": 10.0,
+      "vendor": {
+        "id": 27,
+        "name": "Asur",
+        "image": "http://127.0.0.1:8000/media/vendor_profiles/scaled_1000260418.jpg",
+        "profile_image": "http://127.0.0.1:8000/media/vendor_profiles/scaled_1000260418.jpg",
+        "rating": 0.0,
+        "reviews_count": 0,
+        "experience": 5,
+        "location": "Banglore",
+        "vendor_type": "company",
+        "about": "best work",
+        "is_online": true
+      },
+      "created_at": "2026-12-08 12:25:32",
+      "is_available": true
+    },
+    {
+      "id": 5,
+      "title": "Home Inverter & Battery Setup",
+      "description": "Home Inverter & Battery Setup",
+      "category": "Inverter & Battery",
+      "category_id": 5,
+      "subcategory": "",
+      "subcategory_id": null,
+      "gender": "all",
+      "delivery_mode": "home",
+      "duration": "90 mins",
+      "brand_name": "",
+      "is_mono_pack": false,
+      "parlour_name": "",
+      "base_price": 699.0,
+      "service_packages": [],
+      "image": "",
+      "images": [],
+      "inclusions": [],
+      "exclusions": [],
+      "tags": "",
+      "status": "active",
+      "location": "Hubballi",
+      "latitude": null,
+      "longitude": null,
+      "locality": "",
+      "service_radius_km": 10.0,
+      "vendor": {
+        "id": 24,
+        "name": "Sunil Services",
+        "image": "",
+        "profile_image": "",
+        "rating": 0.0,
+        "reviews_count": 0,
+        "experience": 5,
+        "location": "Hubballi",
+        "vendor_type": "vendor",
+        "about": "",
+        "is_online": true
+      },
+      "created_at": "2026-12-04 16:57:20",
+      "is_available": true
+    }
+  ]
+}
+
+API: Get Home Service Details
+url: http://127.0.0.1:8000/api/customer/services/1
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "service": {
+    "id": 1,
+    "title": "Switchboard & MCB Repair",
+    "description": "Switchboard & MCB Repair",
+    "category": "Electrical Repair",
+    "category_id": 1,
+    "subcategory": "",
+    "subcategory_id": null,
+    "gender": "all",
+    "delivery_mode": "home",
+    "duration": "45 mins",
+    "brand_name": "",
+    "is_mono_pack": false,
+    "parlour_name": "",
+    "base_price": 299.0,
+    "service_packages": [],
+    "image": "",
+    "images": [],
+    "inclusions": [],
+    "exclusions": [],
+    "tags": "",
+    "status": "active",
+    "location": "Bengaluru",
+    "latitude": null,
+    "longitude": null,
+    "locality": "",
+    "service_radius_km": 10.0,
+    "vendor": {
+      "id": 20,
+      "name": "Ramesh Services",
+      "image": "",
+      "profile_image": "",
+      "rating": 0.0,
+      "reviews_count": 0,
+      "experience": 5,
+      "location": "Bengaluru",
+      "vendor_type": "vendor",
+      "about": "",
+      "is_online": true
+    },
+    "created_at": "2026-12-04 16:57:20",
+    "is_available": true,
+    "service_reviews": [],
+    "vendor_reviews": []
+  }
+}
+
+API: Get Service Pricing & Coupon Quote
+url: http://127.0.0.1:8000/api/customer/services/2/pricing?coupon_code=ELEC10
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "pricing": {
+    "service_id": 2,
+    "title": "Split AC Foam Jet Servicing",
+    "category_name": "AC & Appliance",
+    "duration": "60 mins",
+    "base_price": 599.0,
+    "selected_package": null,
+    "packages": [],
+    "inclusions": [],
+    "exclusions": [],
+    "subtotal": 599.0,
+    "coupon_code": "ELEC10",
+    "discount_amount": 59.9,
+    "coupon_error": null,
+    "final_amount": 539.1,
+    "payment_methods": [
+      "COD",
+      "ONLINE",
+      "WALLET"
+    ]
+  }
+}
+
+API: List Service Time Slots (Date-Aware)
+url: http://127.0.0.1:8000/api/customer/services/time-slots?date=2026-12-10
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "date": "2026-12-10",
+  "time_slots": [
+    {
+      "id": 1,
+      "start_time": "09:00 AM",
+      "end_time": "11:00 AM",
+      "label": "Morning (09:00 AM - 11:00 AM)",
+      "is_past": false,
+      "available": true
+    },
+    {
+      "id": 2,
+      "start_time": "11:00 AM",
+      "end_time": "01:00 PM",
+      "label": "Late Morning (11:00 AM - 01:00 PM)",
+      "is_past": false,
+      "available": true
+    },
+    {
+      "id": 3,
+      "start_time": "01:00 PM",
+      "end_time": "03:00 PM",
+      "label": "Afternoon (01:00 PM - 03:00 PM)",
+      "is_past": false,
+      "available": true
+    },
+    {
+      "id": 4,
+      "start_time": "03:00 PM",
+      "end_time": "05:00 PM",
+      "label": "Evening (03:00 PM - 05:00 PM)",
+      "is_past": false,
+      "available": true
+    },
+    {
+      "id": 5,
+      "start_time": "05:00 PM",
+      "end_time": "07:00 PM",
+      "label": "Late Evening (05:00 PM - 07:00 PM)",
+      "is_past": false,
+      "available": true
+    }
+  ]
+}
+
+API: Add Money to Customer Wallet (for Service Booking)
+url: http://127.0.0.1:8000/api/customer/wallet/add-money
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+amount: 1000.00
+reference_id: TOPUP_DB_01
+response:
+{
+  "status": "success",
+  "message": "₹1000.00 added to your wallet.",
+  "balance": 2439.1,
+  "transaction": {
+    "id": 2,
+    "amount": 1000.0,
+    "transaction_type": "credit",
+    "source": "topup",
+    "reference_id": "TOPUP_DB_01",
+    "created_at": "2026-12-09 12:07"
+  }
+}
+
+API: Book Home Service (With Date, Slot, Address, Coupon & Payment)
+url: http://127.0.0.1:8000/api/customer/services/book-with-slot
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+service_id: 2
+booking_date: 2026-12-10
+time_slot_id: 1
+coupon_code: ELEC10
+payment_method: WALLET
+customer_notes: Please bring ladder
+response:
+{
+  "status": "pending",
+  "message": "Service booking created successfully! We will assign the nearest professional.",
+  "booking_id": 7,
+  "booking_number": "BK-0007",
+  "service_title": "Split AC Foam Jet Servicing",
+  "booking_date": "2026-12-10",
+  "time_slot": "Morning (09:00 AM - 11:00 AM)",
+  "otp_code": "320718",
+  "status_display": "Pending Provider Assignment",
+  "payment_method": "WALLET",
+  "payment_status": "PAID",
+  "subtotal": 599.0,
+  "coupon_code": "ELEC10",
+  "discount_amount": 59.9,
+  "total_amount": 539.1,
+  "booking": {
+    "booking_id": 7,
+    "booking_number": "BK-0007",
+    "service_id": 2,
+    "service_title": "Split AC Foam Jet Servicing",
+    "service_image": "",
+    "booking_date": "2026-12-10",
+    "time_slot": "Morning (09:00 AM - 11:00 AM)",
+    "status": "pending",
+    "status_display": "Pending Provider Assignment",
+    "total_amount": 539.1,
+    "additional_charges": 0.0,
+    "additional_notes": "Coupon ELEC10 (-₹59.90)",
+    "customer_notes": "Please bring ladder",
+    "rejection_reason": "",
+    "otp_code": "320718",
+    "payment_method": "WALLET",
+    "payment_status": "PAID",
+    "transaction_reference": "WALLET-3",
+    "service_location": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001",
+    "provider": null,
+    "timeline": [
+      {
+        "step": "Booking Placed",
+        "code": "pending",
+        "done": true
+      },
+      {
+        "step": "Provider Assigned",
+        "code": "assigned",
+        "done": false
+      },
+      {
+        "step": "Provider Accepted",
+        "code": "accepted",
+        "done": false
+      },
+      {
+        "step": "On The Way",
+        "code": "heading",
+        "done": false
+      },
+      {
+        "step": "Work In Progress",
+        "code": "in_progress",
+        "done": false
+      },
+      {
+        "step": "Completed",
+        "code": "completed",
+        "done": false
+      }
+    ],
+    "review": null,
+    "can_cancel": true,
+    "can_review": false,
+    "can_confirm_payment": false,
+    "completed_at": null,
+    "created_at": "2026-12-09 12:07"
+  }
+}
+
+API: Confirm Service Booking Payment
+url: http://127.0.0.1:8000/api/customer/services/bookings/8/payment/confirm
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+payment_method: ONLINE
+transaction_id: RAZOR_SVC_DB_02
+response:
+{
+  "status": "success",
+  "message": "Booking payment confirmed successfully.",
+  "booking": {
+    "booking_id": 8,
+    "booking_number": "BK-0008",
+    "service_id": 1,
+    "service_title": "Switchboard & MCB Repair",
+    "service_image": "",
+    "booking_date": "2026-12-10",
+    "time_slot": "Late Morning (11:00 AM - 01:00 PM)",
+    "status": "pending",
+    "status_display": "Pending Provider Assignment",
+    "total_amount": 299.0,
+    "additional_charges": 0.0,
+    "additional_notes": "",
+    "customer_notes": "",
+    "rejection_reason": "",
+    "otp_code": "793893",
+    "payment_method": "ONLINE",
+    "payment_status": "PAID",
+    "transaction_reference": "RAZOR_SVC_DB_02",
+    "service_location": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001",
+    "provider": null,
+    "timeline": [
+      {
+        "step": "Booking Placed",
+        "code": "pending",
+        "done": true
+      },
+      {
+        "step": "Provider Assigned",
+        "code": "assigned",
+        "done": false
+      },
+      {
+        "step": "Provider Accepted",
+        "code": "accepted",
+        "done": false
+      },
+      {
+        "step": "On The Way",
+        "code": "heading",
+        "done": false
+      },
+      {
+        "step": "Work In Progress",
+        "code": "in_progress",
+        "done": false
+      },
+      {
+        "step": "Completed",
+        "code": "completed",
+        "done": false
+      }
+    ],
+    "review": null,
+    "can_cancel": true,
+    "can_review": false,
+    "can_confirm_payment": false,
+    "completed_at": null,
+    "created_at": "2026-12-09 12:07"
+  }
+}
+
+API: List My Service Bookings
+url: http://127.0.0.1:8000/api/customer/services/bookings?tab=all&page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "tab": "all",
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 3,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "bookings": [
+    {
+      "booking_id": 8,
+      "booking_number": "BK-0008",
+      "service_id": 1,
+      "service_title": "Switchboard & MCB Repair",
+      "service_image": "",
+      "booking_date": "2026-12-10",
+      "time_slot": "Late Morning (11:00 AM - 01:00 PM)",
+      "service_location": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001",
+      "status": "pending",
+      "status_display": "Pending Provider Assignment",
+      "payment_method": "ONLINE",
+      "payment_status": "PAID",
+      "total_amount": 299.0,
+      "otp_code": "793893",
+      "provider_name": null,
+      "can_cancel": true,
+      "can_review": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "booking_id": 7,
+      "booking_number": "BK-0007",
+      "service_id": 2,
+      "service_title": "Split AC Foam Jet Servicing",
+      "service_image": "",
+      "booking_date": "2026-12-10",
+      "time_slot": "Morning (09:00 AM - 11:00 AM)",
+      "service_location": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001",
+      "status": "pending",
+      "status_display": "Pending Provider Assignment",
+      "payment_method": "WALLET",
+      "payment_status": "PAID",
+      "total_amount": 539.1,
+      "otp_code": "320718",
+      "provider_name": null,
+      "can_cancel": true,
+      "can_review": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "booking_id": 2,
+      "booking_number": "BK-0002",
+      "service_id": 1,
+      "service_title": "Switchboard & MCB Repair",
+      "service_image": "",
+      "booking_date": "2026-12-04",
+      "time_slot": "Morning (09:00 AM - 11:00 AM)",
+      "service_location": "42 MG Road, Bengaluru",
+      "status": "assigned",
+      "status_display": "Provider Assigned / Awaiting Acceptance",
+      "payment_method": "COD",
+      "payment_status": "pending",
+      "total_amount": 299.0,
+      "otp_code": null,
+      "provider_name": "Anita Services",
+      "can_cancel": true,
+      "can_review": false,
+      "created_at": "2026-12-04 16:57"
+    }
+  ]
+}
+
+API: Get Service Booking Details
+url: http://127.0.0.1:8000/api/customer/services/bookings/6
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "booking": {
+    "booking_id": 6,
+    "booking_number": "BK-0006",
+    "service_id": 5,
+    "service_title": "Home Inverter & Battery Setup",
+    "service_image": "",
+    "booking_date": "2026-12-08",
+    "time_slot": "Late Evening (05:00 PM - 07:00 PM)",
+    "status": "completed",
+    "status_display": "Service Completed",
+    "total_amount": 699.0,
+    "additional_charges": 0.0,
+    "additional_notes": "",
+    "customer_notes": "",
+    "rejection_reason": "",
+    "otp_code": null,
+    "payment_method": "ONLINE",
+    "payment_status": "PAID",
+    "transaction_reference": "",
+    "service_location": "42 MG Road, Mangaluru",
+    "provider": {
+      "id": 24,
+      "name": "Sunil Services",
+      "phone": "9900112205",
+      "image": null,
+      "photo": null,
+      "rating": 4.8,
+      "experience": "5 years"
+    },
+    "timeline": [
+      {
+        "step": "Booking Placed",
+        "code": "pending",
+        "done": true
+      },
+      {
+        "step": "Provider Assigned",
+        "code": "assigned",
+        "done": true
+      },
+      {
+        "step": "Provider Accepted",
+        "code": "accepted",
+        "done": true
+      },
+      {
+        "step": "On The Way",
+        "code": "heading",
+        "done": true
+      },
+      {
+        "step": "Work In Progress",
+        "code": "in_progress",
+        "done": true
+      },
+      {
+        "step": "Completed",
+        "code": "completed",
+        "done": true
+      }
+    ],
+    "review": null,
+    "can_cancel": false,
+    "can_review": true,
+    "can_confirm_payment": false,
+    "completed_at": null,
+    "created_at": "2026-12-04 16:57"
+  }
+}
+
+API: Track Service Booking (Live Timeline, OTP & Provider)
+url: http://127.0.0.1:8000/api/customer/services/bookings/6/track
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "tracking": {
+    "booking_id": 6,
+    "booking_number": "BK-0006",
+    "service_title": "Home Inverter & Battery Setup",
+    "booking_date": "2026-12-08",
+    "time_slot": "Late Evening (05:00 PM - 07:00 PM)",
+    "status": "completed",
+    "status_display": "Service Completed",
+    "otp_code": null,
+    "service_location": "42 MG Road, Mangaluru",
+    "provider": {
+      "id": 24,
+      "name": "Sunil Services",
+      "phone": "9900112205",
+      "image": null,
+      "photo": null,
+      "rating": 4.8,
+      "experience": "5 years"
+    },
+    "timeline": [
+      {
+        "step": "Booking Placed",
+        "code": "pending",
+        "done": true
+      },
+      {
+        "step": "Provider Assigned",
+        "code": "assigned",
+        "done": true
+      },
+      {
+        "step": "Provider Accepted",
+        "code": "accepted",
+        "done": true
+      },
+      {
+        "step": "On The Way",
+        "code": "heading",
+        "done": true
+      },
+      {
+        "step": "Work In Progress",
+        "code": "in_progress",
+        "done": true
+      },
+      {
+        "step": "Completed",
+        "code": "completed",
+        "done": true
+      }
+    ],
+    "can_cancel": false
+  }
+}
+
+API: Cancel Service Booking (Refunds Paid Booking to Wallet)
+url: http://127.0.0.1:8000/api/customer/services/bookings/7/cancel
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+reason: Rescheduling to weekend
+response:
+{
+  "status": "success",
+  "message": "Service booking cancelled successfully. Amount refunded to wallet.",
+  "refunded_to_wallet": true,
+  "payment_status": "refunded"
+}
+
+API: List Pending Service Reviews
+url: http://127.0.0.1:8000/api/customer/services/reviews/pending
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "count": 1,
+  "pending_reviews": [
+    {
+      "booking_id": 6,
+      "booking_number": "BK-0006",
+      "service_title": "Home Inverter & Battery Setup",
+      "vendor_id": 24,
+      "vendor_name": "Sunil Services",
+      "total_amount": "699.00",
+      "completed_at": null
+    }
+  ]
+}
+
+API: Submit Service Rating & Review
+url: http://127.0.0.1:8000/api/customer/services/reviews/submit
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+booking_id: 6
+rating: 5
+title: Clean setup
+comment: Very neat installation.
+response:
+{
+  "status": "success",
+  "message": "Thank you! Your review has been submitted.",
+  "review": {
+    "id": 1,
+    "booking_id": 6,
+    "rating": 5,
+    "title": "Clean setup",
+    "comment": "Very neat installation.",
+    "created_at": "2026-12-09T12:07:11.704672"
+  }
+}
+
+API: List Service Reviews & Breakdown
+url: http://127.0.0.1:8000/api/customer/services/5/reviews?page=1
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "average_rating": 5.0,
+  "total_reviews": 1,
+  "breakdown": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 1
+  },
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "reviews": [
+    {
+      "id": 1,
+      "booking_id": 6,
+      "customer_name": "Vikram yoo",
+      "rating": 5,
+      "title": "Clean setup",
+      "comment": "Very neat installation.",
+      "image": "",
+      "created_at": "2026-12-09"
+    }
+  ]
+}
+
+
+================================================================================
+SECTION D: COMMON FEATURES (NOTIFICATIONS, OFFERS, WALLET, SUPPORT & FEEDBACK)
+================================================================================
+
+API: Register Device Token for Push Notifications
+url: http://127.0.0.1:8000/api/customer/notifications/register-device
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+token: fcm_arjun_pixel_001
+platform: android
+device_id: pixel-9
+response:
+{
+  "status": "success",
+  "message": "Device registered for push notifications.",
+  "device": {
+    "id": 1,
+    "platform": "android",
+    "is_active": true
+  }
+}
+
+API: List Customer Notifications
+url: http://127.0.0.1:8000/api/customer/notifications?page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "unread_count": 9,
+  "pagination": {
+    "page": 1,
+    "page_size": 25,
+    "total": 9,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "notifications": [
+    {
+      "id": 10,
+      "title": "Booking Cancelled: BK-0007",
+      "message": "Booking BK-0007 cancelled and ₹539.10 refunded to your wallet.",
+      "type": "booking",
+      "reference_id": "BK-0007",
+      "data": {
+        "booking_id": 7,
+        "refunded": true
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 9,
+      "title": "Booking Payment Confirmed: BK-0008",
+      "message": "Payment of ₹299.00 received via ONLINE.",
+      "type": "booking",
+      "reference_id": "BK-0008",
+      "data": {
+        "booking_id": 8,
+        "payment_status": "PAID"
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 8,
+      "title": "Booking Confirmed: BK-0008",
+      "message": "Switchboard & MCB Repair scheduled on 2026-12-10 (Late Morning (11:00 AM - 01:00 PM)).",
+      "type": "booking",
+      "reference_id": "BK-0008",
+      "data": {
+        "booking_id": 8,
+        "booking_number": "BK-0008",
+        "status": "pending"
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 7,
+      "title": "Booking Confirmed: BK-0007",
+      "message": "Split AC Foam Jet Servicing scheduled on 2026-12-10 (Morning (09:00 AM - 11:00 AM)).",
+      "type": "booking",
+      "reference_id": "BK-0007",
+      "data": {
+        "booking_id": 7,
+        "booking_number": "BK-0007",
+        "status": "pending"
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 6,
+      "title": "Wallet Credited: ₹1000.00",
+      "message": "Added ₹1000.00 to wallet (Ref: TOPUP_DB_01)",
+      "type": "wallet",
+      "reference_id": "TOPUP_DB_01",
+      "data": {
+        "transaction_id": 2,
+        "balance": 2439.1,
+        "type": "credit"
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 5,
+      "title": "Order Cancelled: ORD-20261209-0006",
+      "message": "Order ORD-20261209-0006 cancelled and ₹1439.10 refunded to your wallet.",
+      "type": "order",
+      "reference_id": "ORD-20261209-0006",
+      "data": {
+        "order_id": 6,
+        "refunded": true
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 4,
+      "title": "Payment Confirmed: ORD-20261209-0006",
+      "message": "Payment of ₹1439.10 received via ONLINE.",
+      "type": "order",
+      "reference_id": "ORD-20261209-0006",
+      "data": {
+        "order_id": 6,
+        "payment_status": "PAID"
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 3,
+      "title": "Order Placed: ORD-20261209-0006",
+      "message": "Your order of ₹1439.10 (ONLINE) has been received.",
+      "type": "order",
+      "reference_id": "ORD-20261209-0006",
+      "data": {
+        "order_id": 6,
+        "order_number": "ORD-20261209-0006",
+        "order_status": "PENDING"
+      },
+      "is_read": false,
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 1,
+      "title": "Provider Assigned: BK-0002",
+      "message": "A service provider has been assigned to booking BK-0002.",
+      "type": "booking",
+      "reference_id": "BK-0002",
+      "data": {
+        "booking_id": 2,
+        "status": "assigned"
+      },
+      "is_read": false,
+      "created_at": "2026-12-07 12:15"
+    }
+  ]
+}
+
+API: Mark Notification(s) as Read
+url: http://127.0.0.1:8000/api/customer/notifications/read
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+notification_id: 10
+response:
+{
+  "status": "success",
+  "updated": 1,
+  "unread_count": 8
+}
+
+API: Offers & Promotional Banners
+url: http://127.0.0.1:8000/api/customer/offers
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "banners": [],
+  "offers": [
+    {
+      "code": "ELEC10",
+      "description": "ELEC10 promotional offer",
+      "discount_type": "percentage",
+      "discount_value": 10.0,
+      "min_order_amount": 500.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "WELCOME150",
+      "description": "WELCOME150 promotional offer",
+      "discount_type": "fixed",
+      "discount_value": 150.0,
+      "min_order_amount": 999.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "LIGHTING20",
+      "description": "LIGHTING20 promotional offer",
+      "discount_type": "percentage",
+      "discount_value": 20.0,
+      "min_order_amount": 1200.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "FANS250",
+      "description": "FANS250 promotional offer",
+      "discount_type": "fixed",
+      "discount_value": 250.0,
+      "min_order_amount": 2500.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "MONSOON15",
+      "description": "MONSOON15 promotional offer",
+      "discount_type": "percentage",
+      "discount_value": 15.0,
+      "min_order_amount": 1500.0,
+      "max_discount_amount": null,
+      "valid_until": "2027-02-02 16:56"
+    },
+    {
+      "code": "70FREE",
+      "description": "",
+      "discount_type": "fixed",
+      "discount_value": 70.0,
+      "min_order_amount": 300.0,
+      "max_discount_amount": null,
+      "valid_until": "2026-12-24 00:00"
+    }
+  ],
+  "featured_deals": []
+}
+
+API: Get Customer Wallet Balance & Summary
+url: http://127.0.0.1:8000/api/customer/wallet
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "wallet": {
+    "balance": 2439.1,
+    "total_credited": 2978.2,
+    "total_spent": 539.1,
+    "updated_at": "2026-12-09 12:07"
+  },
+  "recent_transactions": [
+    {
+      "id": 4,
+      "amount": 539.1,
+      "transaction_type": "refund",
+      "source": "booking_refund",
+      "reference_id": "BK-0007",
+      "description": "Refund for cancelled service booking BK-0007",
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 3,
+      "amount": 539.1,
+      "transaction_type": "debit",
+      "source": "booking_payment",
+      "reference_id": "BK-0007",
+      "description": "Payment for service booking BK-0007",
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 2,
+      "amount": 1000.0,
+      "transaction_type": "credit",
+      "source": "topup",
+      "reference_id": "TOPUP_DB_01",
+      "description": "Added ₹1000.00 to wallet (Ref: TOPUP_DB_01)",
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 1,
+      "amount": 1439.1,
+      "transaction_type": "refund",
+      "source": "order_refund",
+      "reference_id": "ORD-20261209-0006",
+      "description": "Refund for cancelled order ORD-20261209-0006",
+      "created_at": "2026-12-09 12:07"
+    }
+  ]
+}
+
+API: List Customer Wallet Transactions
+url: http://127.0.0.1:8000/api/customer/wallet/transactions?page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "balance": 2439.1,
+  "pagination": {
+    "page": 1,
+    "page_size": 25,
+    "total": 4,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "transactions": [
+    {
+      "id": 4,
+      "amount": 539.1,
+      "transaction_type": "refund",
+      "source": "booking_refund",
+      "reference_id": "BK-0007",
+      "description": "Refund for cancelled service booking BK-0007",
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 3,
+      "amount": 539.1,
+      "transaction_type": "debit",
+      "source": "booking_payment",
+      "reference_id": "BK-0007",
+      "description": "Payment for service booking BK-0007",
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 2,
+      "amount": 1000.0,
+      "transaction_type": "credit",
+      "source": "topup",
+      "reference_id": "TOPUP_DB_01",
+      "description": "Added ₹1000.00 to wallet (Ref: TOPUP_DB_01)",
+      "created_at": "2026-12-09 12:07"
+    },
+    {
+      "id": 1,
+      "amount": 1439.1,
+      "transaction_type": "refund",
+      "source": "order_refund",
+      "reference_id": "ORD-20261209-0006",
+      "description": "Refund for cancelled order ORD-20261209-0006",
+      "created_at": "2026-12-09 12:07"
+    }
+  ]
+}
+
+API: Get Customer Support Info & FAQs
+url: http://127.0.0.1:8000/api/customer/support/info
+method: GET
+status: 200
+response:
+{
+  "status": "success",
+  "support": {
+    "contact_email": "support@sugu.com",
+    "support_phone": "+91 0000000000",
+    "working_hours": "9:00 AM - 9:00 PM IST (Mon-Sun)",
+    "ticket_categories": [
+      "order",
+      "service",
+      "payment",
+      "delivery",
+      "refund",
+      "app",
+      "other"
+    ],
+    "faqs": [
+      {
+        "q": "When can I cancel an e-commerce order?",
+        "a": "Orders can be cancelled before packing/dispatch (in PENDING or CONFIRMED status). Prepaid amounts are refunded directly to your wallet."
+      },
+      {
+        "q": "How do I request a return?",
+        "a": "Open a DELIVERED order and submit a return request with your reason. Refunds are processed after return pickup."
+      },
+      {
+        "q": "How do I reschedule or cancel a service booking?",
+        "a": "Bookings can be cancelled before the service provider starts heading to your address."
+      },
+      {
+        "q": "How does the wallet work?",
+        "a": "You can top up your wallet balance and use it at checkout for products or home service bookings; refunds for cancelled prepaid orders/bookings are credited back here."
+      }
+    ]
+  }
+}
+
+API: Create Support Ticket
+url: http://127.0.0.1:8000/api/customer/support/tickets
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+category: order
+order_id: 1
+subject: Delivery timing inquiry
+message: When will ORD-1001 ship?
+response:
+{
+  "status": "success",
+  "message": "Customer Support submitted successfully.",
+  "ticket": {
+    "id": 1,
+    "ticket_number": "SUP-2026-3307",
+    "ticket_type": "support",
+    "category": "order",
+    "order_id": 1,
+    "order_number": "ORD-1001",
+    "booking_id": null,
+    "booking_number": null,
+    "subject": "Delivery timing inquiry",
+    "message": "When will ORD-1001 ship?",
+    "rating": null,
+    "attachment": "",
+    "status": "open",
+    "status_display": "Open",
+    "admin_response": "",
+    "resolved_at": null,
+    "created_at": "2026-12-09 12:07",
+    "updated_at": "2026-12-09 12:07"
+  }
+}
+
+API: List Customer Support Tickets
+url: http://127.0.0.1:8000/api/customer/support/tickets?page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "tickets": [
+    {
+      "id": 1,
+      "ticket_number": "SUP-2026-3307",
+      "ticket_type": "support",
+      "category": "order",
+      "order_id": 1,
+      "order_number": "ORD-1001",
+      "booking_id": null,
+      "booking_number": null,
+      "subject": "Delivery timing inquiry",
+      "message": "When will ORD-1001 ship?",
+      "rating": null,
+      "attachment": "",
+      "status": "open",
+      "status_display": "Open",
+      "admin_response": "",
+      "resolved_at": null,
+      "created_at": "2026-12-09 12:07",
+      "updated_at": "2026-12-09 12:07"
+    }
+  ]
+}
+
+API: Reply to Support Ticket
+url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-3307/reply
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+message: Please deliver after 5 PM.
+response:
+{
+  "status": "success",
+  "message": "Reply added successfully.",
+  "reply_id": 1,
+  "ticket_status": "open"
+}
+
+API: Admin Respond / Resolve Support Ticket
+url: http://127.0.0.1:8000/api/admin/support-feedback/SUP-2026-3307/respond/
+method: POST
+status: 200
+headers:
+Authorization: Bearer <admin_token>
+params:
+status: resolved
+admin_response: Scheduled for evening delivery slot.
+response:
+{
+  "status": "success",
+  "message": "Ticket updated and customer notified.",
+  "ticket": {
+    "id": 1,
+    "ticket_number": "SUP-2026-3307",
+    "ticket_type": "support",
+    "category": "order",
+    "order_id": 1,
+    "order_number": "ORD-1001",
+    "booking_id": null,
+    "booking_number": null,
+    "subject": "Delivery timing inquiry",
+    "message": "When will ORD-1001 ship?",
+    "rating": null,
+    "attachment": "",
+    "status": "resolved",
+    "status_display": "Resolved",
+    "admin_response": "Scheduled for evening delivery slot.",
+    "resolved_at": "2026-12-09 12:07",
+    "created_at": "2026-12-09 12:07",
+    "updated_at": "2026-12-09 12:07",
+    "messages": [
+      {
+        "id": 1,
+        "sender_id": 10,
+        "sender_name": "Arjun Nair",
+        "sender_role": "CUSTOMER",
+        "message": "Please deliver after 5 PM.",
+        "attachment": "",
+        "created_at": "2026-12-09 12:07"
+      },
+      {
+        "id": 2,
+        "sender_id": 1,
+        "sender_name": "admin",
+        "sender_role": "ADMIN",
+        "message": "Scheduled for evening delivery slot.",
+        "attachment": "",
+        "created_at": "2026-12-09 12:07"
+      }
+    ]
+  }
+}
+
+API: Get Support Ticket Detail & Thread
+url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-3307
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "ticket": {
+    "id": 1,
+    "ticket_number": "SUP-2026-3307",
+    "ticket_type": "support",
+    "category": "order",
+    "order_id": 1,
+    "order_number": "ORD-1001",
+    "booking_id": null,
+    "booking_number": null,
+    "subject": "Delivery timing inquiry",
+    "message": "When will ORD-1001 ship?",
+    "rating": null,
+    "attachment": "",
+    "status": "resolved",
+    "status_display": "Resolved",
+    "admin_response": "Scheduled for evening delivery slot.",
+    "resolved_at": "2026-12-09 12:07",
+    "created_at": "2026-12-09 12:07",
+    "updated_at": "2026-12-09 12:07",
+    "messages": [
+      {
+        "id": 1,
+        "sender_id": 10,
+        "sender_name": "Arjun Nair",
+        "sender_role": "CUSTOMER",
+        "message": "Please deliver after 5 PM.",
+        "attachment": "",
+        "created_at": "2026-12-09 12:07"
+      },
+      {
+        "id": 2,
+        "sender_id": 1,
+        "sender_name": "admin",
+        "sender_role": "ADMIN",
+        "message": "Scheduled for evening delivery slot.",
+        "attachment": "",
+        "created_at": "2026-12-09 12:07"
+      }
+    ]
+  }
+}
+
+API: Submit Customer Feedback or Complaint
+url: http://127.0.0.1:8000/api/customer/feedback
+method: POST
+status: 201
+headers:
+Authorization: Bearer <token>
+params:
+ticket_type: feedback
+category: app
+subject: Smooth checkout
+message: Easy wallet and coupon flow.
+rating: 5
+response:
+{
+  "status": "success",
+  "message": "Feedback submitted successfully.",
+  "ticket": {
+    "id": 2,
+    "ticket_number": "FDB-2026-2058",
+    "ticket_type": "feedback",
+    "category": "app",
+    "order_id": null,
+    "order_number": null,
+    "booking_id": null,
+    "booking_number": null,
+    "subject": "Smooth checkout",
+    "message": "Easy wallet and coupon flow.",
+    "rating": 5,
+    "attachment": "",
+    "status": "open",
+    "status_display": "Open",
+    "admin_response": "",
+    "resolved_at": null,
+    "created_at": "2026-12-09 12:07",
+    "updated_at": "2026-12-09 12:07"
+  }
+}
+
+API: List Customer Feedback & Complaints
+url: http://127.0.0.1:8000/api/customer/feedback?page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "items": [
+    {
+      "id": 2,
+      "ticket_number": "FDB-2026-2058",
+      "ticket_type": "feedback",
+      "category": "app",
+      "order_id": null,
+      "order_number": null,
+      "booking_id": null,
+      "booking_number": null,
+      "subject": "Smooth checkout",
+      "message": "Easy wallet and coupon flow.",
+      "rating": 5,
+      "attachment": "",
+      "status": "open",
+      "status_display": "Open",
+      "admin_response": "",
+      "resolved_at": null,
+      "created_at": "2026-12-09 12:07",
+      "updated_at": "2026-12-09 12:07"
+    }
+  ]
+}
+
+API: Admin List Support Tickets & Feedback
+url: http://127.0.0.1:8000/api/admin/support-feedback/?page=1
+method: GET
+status: 200
+headers:
+Authorization: Bearer <admin_token>
+response:
+{
+  "status": "success",
+  "pagination": {
+    "page": 1,
+    "page_size": 25,
+    "total": 2,
+    "total_pages": 1,
+    "has_next": false,
+    "has_previous": false
+  },
+  "tickets": [
+    {
+      "id": 2,
+      "ticket_number": "FDB-2026-2058",
+      "ticket_type": "feedback",
+      "category": "app",
+      "order_id": null,
+      "order_number": null,
+      "booking_id": null,
+      "booking_number": null,
+      "subject": "Smooth checkout",
+      "message": "Easy wallet and coupon flow.",
+      "rating": 5,
+      "attachment": "",
+      "status": "open",
+      "status_display": "Open",
+      "admin_response": "",
+      "resolved_at": null,
+      "created_at": "2026-12-09 12:07",
+      "updated_at": "2026-12-09 12:07",
+      "customer_id": 10,
+      "customer_name": "Arjun Nair"
+    },
+    {
+      "id": 1,
+      "ticket_number": "SUP-2026-3307",
+      "ticket_type": "support",
+      "category": "order",
+      "order_id": 1,
+      "order_number": "ORD-1001",
+      "booking_id": null,
+      "booking_number": null,
+      "subject": "Delivery timing inquiry",
+      "message": "When will ORD-1001 ship?",
+      "rating": null,
+      "attachment": "",
+      "status": "resolved",
+      "status_display": "Resolved",
+      "admin_response": "Scheduled for evening delivery slot.",
+      "resolved_at": "2026-12-09 12:07",
+      "created_at": "2026-12-09 12:07",
+      "updated_at": "2026-12-09 12:07",
+      "customer_id": 10,
+      "customer_name": "Arjun Nair"
+    }
+  ]
+}
+
+API: Customer Logout (Revoke Bearer Token)
+url: http://127.0.0.1:8000/api/customer/auth/logout
+method: POST
+status: 200
+headers:
+Authorization: Bearer <token>
+params:
+device_token: fcm_arjun_pixel_001
+response:
+{
+  "status": "success",
+  "message": "Logged out successfully."
+}

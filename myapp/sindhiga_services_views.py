@@ -402,6 +402,23 @@ def book_service_with_slot_api(request):
                     total_amount = Decimal(str(pkg['price']))
                 break
 
+    subtotal_amount = total_amount
+    coupon_code = str(data.get('coupon_code', '')).strip().upper()
+    discount_amount = Decimal('0.00')
+    applied_coupon_code = None
+    if coupon_code:
+        coupon = Coupon.objects.select_for_update().filter(code__iexact=coupon_code).first()
+        if not coupon:
+            return JsonResponse({'status': 'error', 'message': 'Invalid coupon code.'}, status=400)
+        valid, reason = coupon.is_valid_for_amount(subtotal_amount)
+        if not valid:
+            return JsonResponse({'status': 'error', 'message': reason}, status=400)
+        discount_amount = Decimal(str(coupon.calculate_discount(subtotal_amount)))
+        total_amount = max(Decimal('0.00'), subtotal_amount - discount_amount)
+        coupon.usage_count += 1
+        coupon.save(update_fields=['usage_count'])
+        applied_coupon_code = coupon.code
+
     payment_method = str(data.get('payment_method', 'COD')).strip().upper()
     if payment_method not in ('COD', 'ONLINE', 'WALLET'):
         return JsonResponse({'status': 'error', 'message': "payment_method must be 'COD', 'ONLINE', or 'WALLET'."}, status=400)
@@ -410,9 +427,11 @@ def book_service_with_slot_api(request):
     is_paid_online = payment_method == 'ONLINE' and (
         bool(txn_ref) or str(data.get('payment_verified', '')).lower() == 'true'
     )
-    payment_status = 'PAID' if is_paid_online else 'pending'
+    payment_status = 'PAID' if (is_paid_online or total_amount == Decimal('0.00')) else 'pending'
 
     otp_code = f"{secrets.randbelow(900000) + 100000}"
+
+    additional_notes = f"Coupon {applied_coupon_code} (-₹{discount_amount:.2f})" if applied_coupon_code else ''
 
     booking = ServiceBooking.objects.create(
         customer=user,
@@ -430,23 +449,27 @@ def book_service_with_slot_api(request):
         status='pending',
         otp_code=otp_code,
         customer_notes=str(data.get('customer_notes', '')).strip(),
+        additional_notes=additional_notes,
     )
 
     if payment_method == 'WALLET':
-        ok, res = debit_customer_wallet(
-            user=user,
-            amount=total_amount,
-            source='booking_payment',
-            reference_id=booking.booking_number,
-            booking=booking,
-            description=f"Payment for service booking {booking.booking_number}",
-            notify=False,
-        )
-        if not ok:
-            transaction.set_rollback(True)
-            return JsonResponse({'status': 'error', 'message': res}, status=400)
+        if total_amount > Decimal('0.00'):
+            ok, res = debit_customer_wallet(
+                user=user,
+                amount=total_amount,
+                source='booking_payment',
+                reference_id=booking.booking_number,
+                booking=booking,
+                description=f"Payment for service booking {booking.booking_number}",
+                notify=False,
+            )
+            if not ok:
+                transaction.set_rollback(True)
+                return JsonResponse({'status': 'error', 'message': res}, status=400)
+            booking.transaction_reference = f"WALLET-{res.id}"
+        else:
+            booking.transaction_reference = 'WALLET-FREE'
         booking.payment_status = 'PAID'
-        booking.transaction_reference = f"WALLET-{res.id}"
         booking.save(update_fields=['payment_status', 'transaction_reference'])
 
     notify_customer(
@@ -472,6 +495,9 @@ def book_service_with_slot_api(request):
         'status_display': booking.get_status_display(),
         'payment_method': booking.payment_method,
         'payment_status': booking.payment_status,
+        'subtotal': float(subtotal_amount),
+        'coupon_code': applied_coupon_code,
+        'discount_amount': float(discount_amount),
         'total_amount': float(booking.total_amount),
         'booking': detail,
     }, status=201)
@@ -503,18 +529,21 @@ def booking_payment_confirm_api(request, booking_id):
     data = _get_payload(request)
     method = str(data.get('payment_method') or booking.payment_method or 'ONLINE').strip().upper()
     if method == 'WALLET':
-        ok, res = debit_customer_wallet(
-            user=user,
-            amount=booking.total_amount,
-            source='booking_payment',
-            reference_id=booking.booking_number,
-            booking=booking,
-            description=f"Wallet payment for booking {booking.booking_number}",
-        )
-        if not ok:
-            return JsonResponse({'status': 'error', 'message': res}, status=400)
+        if booking.total_amount > Decimal('0.00'):
+            ok, res = debit_customer_wallet(
+                user=user,
+                amount=booking.total_amount,
+                source='booking_payment',
+                reference_id=booking.booking_number,
+                booking=booking,
+                description=f"Wallet payment for booking {booking.booking_number}",
+            )
+            if not ok:
+                return JsonResponse({'status': 'error', 'message': res}, status=400)
+            booking.transaction_reference = f"WALLET-{res.id}"
+        else:
+            booking.transaction_reference = 'WALLET-FREE'
         booking.payment_method = 'WALLET'
-        booking.transaction_reference = f"WALLET-{res.id}"
     else:
         txn_ref = str(data.get('transaction_id') or data.get('transaction_reference') or '').strip()
         if not txn_ref:
@@ -607,6 +636,40 @@ def customer_booking_detail_api(request, booking_id):
     return JsonResponse({
         'status': 'success',
         'booking': _serialize_booking_detail(booking, request=request),
+    })
+
+
+def customer_booking_track_api(request, booking_id):
+    """Dedicated live service booking tracking endpoint returning timeline, OTP, and assigned provider."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+    user = _auth_user(request)
+    if not user:
+        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
+
+    booking = ServiceBooking.objects.filter(id=booking_id, customer=user).select_related(
+        'quick_service', 'vendor', 'vendor__vendor_profile', 'review'
+    ).first()
+    if not booking:
+        return JsonResponse({'status': 'error', 'message': 'Service booking not found'}, status=404)
+
+    detail = _serialize_booking_detail(booking, request=request)
+    return JsonResponse({
+        'status': 'success',
+        'tracking': {
+            'booking_id': detail['booking_id'],
+            'booking_number': detail['booking_number'],
+            'service_title': detail['service_title'],
+            'booking_date': detail['booking_date'],
+            'time_slot': detail['time_slot'],
+            'status': detail['status'],
+            'status_display': detail['status_display'],
+            'otp_code': detail['otp_code'],
+            'service_location': detail['service_location'],
+            'provider': detail['provider'],
+            'timeline': detail['timeline'],
+            'can_cancel': detail['can_cancel'],
+        },
     })
 
 
