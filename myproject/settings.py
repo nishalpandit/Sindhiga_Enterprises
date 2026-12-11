@@ -16,10 +16,12 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['*']
 CSRF_TRUSTED_ORIGINS = [
-    'https://sindhigaenterprises.brightcodeapp.com',
-    'http://sindhigaenterprises.brightcodeapp.com',
-    'https://www.sindhigaenterprises.brightcodeapp.com',
-    'http://www.sindhigaenterprises.brightcodeapp.com',
+    'https://website-sindhigaenterprises.brightcodeapp.com',
+    'http://website-sindhigaenterprises.brightcodeapp.com',
+    'https://sindhigaenterprise.brightcodeapp.com',
+    'http://sindhigaenterprise.brightcodeapp.com',
+    'https://www.sindhigaenterprise.brightcodeapp.com',
+    'http://www.sindhigaenterprise.brightcodeapp.com',
     'http://127.0.0.1:5173',
     'http://localhost:5173',
     'http://127.0.0.1:8000',
