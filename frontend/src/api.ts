@@ -6,15 +6,55 @@ export type Session = {
     username: string | null;
     csrf_token: string;
 };
-const client = axios.create({ baseURL: '/api/admin/portal/', withCredentials: true, headers: { Accept: 'application/json' } });
+const configuredOrigin = (import.meta.env.VITE_API_ORIGIN ?? '').replace(/\/+$/, '');
+const DEFAULT_PROD_API_ORIGIN = 'https://sindhigaenterprise.brightcodeapp.com';
+export const apiOrigin = configuredOrigin || (
+    import.meta.env.PROD &&
+    typeof window !== 'undefined' &&
+    window.location.origin !== DEFAULT_PROD_API_ORIGIN &&
+    !['127.0.0.1', 'localhost'].includes(window.location.hostname)
+        ? DEFAULT_PROD_API_ORIGIN
+        : ''
+);
+export const portalUrl = (path: string) => `${apiOrigin}/api/admin/portal/${path.replace(/^\/+/, '')}`;
+const client = axios.create({ baseURL: `${apiOrigin}/api/admin/portal/`, withCredentials: true, headers: { Accept: 'application/json' } });
 let csrf = '';
 client.interceptors.request.use(config => { if (csrf && config.method?.toLowerCase() !== 'get')
     config.headers.set('X-CSRFToken', csrf); return config; });
-export const read = async (path: string, params: Record<string, string> = {}) => (await client.get<{
-    status: string;
-    data: Data;
-}>(path, { params })).data.data;
-export const session = async () => { const { data } = await client.get<Session>('auth/session/'); csrf = data.csrf_token; return data; };
+
+function normalizeMediaUrls<T>(value: T): T {
+    if (!apiOrigin || value === null || value === undefined) return value;
+    if (typeof value === 'string') {
+        return (value.startsWith('/media/') ? `${apiOrigin}${value}` : value) as unknown as T;
+    }
+    if (Array.isArray(value)) {
+        return value.map(item => normalizeMediaUrls(item)) as unknown as T;
+    }
+    if (typeof value === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+            out[k] = normalizeMediaUrls(v);
+        }
+        return out as T;
+    }
+    return value;
+}
+
+export const read = async (path: string, params: Record<string, string> = {}) => {
+    const res = await client.get<{ status?: string; data?: Data }>(path, { params });
+    if (!res.data || typeof res.data !== 'object' || !res.data.data || typeof res.data.data !== 'object') {
+        throw new Error(`Invalid API response from ${portalUrl(path)}. Check VITE_API_ORIGIN or server routing.`);
+    }
+    return normalizeMediaUrls(res.data.data);
+};
+export const session = async () => {
+    const { data } = await client.get<Session>('auth/session/');
+    if (!data || typeof data !== 'object' || typeof data.authenticated !== 'boolean') {
+        throw new Error(`Invalid session response from ${portalUrl('auth/session/')}. Check VITE_API_ORIGIN or server routing.`);
+    }
+    csrf = data.csrf_token;
+    return data;
+};
 export const login = async (body: FormData) => { const { data } = await client.post<{
     csrf_token: string;
 }>('auth/login/', body); csrf = data.csrf_token; };
@@ -22,7 +62,17 @@ export const logout = async () => { await client.post('auth/logout/'); csrf = ''
 export const write = async (path: string, body?: FormData) => (await client.post<{
     message: string;
 }>(path, body ?? null)).data;
-export const errorText = (e: unknown) => axios.isAxiosError(e) ? (typeof e.response?.data?.message === 'string' ? e.response.data.message : e.response?.status === 403 ? 'Access denied or session expired. Sign in again.' : e.response?.status === 405 ? 'Request method not allowed.' : 'Unable to complete the request. Check the server connection.') : e instanceof Error ? e.message : 'Unexpected error.';
+export const errorText = (e: unknown) => {
+    if (!axios.isAxiosError(e)) return e instanceof Error ? e.message : 'Unexpected error.';
+    if (typeof e.response?.data?.message === 'string') return e.response.data.message;
+    const status = e.response?.status;
+    if (status === 403) return 'Access denied or session expired. Sign in again.';
+    if (status === 404) return 'API endpoint not found on the server (HTTP 404).';
+    if (status === 405) return 'Request method not allowed.';
+    if (status && status >= 500) return `Backend server error (HTTP ${status}). Check server logs or deployment status.`;
+    if (status) return `Request failed (HTTP ${status}).`;
+    return 'Unable to complete the request. Check the server connection.';
+};
 export const csv = async (params: Record<string, string>) => { const { data } = await client.get<Blob>('reports/', { params: { ...params, export: 'csv' }, responseType: 'blob' }); const url = URL.createObjectURL(data); const a = document.createElement('a'); a.href = url; a.download = 'sindhiga-financial-report.csv'; a.click(); URL.revokeObjectURL(url); };
 export const obj = (v: unknown): Row => v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Row : {};
 export const rows = (v: unknown): Row[] => Array.isArray(v) ? v.map(obj) : Array.isArray(obj(v).items) ? (obj(v).items as unknown[]).map(obj) : [];
