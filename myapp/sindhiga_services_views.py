@@ -18,16 +18,21 @@ from .models import (
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
 from .customer_services import (
+    MAX_SERVICE_RADIUS_KM,
     abs_media_url,
     credit_customer_wallet,
     debit_customer_wallet,
+    distance_within_radius,
+    effective_service_radius,
     format_address_text,
     notify_customer,
     paginate_items,
+    parse_geo_pair,
+    resolve_service_coords,
 )
 
 
-def _serialize_service_item(srv, request=None):
+def _serialize_service_item(srv, request=None, distance_km=None):
     agg = ServiceReview.objects.filter(
         Q(quick_service=srv) | Q(vendor=srv.vendor),
         status='published',
@@ -41,7 +46,8 @@ def _serialize_service_item(srv, request=None):
             g_url = abs_media_url(request, gi.image)
             if g_url and g_url not in gallery_imgs:
                 gallery_imgs.append(g_url)
-    return {
+    svc_lat, svc_lng = resolve_service_coords(srv, allow_text_fallback=False)
+    out = {
         'id': srv.id,
         'title': srv.title,
         'description': srv.description or '',
@@ -54,7 +60,9 @@ def _serialize_service_item(srv, request=None):
         'duration': srv.duration or '45 mins',
         'brand_name': srv.brand_name or '',
         'locality': srv.locality or '',
-        'service_radius_km': float(srv.service_radius_km) if srv.service_radius_km else 10.0,
+        'latitude': svc_lat,
+        'longitude': svc_lng,
+        'service_radius_km': effective_service_radius(srv),
         'tags': srv.tags or '',
         'service_packages': srv.service_packages or [],
         'inclusions': srv.inclusions or [],
@@ -65,6 +73,9 @@ def _serialize_service_item(srv, request=None):
         'rating': rating,
         'reviews_count': agg['cnt'] or 0,
     }
+    if distance_km is not None:
+        out['distance_km'] = distance_km
+    return out
 
 
 def _parse_slot_start_time(slot_label, slot_obj=None):
@@ -200,6 +211,28 @@ def service_catalog_api(request):
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
 
+    user_lat, user_lng, geo_err = parse_geo_pair(
+        request.GET.get('lat') or request.GET.get('latitude'),
+        request.GET.get('lng') or request.GET.get('longitude'),
+    )
+    if geo_err:
+        return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+
+    req_radius = request.GET.get('radius')
+    has_user_coords = user_lat is not None and user_lng is not None
+
+    def filter_and_serialize(srv):
+        if not has_user_coords:
+            return _serialize_service_item(srv, request=request)
+        svc_lat, svc_lng = resolve_service_coords(srv, allow_text_fallback=True)
+        if svc_lat is None or svc_lng is None:
+            return None
+        max_km = effective_service_radius(srv, requested_radius=req_radius)
+        ok, dist = distance_within_radius(user_lat, user_lng, svc_lat, svc_lng, max_radius_km=max_km)
+        if not ok:
+            return None
+        return _serialize_service_item(srv, request=request, distance_km=dist)
+
     categories = Category.objects.filter(
         status='active',
         service_type__in=['quick_service', 'both'],
@@ -213,11 +246,13 @@ def service_catalog_api(request):
         for s in subs:
             services_qs = QuickService.objects.filter(
                 subcategory=s, status='active'
-            ).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile')
+            ).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile', 'location')
             srv_list = []
             for srv in services_qs:
                 sub_service_ids.add(srv.id)
-                srv_list.append(_serialize_service_item(srv, request=request))
+                item = filter_and_serialize(srv)
+                if item is not None:
+                    srv_list.append(item)
             sub_list.append({
                 'id': s.id,
                 'name': s.name,
@@ -226,10 +261,14 @@ def service_catalog_api(request):
 
         direct_qs = QuickService.objects.filter(
             category=cat, status='active'
-        ).exclude(id__in=sub_service_ids).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile')
-        direct_services = [_serialize_service_item(srv, request=request) for srv in direct_qs]
+        ).exclude(id__in=sub_service_ids).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile', 'location')
+        direct_services = []
+        for srv in direct_qs:
+            item = filter_and_serialize(srv)
+            if item is not None:
+                direct_services.append(item)
 
-        total_services = len(sub_service_ids) + len(direct_services)
+        total_services = sum(len(sub['services']) for sub in sub_list) + len(direct_services)
         cat_list.append({
             'id': cat.id,
             'name': cat.name,
@@ -240,7 +279,11 @@ def service_catalog_api(request):
             'subcategories': sub_list,
             'services': direct_services,
         })
-    return JsonResponse({'status': 'success', 'catalog': cat_list})
+    return JsonResponse({
+        'status': 'success',
+        'radius_km': min(float(req_radius or MAX_SERVICE_RADIUS_KM), MAX_SERVICE_RADIUS_KM) if has_user_coords else None,
+        'catalog': cat_list,
+    })
 
 
 def service_pricing_api(request, service_id):
@@ -389,6 +432,24 @@ def book_service_with_slot_api(request):
         addr_text = str(data.get('address') or data.get('service_address') or '').strip()
         if not addr_text:
             return JsonResponse({'status': 'error', 'message': 'Please add or select a service address.'}, status=400)
+
+    raw_lat = data.get('latitude') if 'latitude' in data else data.get('lat')
+    raw_lng = data.get('longitude') if 'longitude' in data else data.get('lng')
+    cust_lat, cust_lng, geo_err = parse_geo_pair(raw_lat, raw_lng)
+    if geo_err:
+        return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+    if cust_lat is None and address_obj and address_obj.latitude is not None and address_obj.longitude is not None:
+        cust_lat, cust_lng = float(address_obj.latitude), float(address_obj.longitude)
+
+    svc_lat, svc_lng = resolve_service_coords(service, allow_text_fallback=False)
+    if cust_lat is not None and cust_lng is not None and svc_lat is not None and svc_lng is not None:
+        allowed_km = effective_service_radius(service)
+        ok, dist = distance_within_radius(cust_lat, cust_lng, svc_lat, svc_lng, max_radius_km=allowed_km)
+        if not ok:
+            return JsonResponse({
+                'status': 'error',
+                'message': f"This service is only available within {allowed_km:.0f} km (selected location is {dist} km away).",
+            }, status=400)
 
     # Package / base pricing resolution
     total_amount = Decimal(str(getattr(service, 'base_price', None) or '299.00'))

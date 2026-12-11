@@ -11,9 +11,11 @@ from .models import (
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
 from .customer_services import (
+    MAX_SERVICE_RADIUS_KM,
     PROVIDER_ROLES,
     abs_media_url,
     notify_customer,
+    parse_geo_pair,
 )
 
 
@@ -53,6 +55,14 @@ def provider_profile_api(request):
             profile.about = data.get('bio') or data.get('about')
         if 'city' in data:
             profile.city = data['city']
+        if 'latitude' in data or 'longitude' in data or 'lat' in data or 'lng' in data:
+            raw_lat = data.get('latitude') if 'latitude' in data else data.get('lat')
+            raw_lng = data.get('longitude') if 'longitude' in data else data.get('lng')
+            lat_f, lng_f, geo_err = parse_geo_pair(raw_lat, raw_lng)
+            if geo_err:
+                return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+            profile.latitude = Decimal(str(round(lat_f, 6))) if lat_f is not None else None
+            profile.longitude = Decimal(str(round(lng_f, 6))) if lng_f is not None else None
 
         uploaded_image = request.FILES.get('image') or request.FILES.get('profile_image')
         if uploaded_image:
@@ -69,6 +79,9 @@ def provider_profile_api(request):
             'status': 'success',
             'message': 'Provider profile updated successfully',
             'image': img_url,
+            'latitude': float(profile.latitude) if profile.latitude is not None else None,
+            'longitude': float(profile.longitude) if profile.longitude is not None else None,
+            'service_radius_km': MAX_SERVICE_RADIUS_KM,
         })
 
     # GET profile
@@ -87,6 +100,9 @@ def provider_profile_api(request):
             'email': u.email,
             'phone': profile.mobile or getattr(u, 'phone_number', ''),
             'city': profile.city or 'Ranchi',
+            'latitude': float(profile.latitude) if profile.latitude is not None else None,
+            'longitude': float(profile.longitude) if profile.longitude is not None else None,
+            'service_radius_km': MAX_SERVICE_RADIUS_KM,
             'experience_years': profile.experience,
             'bio': profile.about or '',
             'image': img_url,

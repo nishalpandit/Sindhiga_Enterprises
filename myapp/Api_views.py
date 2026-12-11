@@ -1992,16 +1992,26 @@ def services_nearby_api(request):
 
         # Infer location only when coordinates or location string are explicitly supplied by client.
         # Avoid hiding admin-catalog Home Services that have no city/geo coordinates.
+        from .customer_services import (
+            MAX_SERVICE_RADIUS_KM,
+            effective_service_radius,
+            parse_geo_pair,
+            resolve_service_coords,
+        )
         try:
-            radius = min(float(data.get('radius') or request.GET.get('radius') or 10.0), 50.0)
+            radius = min(max(0.5, float(data.get('radius') or request.GET.get('radius') or MAX_SERVICE_RADIUS_KM)), MAX_SERVICE_RADIUS_KM)
         except (ValueError, TypeError):
-            radius = 10.0
+            radius = MAX_SERVICE_RADIUS_KM
 
         from .views import resolve_coordinates_for_location, haversine_distance_km
         if (not lat or not lng) and location_param:
             coords = resolve_coordinates_for_location(location_param, default_coords=None)
             if coords:
                 lat, lng = coords[0], coords[1]
+
+        user_lat, user_lng, geo_err = parse_geo_pair(lat, lng)
+        if geo_err:
+            return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
 
         category = (data.get('category') or request.GET.get('category') or '').strip()
         category_id = data.get('category_id') or request.GET.get('category_id')
@@ -2085,26 +2095,16 @@ def services_nearby_api(request):
 
         # Geo-distance calculation & filtering (strictly under 10km only)
         results_with_distance = []
-        user_lat = float(lat) if lat else None
-        user_lng = float(lng) if lng else None
 
         for svc in all_services:
             dist = None
-            svc_lat = float(svc.latitude) if svc.latitude else None
-            svc_lng = float(svc.longitude) if svc.longitude else None
-
-            # Fallback service coordinates from locality / city
-            if (svc_lat is None or svc_lng is None) and (svc.locality or svc.location):
-                loc_txt = (svc.locality or '') + ' ' + (svc.location.city if svc.location else '')
-                res_coords = resolve_coordinates_for_location(loc_txt, default_coords=None)
-                if res_coords:
-                    svc_lat, svc_lng = res_coords[0], res_coords[1]
+            svc_lat, svc_lng = resolve_service_coords(svc, allow_text_fallback=True)
 
             if user_lat is not None and user_lng is not None:
                 if svc_lat is not None and svc_lng is not None:
                     dist = haversine_distance_km(user_lat, user_lng, svc_lat, svc_lng)
-                    # Strictly under 10km
-                    if dist is None or dist > radius:
+                    allowed_radius = effective_service_radius(svc, requested_radius=radius)
+                    if dist is None or dist > allowed_radius:
                         continue
                 else:
                     # Cannot verify within 10km, exclude
@@ -2917,10 +2917,15 @@ def _handle_vendor_profile_update(request, user, vp):
         vp.address = (data.get('address') or '').strip()
 
     # 7. Coordinates & Employee Details
-    if 'latitude' in data:
-        vp.latitude = data.get('latitude') or None
-    if 'longitude' in data:
-        vp.longitude = data.get('longitude') or None
+    if 'latitude' in data or 'longitude' in data or 'lat' in data or 'lng' in data:
+        from .customer_services import parse_geo_pair
+        raw_lat = data.get('latitude') if 'latitude' in data else data.get('lat')
+        raw_lng = data.get('longitude') if 'longitude' in data else data.get('lng')
+        lat_f, lng_f, geo_err = parse_geo_pair(raw_lat, raw_lng)
+        if geo_err:
+            return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+        vp.latitude = Decimal(str(round(lat_f, 6))) if lat_f is not None else None
+        vp.longitude = Decimal(str(round(lng_f, 6))) if lng_f is not None else None
     if 'employee_code' in data:
         vp.employee_code = (data.get('employee_code') or '').strip()
     if 'employee_details' in data:
@@ -3491,6 +3496,8 @@ def vendor_services_api(request, service_id=None):
             'tags': s.tags or '',
             'status': s.status,
             'locality': s.locality or '',
+            'latitude': float(s.latitude) if s.latitude is not None else None,
+            'longitude': float(s.longitude) if s.longitude is not None else None,
             'service_radius_km': float(s.service_radius_km) if s.service_radius_km else 10.0,
             'image_url': img_url,
             'images': [u for u in ([img_url] + [_build_absolute_image_url(request, gi.image) for gi in s.gallery_images.all() if gi.image]) if u],
@@ -3699,9 +3706,18 @@ def vendor_services_api(request, service_id=None):
                 qs_obj.description = data.get('description', '').strip()
             if 'locality' in data:
                 qs_obj.locality = data.get('locality', '').strip()
+            if 'latitude' in data or 'longitude' in data or 'lat' in data or 'lng' in data:
+                from .customer_services import parse_geo_pair
+                raw_lat = data.get('latitude') if 'latitude' in data else data.get('lat')
+                raw_lng = data.get('longitude') if 'longitude' in data else data.get('lng')
+                lat_f, lng_f, geo_err = parse_geo_pair(raw_lat, raw_lng)
+                if geo_err:
+                    return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+                qs_obj.latitude = Decimal(str(round(lat_f, 6))) if lat_f is not None else None
+                qs_obj.longitude = Decimal(str(round(lng_f, 6))) if lng_f is not None else None
             if 'service_radius_km' in data:
                 try:
-                    qs_obj.service_radius_km = float(data.get('service_radius_km'))
+                    qs_obj.service_radius_km = min(max(0.5, float(data.get('service_radius_km'))), 10.0)
                 except (ValueError, TypeError):
                     pass
 
@@ -3865,9 +3881,20 @@ def vendor_services_api(request, service_id=None):
             radius_val = 10.0
             try:
                 if data.get('service_radius_km'):
-                    radius_val = float(data.get('service_radius_km'))
+                    radius_val = min(max(0.5, float(data.get('service_radius_km'))), 10.0)
             except (ValueError, TypeError):
                 radius_val = 10.0
+
+            from .customer_services import parse_geo_pair
+            raw_lat = data.get('latitude') if 'latitude' in data else data.get('lat')
+            raw_lng = data.get('longitude') if 'longitude' in data else data.get('lng')
+            svc_lat_f, svc_lng_f, geo_err = parse_geo_pair(raw_lat, raw_lng)
+            if geo_err:
+                return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+            if svc_lat_f is None and svc_lng_f is None:
+                vp_geo = getattr(user, 'vendor_profile', None)
+                if vp_geo and vp_geo.latitude is not None and vp_geo.longitude is not None:
+                    svc_lat_f, svc_lng_f = float(vp_geo.latitude), float(vp_geo.longitude)
 
             image_url_val = data.get('image_preset') or data.get('image_url') or None
 
@@ -3886,6 +3913,8 @@ def vendor_services_api(request, service_id=None):
                 base_price=final_customer_price,
                 description=data.get('description', ''),
                 locality=data.get('locality', '').strip(),
+                latitude=Decimal(str(round(svc_lat_f, 6))) if svc_lat_f is not None else None,
+                longitude=Decimal(str(round(svc_lng_f, 6))) if svc_lng_f is not None else None,
                 service_radius_km=radius_val,
                 service_packages=updated_packages,
                 inclusions=inclusions,
