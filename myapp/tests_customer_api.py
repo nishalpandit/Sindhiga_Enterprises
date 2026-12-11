@@ -1288,6 +1288,144 @@ class CustomerFlowchartAPITests(TestCase):
         self.assertEqual(self.product.reviews_count, 0)
         self.assertEqual(float(self.product.rating), 0.0)
 
+    def test_10km_service_radius_end_to_end(self):
+        # Ranchi center ~ (23.3697, 85.3346); ~3km away (23.3900, 85.3400); ~120km away Jamshedpur (22.8046, 86.2029)
+        prov_hdrs = {'HTTP_AUTHORIZATION': f"Bearer {self._token_for(self.provider)}"}
+
+        # 1. Invalid single coordinate rejected on provider profile
+        bad_prof = self.client.post('/api/provider/profile/', {'latitude': '23.3697'}, **prov_hdrs)
+        self.assertEqual(bad_prof.status_code, 400)
+
+        # 2. Provider saves latitude/longitude via /api/provider/profile/
+        ok_prof = self.client.post(
+            '/api/provider/profile/',
+            {'latitude': '23.369700', 'longitude': '85.334600'},
+            **prov_hdrs,
+        )
+        self.assertEqual(ok_prof.status_code, 200)
+        self.assertAlmostEqual(ok_prof.json()['latitude'], 23.3697, places=4)
+        self.assertEqual(ok_prof.json()['service_radius_km'], 10.0)
+
+        # 3. Vendor creates a service without explicit coords -> inherits VendorProfile coords
+        srv_create = self.client.post(
+            '/api/vendor/services/',
+            {
+                'title': 'Earthing Check',
+                'category_id': self.scat.id,
+                'base_price': '399',
+            },
+            **prov_hdrs,
+        )
+        self.assertEqual(srv_create.status_code, 201)
+        srv_id = srv_create.json()['service']['id']
+        self.assertAlmostEqual(srv_create.json()['service']['latitude'], 23.3697, places=4)
+
+        # 4. Customer nearby (<=10km) sees service in /api/customer/services and /api/customer/services/catalog
+        near_list = self.client.get(f'/api/customer/services?lat=23.3900&lng=85.3400')
+        self.assertEqual(near_list.status_code, 200)
+        self.assertTrue(any(s['id'] == srv_id for s in near_list.json()['services']))
+
+        near_cat = self.client.get('/api/customer/services/catalog?lat=23.3900&lng=85.3400')
+        self.assertEqual(near_cat.status_code, 200)
+        self.assertTrue(any(s['id'] == srv_id for s in near_cat.json()['catalog'][0]['services']))
+
+        # Customer far (>10km) does NOT see service
+        far_list = self.client.get('/api/customer/services?lat=22.8046&lng=86.2029')
+        self.assertEqual(far_list.status_code, 200)
+        self.assertFalse(any(s['id'] == srv_id for s in far_list.json()['services']))
+
+        far_cat = self.client.get('/api/customer/services/catalog?lat=22.8046&lng=86.2029')
+        self.assertEqual(far_cat.status_code, 200)
+        self.assertFalse(any(s['id'] == srv_id for s in far_cat.json()['catalog'][0]['services']))
+
+        # 5. Customer booking enforcement (>10km rejected, <=10km allowed)
+        _, cust_hdrs = self._auth_customer(mobile='9876501122', name='Geo Customer')
+        far_addr = self.client.post(
+            '/api/customer/addresses',
+            {
+                'title': 'Far Site',
+                'address_line_1': 'Bistupur',
+                'city': 'Jamshedpur',
+                'state': 'Jharkhand',
+                'pincode': '831001',
+                'latitude': '22.804600',
+                'longitude': '86.202900',
+            },
+            **cust_hdrs,
+        ).json()['address_id']
+        near_addr = self.client.post(
+            '/api/customer/addresses',
+            {
+                'title': 'Near Home',
+                'address_line_1': 'Kanke Rd',
+                'city': 'Ranchi',
+                'state': 'Jharkhand',
+                'pincode': '834008',
+                'latitude': '23.390000',
+                'longitude': '85.340000',
+            },
+            **cust_hdrs,
+        ).json()['address_id']
+
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        far_bk = self.client.post(
+            '/api/customer/services/book-with-slot',
+            {
+                'service_id': srv_id,
+                'booking_date': tomorrow,
+                'time_slot_id': self.slot.id,
+                'address_id': far_addr,
+                'payment_method': 'COD',
+            },
+            **cust_hdrs,
+        )
+        self.assertEqual(far_bk.status_code, 400)
+        self.assertIn('10 km', far_bk.json()['message'])
+
+        near_bk = self.client.post(
+            '/api/customer/services/book-with-slot',
+            {
+                'service_id': srv_id,
+                'booking_date': tomorrow,
+                'time_slot_id': self.slot.id,
+                'address_id': near_addr,
+                'payment_method': 'COD',
+            },
+            **cust_hdrs,
+        )
+        self.assertEqual(near_bk.status_code, 201)
+        bid = near_bk.json()['booking_id']
+
+        # 6. Admin assignment rejects provider > 10km away and allows nearby provider
+        far_prov = User.objects.create_user(
+            username='far_prov_test',
+            email='farprov@test.local',
+            password='Password123!',
+            role='SERVICE_PROVIDER',
+            first_name='FarTech',
+        )
+        VendorProfile.objects.create(
+            user=far_prov,
+            mobile='9876549999',
+            location='Jamshedpur',
+            latitude=Decimal('22.804600'),
+            longitude=Decimal('86.202900'),
+        )
+        admin_hdrs = {'HTTP_AUTHORIZATION': f"Bearer {self._token_for(self.admin)}"}
+        bad_assign = self.client.post(
+            f'/api/admin/service-bookings/{bid}/assign-provider/',
+            {'provider_id': far_prov.id},
+            **admin_hdrs,
+        )
+        self.assertEqual(bad_assign.status_code, 400)
+
+        ok_assign = self.client.post(
+            f'/api/admin/service-bookings/{bid}/assign-provider/',
+            {'provider_id': self.provider.id},
+            **admin_hdrs,
+        )
+        self.assertEqual(ok_assign.status_code, 200)
+
     def _token_for(self, user):
         from .Api_views import _get_or_create_auth_token
         return _get_or_create_auth_token(user)
