@@ -10,7 +10,7 @@ import {
     Search,
     Users,
 } from 'lucide-react';
-import { obj, rows, text, type Row } from '../api';
+import { obj, portalUrl, rows, text, type Row } from '../api';
 import { href, useData } from '../lib/portal';
 import { customerForm } from '../scope';
 import { FormModal } from '../components/EntityForm';
@@ -112,7 +112,7 @@ export function CustomersPage() {
         },
     ];
 
-    const exportHref = `/api/admin/portal/customers/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`;
+    const exportHref = portalUrl(`customers/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`);
 
     return (
         <div className="ord-page">

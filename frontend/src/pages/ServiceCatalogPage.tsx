@@ -17,7 +17,7 @@ import {
     X,
     Zap,
 } from 'lucide-react';
-import { money, obj, rows, text, type Row } from '../api';
+import { money, obj, portalUrl, rows, text, type Row } from '../api';
 import { href, titleCase, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
@@ -67,7 +67,7 @@ export function ServiceCatalogPage() {
         { key: 'draft', label: 'Drafts', count: Number(summary.draft ?? 0), icon: <FileText size={17} />, tone: 'blue' },
     ];
 
-    const exportHref = `/api/admin/portal/services/catalog/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`;
+    const exportHref = portalUrl(`services/catalog/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`);
 
     return (
         <div className="ord-page">

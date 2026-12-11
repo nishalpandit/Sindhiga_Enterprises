@@ -14,7 +14,7 @@ import {
     User,
     UserCheck,
 } from 'lucide-react';
-import { itemImages, money, obj, rows, text, type Row } from '../api';
+import { itemImages, money, obj, portalUrl, rows, text, type Row } from '../api';
 import { href, useData } from '../lib/portal';
 import { printOrderInvoice } from '../lib/invoice';
 import { ErrorState, Loading } from '../components/Feedback';
@@ -69,7 +69,7 @@ export function OrdersPage() {
         { key: 'DELIVERED', label: 'Delivered', count: Number(summary.delivered ?? 0), icon: <CheckCircle2 size={18} />, tone: 'green' },
     ];
 
-    const exportHref = `/api/admin/portal/ecom/orders/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`;
+    const exportHref = portalUrl(`ecom/orders/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`);
 
     return (
         <div className="ord-page">

@@ -13,7 +13,7 @@ import {
     Wrench,
     Zap,
 } from 'lucide-react';
-import { money, obj, rows, text, type Row } from '../api';
+import { money, obj, portalUrl, rows, text, type Row } from '../api';
 import { href, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { Pagination } from '../components/Pagination';
@@ -64,7 +64,7 @@ export function ServiceBookingsPage() {
         { key: 'completed', label: 'Completed', count: Number(summary.completed ?? 0), icon: <CheckCircle2 size={17} />, tone: 'green' },
     ];
 
-    const exportHref = `/api/admin/portal/services/bookings/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`;
+    const exportHref = portalUrl(`services/bookings/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`);
 
     return (
         <div className="ord-page">

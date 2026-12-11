@@ -14,7 +14,7 @@ import {
     Users,
     Wifi,
 } from 'lucide-react';
-import { obj, rows, text, type Row } from '../api';
+import { obj, portalUrl, rows, text, type Row } from '../api';
 import { useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox } from '../components/ImageLightbox';
@@ -58,7 +58,7 @@ export function ServiceProvidersPage() {
         { key: 'online', label: 'Online Now', count: Number(summary.online ?? 0), icon: <Wifi size={17} />, tone: 'blue' },
     ];
 
-    const exportHref = `/api/admin/portal/services/providers/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`;
+    const exportHref = portalUrl(`services/providers/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`);
 
     return (
         <div className="ord-page">

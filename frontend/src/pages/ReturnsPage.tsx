@@ -15,7 +15,7 @@ import {
     X,
     XCircle,
 } from 'lucide-react';
-import { errorText, itemImages, money, obj, rows, text, write, type Row } from '../api';
+import { errorText, itemImages, money, obj, portalUrl, rows, text, write, type Row } from '../api';
 import { href, showToast, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
@@ -84,7 +84,7 @@ export function ReturnsPage() {
         { key: 'REJECTED', label: 'Rejected', count: Number(summary.rejected ?? 0), icon: <XCircle size={17} />, tone: 'red' },
     ];
 
-    const exportHref = `/api/admin/portal/ecom/returns/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`;
+    const exportHref = portalUrl(`ecom/returns/?export=csv${searchParams.toString() ? `&${searchParams.toString()}` : ''}`);
 
     return (
         <div className="ord-page">
