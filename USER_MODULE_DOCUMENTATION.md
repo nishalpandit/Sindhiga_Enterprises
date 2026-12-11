@@ -161,7 +161,7 @@ flowchart TD
 ### Base URLs
 - **Local Development:** `http://127.0.0.1:8000`
 - **LAN / Emulator Testing:** `http://192.168.1.36:8000` (Android Emulator: `http://10.0.2.2:8000`)
-- **Staging / Production Host (configured in `ALLOWED_HOSTS`):** `https://sindhigaenterprises.brightcodeapp.com`
+- **Staging / Production Host:** `https://sindhigaenterprise.brightcodeapp.com`
 
 ### Authentication & Headers
 - **Auth Scheme:** Token-based Bearer authentication via `AuthToken`.
@@ -276,12 +276,12 @@ All endpoints below are available under the unified `/api/customer/` prefix (bot
 
 | Action | Method & Endpoint | Auth | Notes |
 |---|---|---|---|
-| Service catalog (categories + subcategories) | `GET /api/customer/services/catalog` | Public | Active `quick_service` & `both` categories |
-| Browse / filter services | `GET /api/customer/services` | Public | Params: `category_id`, `subcategory_id`, `search`/`q`, `city`, `state`, `lat`, `lng`, `radius`, `sort`, `page` |
+| Service catalog (categories + subcategories) | `GET /api/customer/services/catalog` | Public | Active `quick_service` & `both` categories; optional `lat`, `lng`, `radius` (≤ 10 km) |
+| Browse / filter services | `GET /api/customer/services` | Public | Params: `category_id`, `subcategory_id`, `search`/`q`, `city`, `state`, `lat`, `lng`, `radius` (≤ 10 km), `sort`, `page` |
 | Service details | `GET /api/customer/services/<service_id>` | Public | Packages, inclusions, exclusions, service & vendor reviews |
 | Service pricing quote | `GET /api/customer/services/<service_id>/pricing` | Public | Params: `package_name` / `package_index`, `coupon_code` |
 | Date-aware time slots | `GET /api/customer/services/time-slots?date=YYYY-MM-DD` | Public | Marks past slots for today as `available: false` |
-| Book service with slot | `POST /api/customer/services/book-with-slot` | Required | Body: `service_id`, `booking_date`, `time_slot_id` (or `time_slot`), optional `address_id`, `package_name`, `coupon_code`, `payment_method` (`COD`\|`ONLINE`\|`WALLET`), `transaction_id`, `customer_notes` |
+| Book service with slot | `POST /api/customer/services/book-with-slot` | Required | Body: `service_id`, `booking_date`, `time_slot_id` (or `time_slot`), optional `address_id`, `lat`/`lng`, `package_name`, `coupon_code`, `payment_method` (`COD`\|`ONLINE`\|`WALLET`), `transaction_id`, `customer_notes` (enforces ≤ 10 km when GPS coordinates exist) |
 | Confirm booking payment | `POST /api/customer/services/bookings/<booking_id>/payment/confirm` | Required | Body: `payment_method` (`ONLINE` \| `WALLET`), `transaction_id` |
 | List my service bookings | `GET /api/customer/services/bookings?tab=all&page=1` | Required | `tab`: `all` \| `pending` \| `active` \| `completed` \| `cancelled` |
 | Booking detail | `GET /api/customer/services/bookings/<booking_id>` | Required | Full booking, assigned provider & timeline |

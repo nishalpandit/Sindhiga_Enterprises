@@ -1,5 +1,5 @@
-﻿Service Provider App API (aligned with Flowchart & Requirements role: SERVICE_PROVIDER)
-Base URL: https://sindhigaenterprises.brightcodeapp.com (local: http://127.0.0.1:8000)
+Service Provider App API (aligned with Flowchart & Requirements role: SERVICE_PROVIDER)
+Base URL: https://sindhigaenterprise.brightcodeapp.com (local: http://127.0.0.1:8000)
 
 API: Service Provider Signup
 url: http://127.0.0.1:8000/api/vendor/signup/
@@ -240,6 +240,8 @@ params:
 business_name: Reliable Electricals
 contact_phone: 9876501234
 city: Bengaluru
+latitude: 12.971600 (optional, required together with longitude for 10 km geo matching)
+longitude: 77.594600 (optional)
 experience_years: 5
 bio: Licensed residential electrician
 image: <image file>
@@ -247,7 +249,10 @@ response:
 {
   "status": "success",
   "message": "Provider profile updated successfully",
-  "image": "http://127.0.0.1:8000/media/vendor_profiles/profile.jpg"
+  "image": "http://127.0.0.1:8000/media/vendor_profiles/profile.jpg",
+  "latitude": 12.9716,
+  "longitude": 77.5946,
+  "service_radius_km": 10.0
 }
 
 
@@ -267,6 +272,9 @@ response:
     "email": "test.vendor.api@elecmart.test",
     "phone": "9876501234",
     "city": "Bengaluru",
+    "latitude": 12.9716,
+    "longitude": 77.5946,
+    "service_radius_km": 10.0,
     "experience_years": 5,
     "bio": "Licensed residential electrician",
     "image": "http://127.0.0.1:8000/media/vendor_profiles/profile.jpg",
@@ -492,6 +500,8 @@ response:
       "tags": "switchboard, mcb, electrician",
       "status": "active",
       "locality": "Indiranagar",
+      "latitude": 12.9716,
+      "longitude": 77.5946,
       "service_radius_km": 10.0,
       "image_url": "http://127.0.0.1:8000/media/quick_services/main.jpg",
       "images": [
@@ -520,7 +530,9 @@ base_price: 299.00
 duration: 45 mins
 brand_name: Havells
 locality: Indiranagar
-service_radius_km: 10
+latitude: 12.971600 (optional; defaults to provider profile latitude on create)
+longitude: 77.594600 (optional; defaults to provider profile longitude on create)
+service_radius_km: 10 (max 10 km)
 tags: switchboard, mcb
 description: Complete switchboard and MCB inspection & repair.
 inclusions: ["Safety check", "MCB testing"]

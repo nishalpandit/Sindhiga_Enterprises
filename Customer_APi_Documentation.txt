@@ -1027,12 +1027,16 @@ SECTION C: HOME SERVICES MODULE
 ================================================================================
 
 API: Home Service Categories & Catalog
-url: http://127.0.0.1:8000/api/services/catalog/ (alias: /api/customer/services/catalog/)
+url: http://127.0.0.1:8000/api/services/catalog/?lat=23.3900&lng=85.3400 (alias: /api/customer/services/catalog/)
 method: GET
 status: 200
+query params:
+lat, lng (or latitude, longitude): optional user GPS coordinates to filter services within 10 km
+radius: optional max distance in km (default 10, max 10)
 response:
 {
   "status": "success",
+  "radius_km": 10.0,
   "catalog": [
     {
       "id": 1,
@@ -1089,7 +1093,7 @@ url: http://127.0.0.1:8000/api/services/?category_id=1&search=switch&page=1
 method: GET
 status: 200
 query params:
-category_id, category, subcategory_id, subcategory, search / q, city, state, lat, lng, radius, sort (distance|newest|price_asc|price_desc), page, page_size
+category_id, category, subcategory_id, subcategory, search / q, city, state, lat, lng, radius (default 10, max 10 km), sort (distance|newest|price_asc|price_desc), page, page_size
 response:
 {
   "status": "success",
@@ -1192,8 +1196,11 @@ params:
 service_id: 10
 booking_date: 2026-12-08
 time_slot_id: 1 (or time_slot label)
-address_id: 5 (optional if default address saved)
+address_id: 5 (optional if default address saved; uses saved latitude/longitude for 10 km radius validation)
+latitude: 23.3900 (optional if address has coordinates)
+longitude: 85.3400 (optional if address has coordinates)
 package_name: Full Board Replace (optional)
+coupon_code: SAVE50 (optional)
 payment_method: COD | ONLINE | WALLET
 transaction_id: optional for pre-verified ONLINE payment
 customer_notes: Call before arriving (optional)

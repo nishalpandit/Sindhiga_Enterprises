@@ -36,7 +36,7 @@ response:
   "status": "success",
   "message": "OTP sent successfully to 9845099001",
   "mobile": "9845099001",
-  "otp": "225731",
+  "otp": "306674",
   "purpose": "signup",
   "expires_in_minutes": 10
 }
@@ -47,7 +47,7 @@ method: POST
 status: 200
 params:
 mobile: 9845099001
-otp: 225731
+otp: 306674
 name: Divya Menon
 email: (optional)
 response:
@@ -55,11 +55,11 @@ response:
   "status": "success",
   "message": "Welcome, Divya Menon!",
   "is_new_user": true,
-  "token": "4d3e3897ce0f22da9a77e37f4686af15390a4f2682ab4f9a",
+  "token": "ccce41de6d429284ff3ed79ee2f20bb96321be98bf70875f",
   "token_type": "Bearer",
   "user": {
-    "user_id": 31,
-    "user_code": "USR031",
+    "user_id": 32,
+    "user_code": "USR032",
     "name": "Divya Menon",
     "username": "cust_9845099001",
     "email": "",
@@ -76,18 +76,18 @@ status: 201
 params:
 name: Karan Mehta
 mobile: 9845099002
-otp: 111319
+otp: 391948
 email: (optional)
 response:
 {
   "status": "success",
   "message": "User 'Karan Mehta' registered and logged in successfully via OTP",
-  "token": "36bea243020babb44589b6ea621cbf149a9e39d6156d7caa",
+  "token": "5f85bd83e58090f97792ce537ccb258e966afbeb36e3c94b",
   "token_type": "Bearer",
   "user": {
-    "id": "USR032",
-    "user_id": 32,
-    "user_code": "USR032",
+    "id": "USR033",
+    "user_id": 33,
+    "user_code": "USR033",
     "name": "Karan Mehta",
     "username": "usr_9845099002",
     "email": "",
@@ -109,13 +109,13 @@ response:
 {
   "status": "success",
   "message": "User 'Ritu Verma' registered successfully",
-  "token": "addb69a54e15f6ef61e031a52494f1300bc8c978a9ea5361",
+  "token": "007301abfb118307e03f43e75b48a2bb4baa10aac408dce0",
   "token_type": "Bearer",
   "role": "USER",
   "user": {
-    "id": "USR033",
-    "user_id": 33,
-    "user_code": "USR033",
+    "id": "USR034",
+    "user_id": 34,
+    "user_code": "USR034",
     "name": "Ritu Verma",
     "username": "usr_9845099003",
     "email": "",
@@ -159,7 +159,7 @@ response:
   "status": "success",
   "message": "OTP sent successfully to 9845011101",
   "mobile": "9845011101",
-  "otp": "577282",
+  "otp": "340140",
   "purpose": "login",
   "expires_in_minutes": 10
 }
@@ -170,13 +170,13 @@ method: POST
 status: 200
 params:
 mobile: 9845011101
-otp: 577282
+otp: 340140
 response:
 {
   "status": "success",
   "message": "Welcome back, Arjun Nair!",
   "is_new_user": false,
-  "token": "663eda7f469b8baa9e3f9f7ab4872133a93bc4fb5be8a0bf",
+  "token": "f6b7fcc554aa620e8d651677248a2f48207331375ee5af03",
   "token_type": "Bearer",
   "user": {
     "user_id": 10,
@@ -355,9 +355,9 @@ response:
 {
   "status": "success",
   "message": "Address added",
-  "address_id": 6,
+  "address_id": 7,
   "address": {
-    "id": 6,
+    "id": 7,
     "title": "Work",
     "address_line_1": "24 Residency Road",
     "address_line_2": "Suite 302",
@@ -372,7 +372,7 @@ response:
 }
 
 API: Update Customer Address
-url: http://127.0.0.1:8000/api/customer/addresses/6
+url: http://127.0.0.1:8000/api/customer/addresses/7
 method: PATCH
 status: 200
 headers:
@@ -385,7 +385,7 @@ response:
   "status": "success",
   "message": "Address updated",
   "address": {
-    "id": 6,
+    "id": 7,
     "title": "Office HQ",
     "address_line_1": "24 Residency Road",
     "address_line_2": "Floor 4",
@@ -400,7 +400,7 @@ response:
 }
 
 API: Set Default Address
-url: http://127.0.0.1:8000/api/customer/addresses/6/set-default
+url: http://127.0.0.1:8000/api/customer/addresses/7/set-default
 method: POST
 status: 200
 headers:
@@ -410,7 +410,7 @@ response:
   "status": "success",
   "message": "Default address updated.",
   "address": {
-    "id": 6,
+    "id": 7,
     "title": "Office HQ",
     "address_line_1": "24 Residency Road",
     "address_line_2": "Floor 4",
@@ -425,7 +425,7 @@ response:
 }
 
 API: Delete Customer Address
-url: http://127.0.0.1:8000/api/customer/addresses/6
+url: http://127.0.0.1:8000/api/customer/addresses/7
 method: DELETE
 status: 200
 headers:
@@ -801,7 +801,7 @@ response:
   "status": "success",
   "wishlist": [
     {
-      "wishlist_id": 1,
+      "wishlist_id": 4,
       "product_id": 2,
       "title": "Philips 12W Cool Day Light LED Bulb (Pack of 4)",
       "brand": "Philips",
@@ -826,7 +826,7 @@ response:
 {
   "status": "success",
   "message": "Moved Philips 12W Cool Day Light LED Bulb (Pack of 4) to cart",
-  "cart_item_id": 1,
+  "cart_item_id": 4,
   "quantity": 1
 }
 
@@ -843,7 +843,7 @@ response:
 {
   "status": "success",
   "message": "Added Finolex 1.5 sq.mm Flame Retardant Wire (90m) to cart",
-  "cart_item_id": 2,
+  "cart_item_id": 5,
   "current_quantity": 1
 }
 
@@ -860,7 +860,7 @@ response:
 {
   "status": "success",
   "message": "Quantity updated",
-  "cart_item_id": 1,
+  "cart_item_id": 4,
   "quantity": 2,
   "total_price": 998.0
 }
@@ -876,7 +876,7 @@ response:
   "status": "success",
   "items": [
     {
-      "cart_item_id": 1,
+      "cart_item_id": 4,
       "product_id": 2,
       "title": "Philips 12W Cool Day Light LED Bulb (Pack of 4)",
       "brand": "Philips",
@@ -890,7 +890,7 @@ response:
       "image": ""
     },
     {
-      "cart_item_id": 2,
+      "cart_item_id": 5,
       "product_id": 1,
       "title": "Finolex 1.5 sq.mm Flame Retardant Wire (90m)",
       "brand": "Finolex",
@@ -1024,19 +1024,19 @@ response:
   "status": "success",
   "message": "Order placed successfully!",
   "order_id": 6,
-  "order_number": "ORD-20261209-0006",
-  "delivery_otp": "284602",
+  "order_number": "ORD-20261211-0006",
+  "delivery_otp": "209995",
   "total_amount": 1439.1,
   "payment_method": "ONLINE",
   "payment_status": "PENDING",
   "order_status": "PENDING",
-  "created_at": "2026-12-09 12:07",
+  "created_at": "2026-12-11 11:19",
   "order": {
     "order_id": 6,
-    "order_number": "ORD-20261209-0006",
+    "order_number": "ORD-20261211-0006",
     "order_status": "PENDING",
     "status_display": "Order Placed / Pending Confirmation",
-    "delivery_otp": "284602",
+    "delivery_otp": "209995",
     "customer_name": "Arjun Nair",
     "customer_phone": "9845011101",
     "delivery_address": "42 MG Road, Bengaluru, Bengaluru, Karnataka - 560001",
@@ -1067,7 +1067,7 @@ response:
         "step": "Placed",
         "status": "PENDING",
         "done": true,
-        "timestamp": "2026-12-09 12:07"
+        "timestamp": "2026-12-11 11:19"
       },
       {
         "step": "Confirmed",
@@ -1104,7 +1104,7 @@ response:
     "can_cancel": true,
     "can_return": false,
     "can_confirm_payment": true,
-    "created_at": "2026-12-09 12:07"
+    "created_at": "2026-12-11 11:19"
   }
 }
 
@@ -1123,10 +1123,10 @@ response:
   "message": "Order payment confirmed successfully.",
   "order": {
     "order_id": 6,
-    "order_number": "ORD-20261209-0006",
+    "order_number": "ORD-20261211-0006",
     "order_status": "CONFIRMED",
     "status_display": "Confirmed by Admin",
-    "delivery_otp": "284602",
+    "delivery_otp": "209995",
     "customer_name": "Arjun Nair",
     "customer_phone": "9845011101",
     "delivery_address": "42 MG Road, Bengaluru, Bengaluru, Karnataka - 560001",
@@ -1157,13 +1157,13 @@ response:
         "step": "Placed",
         "status": "PENDING",
         "done": true,
-        "timestamp": "2026-12-09 12:07"
+        "timestamp": "2026-12-11 11:19"
       },
       {
         "step": "Confirmed",
         "status": "CONFIRMED",
         "done": true,
-        "timestamp": "2026-12-09 12:07"
+        "timestamp": "2026-12-11 11:19"
       },
       {
         "step": "Packed",
@@ -1194,7 +1194,7 @@ response:
     "can_cancel": true,
     "can_return": false,
     "can_confirm_payment": false,
-    "created_at": "2026-12-09 12:07"
+    "created_at": "2026-12-11 11:19"
   }
 }
 
@@ -1218,7 +1218,7 @@ response:
   "orders": [
     {
       "order_id": 6,
-      "order_number": "ORD-20261209-0006",
+      "order_number": "ORD-20261211-0006",
       "order_status": "CONFIRMED",
       "status_display": "Confirmed by Admin",
       "total_amount": 1439.1,
@@ -1227,10 +1227,10 @@ response:
       "first_item_image": "",
       "payment_method": "ONLINE",
       "payment_status": "PAID",
-      "delivery_otp": "284602",
+      "delivery_otp": "209995",
       "can_cancel": true,
       "can_return": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "order_id": 1,
@@ -1495,7 +1495,7 @@ response:
     "id": 1,
     "rating": 5,
     "review_text": "Works reliably and heats fast.",
-    "created_at": "2026-12-09"
+    "created_at": "2026-12-11"
   },
   "new_rating": 5.0,
   "reviews_count": 1
@@ -1531,7 +1531,7 @@ response:
       "customer_name": "Vikram yoo",
       "rating": 5,
       "review_text": "Works reliably and heats fast.",
-      "created_at": "2026-12-09"
+      "created_at": "2026-12-11"
     }
   ]
 }
@@ -1630,9 +1630,13 @@ API: Home Service Categories & Catalog
 url: http://127.0.0.1:8000/api/customer/services/catalog
 method: GET
 status: 200
+params:
+lat, lng: optional customer GPS coordinates to filter services within 10 km
+radius: optional max distance in km (default 10, max 10)
 response:
 {
   "status": "success",
+  "radius_km": null,
   "catalog": [
     {
       "id": 2,
@@ -1640,7 +1644,7 @@ response:
       "icon": "fa-snowflake",
       "icon_color": "#3b82f6",
       "image": "http://127.0.0.1:8000/media/categories/WhatsApp_Image_2026-10-07_at_6.41.00_AM.jpeg",
-      "services_count": 2,
+      "services_count": 4,
       "subcategories": [],
       "services": [
         {
@@ -1656,6 +1660,8 @@ response:
           "duration": "60 mins",
           "brand_name": "",
           "locality": "",
+          "latitude": null,
+          "longitude": null,
           "service_radius_km": 10.0,
           "tags": "",
           "service_packages": [],
@@ -1680,6 +1686,8 @@ response:
           "duration": "45 mins",
           "brand_name": "Havells",
           "locality": "Indiranagar",
+          "latitude": null,
+          "longitude": null,
           "service_radius_km": 10.0,
           "tags": "switchboard, mcb",
           "service_packages": [
@@ -1709,6 +1717,92 @@ response:
           ],
           "rating": 4.8,
           "reviews_count": 0
+        },
+        {
+          "id": 7,
+          "title": "urfiii",
+          "description": "Complete switchboard and MCB inspection & repair.",
+          "category_id": 2,
+          "category_name": "AC & Appliance",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 334.0,
+          "base_price": 334.0,
+          "duration": "45 mins",
+          "brand_name": "Havells",
+          "locality": "Indiranagar",
+          "latitude": null,
+          "longitude": null,
+          "service_radius_km": 10.0,
+          "tags": "switchboard, mcb",
+          "service_packages": [
+            {
+              "name": "Standard Service",
+              "price": 334,
+              "vendor_payout": 299.0,
+              "commission": 29.9,
+              "tax": 5.38,
+              "duration": "45 mins",
+              "desc": "Complete switchboard and MCB inspection & repair."
+            }
+          ],
+          "inclusions": [
+            "Safety check",
+            "MCB testing"
+          ],
+          "exclusions": [
+            "Spare parts cost"
+          ],
+          "delivery_mode": "both",
+          "image": "http://127.0.0.1:8000/media/quick_services/100590.heic",
+          "images": [
+            "http://127.0.0.1:8000/media/quick_services/100590.heic"
+          ],
+          "rating": 4.8,
+          "reviews_count": 0
+        },
+        {
+          "id": 8,
+          "title": "ujjwal",
+          "description": "Complete switchboard and MCB inspection & repair.",
+          "category_id": 2,
+          "category_name": "AC & Appliance",
+          "subcategory_id": null,
+          "subcategory_name": "",
+          "price": 334.0,
+          "base_price": 334.0,
+          "duration": "45 mins",
+          "brand_name": "Havells",
+          "locality": "Indiranagar",
+          "latitude": null,
+          "longitude": null,
+          "service_radius_km": 10.0,
+          "tags": "switchboard, mcb",
+          "service_packages": [
+            {
+              "name": "Standard Service",
+              "price": 334,
+              "vendor_payout": 299.0,
+              "commission": 29.9,
+              "tax": 5.38,
+              "duration": "45 mins",
+              "desc": "Complete switchboard and MCB inspection & repair."
+            }
+          ],
+          "inclusions": [
+            "Safety check",
+            "MCB testing"
+          ],
+          "exclusions": [
+            "Spare parts cost"
+          ],
+          "delivery_mode": "both",
+          "image": "http://127.0.0.1:8000/media/quick_services/100665.jpg",
+          "images": [
+            "http://127.0.0.1:8000/media/quick_services/100665.jpg"
+          ],
+          "rating": 4.8,
+          "reviews_count": 0
         }
       ]
     },
@@ -1734,6 +1828,8 @@ response:
           "duration": "45 mins",
           "brand_name": "",
           "locality": "",
+          "latitude": null,
+          "longitude": null,
           "service_radius_km": 10.0,
           "tags": "",
           "service_packages": [],
@@ -1769,6 +1865,8 @@ response:
           "duration": "45 mins",
           "brand_name": "",
           "locality": "",
+          "latitude": null,
+          "longitude": null,
           "service_radius_km": 10.0,
           "tags": "",
           "service_packages": [],
@@ -1804,6 +1902,8 @@ response:
           "duration": "90 mins",
           "brand_name": "",
           "locality": "",
+          "latitude": null,
+          "longitude": null,
           "service_radius_km": 10.0,
           "tags": "",
           "service_packages": [],
@@ -1839,6 +1939,8 @@ response:
           "duration": "30 mins",
           "brand_name": "",
           "locality": "",
+          "latitude": null,
+          "longitude": null,
           "service_radius_km": 10.0,
           "tags": "",
           "service_packages": [],
@@ -1869,10 +1971,13 @@ API: Browse / Filter Home Services
 url: http://127.0.0.1:8000/api/customer/services?page=1&page_size=2
 method: GET
 status: 200
+params:
+lat, lng: optional customer GPS coordinates (filters within 10 km & adds distance_km)
+radius: optional max distance in km (default 10, max 10)
 response:
 {
   "status": "success",
-  "total": 6,
+  "total": 8,
   "page": 1,
   "page_size": 2,
   "has_more": true,
@@ -1881,8 +1986,8 @@ response:
   "radius_km": null,
   "services": [
     {
-      "id": 6,
-      "title": "Switchboard & MCB Repair",
+      "id": 8,
+      "title": "ujjwal",
       "description": "Complete switchboard and MCB inspection & repair.",
       "category": "AC & Appliance",
       "category_id": 2,
@@ -1906,11 +2011,9 @@ response:
           "desc": "Complete switchboard and MCB inspection & repair."
         }
       ],
-      "image": "http://127.0.0.1:8000/media/quick_services/Periyar_Tourism_Nature_Emblem.png",
+      "image": "http://127.0.0.1:8000/media/quick_services/100665.jpg",
       "images": [
-        "http://127.0.0.1:8000/media/quick_services/Periyar_Tourism_Nature_Emblem.png",
-        "http://127.0.0.1:8000/media/quick_services/gallery/Periyar_Tourism_Nature_Emblem.png",
-        "http://127.0.0.1:8000/media/quick_services/gallery/Periyar_Tourism_Nature_Emblem_tgXRsx6.png"
+        "http://127.0.0.1:8000/media/quick_services/100665.jpg"
       ],
       "inclusions": [
         "Safety check",
@@ -1927,62 +2030,79 @@ response:
       "locality": "Indiranagar",
       "service_radius_km": 10.0,
       "vendor": {
-        "id": 27,
-        "name": "Asur",
-        "image": "http://127.0.0.1:8000/media/vendor_profiles/scaled_1000260418.jpg",
-        "profile_image": "http://127.0.0.1:8000/media/vendor_profiles/scaled_1000260418.jpg",
-        "rating": 0.0,
-        "reviews_count": 0,
-        "experience": 5,
-        "location": "Banglore",
-        "vendor_type": "company",
-        "about": "best work",
-        "is_online": true
-      },
-      "created_at": "2026-12-08 12:25:32",
-      "is_available": true
-    },
-    {
-      "id": 5,
-      "title": "Home Inverter & Battery Setup",
-      "description": "Home Inverter & Battery Setup",
-      "category": "Inverter & Battery",
-      "category_id": 5,
-      "subcategory": "",
-      "subcategory_id": null,
-      "gender": "all",
-      "delivery_mode": "home",
-      "duration": "90 mins",
-      "brand_name": "",
-      "is_mono_pack": false,
-      "parlour_name": "",
-      "base_price": 699.0,
-      "service_packages": [],
-      "image": "",
-      "images": [],
-      "inclusions": [],
-      "exclusions": [],
-      "tags": "",
-      "status": "active",
-      "location": "Hubballi",
-      "latitude": null,
-      "longitude": null,
-      "locality": "",
-      "service_radius_km": 10.0,
-      "vendor": {
-        "id": 24,
-        "name": "Sunil Services",
+        "id": 28,
+        "name": "Reliable Electricals",
         "image": "",
         "profile_image": "",
         "rating": 0.0,
         "reviews_count": 0,
         "experience": 5,
-        "location": "Hubballi",
-        "vendor_type": "vendor",
+        "location": "Bengaluru",
+        "vendor_type": "company",
         "about": "",
         "is_online": true
       },
-      "created_at": "2026-12-04 16:57:20",
+      "created_at": "2026-12-09 16:07:31",
+      "is_available": true
+    },
+    {
+      "id": 7,
+      "title": "urfiii",
+      "description": "Complete switchboard and MCB inspection & repair.",
+      "category": "AC & Appliance",
+      "category_id": 2,
+      "subcategory": "switchboard, mcb",
+      "subcategory_id": null,
+      "gender": "all",
+      "delivery_mode": "both",
+      "duration": "45 mins",
+      "brand_name": "Havells",
+      "is_mono_pack": false,
+      "parlour_name": "",
+      "base_price": 334.0,
+      "service_packages": [
+        {
+          "name": "Standard Service",
+          "price": 334,
+          "vendor_payout": 299.0,
+          "commission": 29.9,
+          "tax": 5.38,
+          "duration": "45 mins",
+          "desc": "Complete switchboard and MCB inspection & repair."
+        }
+      ],
+      "image": "http://127.0.0.1:8000/media/quick_services/100590.heic",
+      "images": [
+        "http://127.0.0.1:8000/media/quick_services/100590.heic"
+      ],
+      "inclusions": [
+        "Safety check",
+        "MCB testing"
+      ],
+      "exclusions": [
+        "Spare parts cost"
+      ],
+      "tags": "switchboard, mcb",
+      "status": "active",
+      "location": "Indiranagar",
+      "latitude": null,
+      "longitude": null,
+      "locality": "Indiranagar",
+      "service_radius_km": 25.0,
+      "vendor": {
+        "id": 28,
+        "name": "Reliable Electricals",
+        "image": "",
+        "profile_image": "",
+        "rating": 0.0,
+        "reviews_count": 0,
+        "experience": 5,
+        "location": "Bengaluru",
+        "vendor_type": "company",
+        "about": "",
+        "is_online": true
+      },
+      "created_at": "2026-12-09 16:06:57",
       "is_available": true
     }
   ]
@@ -2073,13 +2193,13 @@ response:
 }
 
 API: List Service Time Slots (Date-Aware)
-url: http://127.0.0.1:8000/api/customer/services/time-slots?date=2026-12-10
+url: http://127.0.0.1:8000/api/customer/services/time-slots?date=2026-12-12
 method: GET
 status: 200
 response:
 {
   "status": "success",
-  "date": "2026-12-10",
+  "date": "2026-12-12",
   "time_slots": [
     {
       "id": 1,
@@ -2144,7 +2264,7 @@ response:
     "transaction_type": "credit",
     "source": "topup",
     "reference_id": "TOPUP_DB_01",
-    "created_at": "2026-12-09 12:07"
+    "created_at": "2026-12-11 11:19"
   }
 }
 
@@ -2156,8 +2276,10 @@ headers:
 Authorization: Bearer <token>
 params:
 service_id: 2
-booking_date: 2026-12-10
+booking_date: 2026-12-12
 time_slot_id: 1
+address_id: optional (uses saved address lat/lng for 10 km validation)
+latitude, longitude: optional customer GPS coordinates (enforces <= 10 km radius)
 coupon_code: ELEC10
 payment_method: WALLET
 customer_notes: Please bring ladder
@@ -2168,9 +2290,9 @@ response:
   "booking_id": 7,
   "booking_number": "BK-0007",
   "service_title": "Split AC Foam Jet Servicing",
-  "booking_date": "2026-12-10",
+  "booking_date": "2026-12-12",
   "time_slot": "Morning (09:00 AM - 11:00 AM)",
-  "otp_code": "320718",
+  "otp_code": "832730",
   "status_display": "Pending Provider Assignment",
   "payment_method": "WALLET",
   "payment_status": "PAID",
@@ -2184,7 +2306,7 @@ response:
     "service_id": 2,
     "service_title": "Split AC Foam Jet Servicing",
     "service_image": "",
-    "booking_date": "2026-12-10",
+    "booking_date": "2026-12-12",
     "time_slot": "Morning (09:00 AM - 11:00 AM)",
     "status": "pending",
     "status_display": "Pending Provider Assignment",
@@ -2193,7 +2315,7 @@ response:
     "additional_notes": "Coupon ELEC10 (-₹59.90)",
     "customer_notes": "Please bring ladder",
     "rejection_reason": "",
-    "otp_code": "320718",
+    "otp_code": "832730",
     "payment_method": "WALLET",
     "payment_status": "PAID",
     "transaction_reference": "WALLET-3",
@@ -2236,7 +2358,7 @@ response:
     "can_review": false,
     "can_confirm_payment": false,
     "completed_at": null,
-    "created_at": "2026-12-09 12:07"
+    "created_at": "2026-12-11 11:19"
   }
 }
 
@@ -2259,7 +2381,7 @@ response:
     "service_id": 1,
     "service_title": "Switchboard & MCB Repair",
     "service_image": "",
-    "booking_date": "2026-12-10",
+    "booking_date": "2026-12-12",
     "time_slot": "Late Morning (11:00 AM - 01:00 PM)",
     "status": "pending",
     "status_display": "Pending Provider Assignment",
@@ -2268,7 +2390,7 @@ response:
     "additional_notes": "",
     "customer_notes": "",
     "rejection_reason": "",
-    "otp_code": "793893",
+    "otp_code": "306804",
     "payment_method": "ONLINE",
     "payment_status": "PAID",
     "transaction_reference": "RAZOR_SVC_DB_02",
@@ -2311,7 +2433,7 @@ response:
     "can_review": false,
     "can_confirm_payment": false,
     "completed_at": null,
-    "created_at": "2026-12-09 12:07"
+    "created_at": "2026-12-11 11:19"
   }
 }
 
@@ -2340,7 +2462,7 @@ response:
       "service_id": 1,
       "service_title": "Switchboard & MCB Repair",
       "service_image": "",
-      "booking_date": "2026-12-10",
+      "booking_date": "2026-12-12",
       "time_slot": "Late Morning (11:00 AM - 01:00 PM)",
       "service_location": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001",
       "status": "pending",
@@ -2348,11 +2470,11 @@ response:
       "payment_method": "ONLINE",
       "payment_status": "PAID",
       "total_amount": 299.0,
-      "otp_code": "793893",
+      "otp_code": "306804",
       "provider_name": null,
       "can_cancel": true,
       "can_review": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "booking_id": 7,
@@ -2360,7 +2482,7 @@ response:
       "service_id": 2,
       "service_title": "Split AC Foam Jet Servicing",
       "service_image": "",
-      "booking_date": "2026-12-10",
+      "booking_date": "2026-12-12",
       "time_slot": "Morning (09:00 AM - 11:00 AM)",
       "service_location": "42 MG Road, Bengaluru, Bengaluru, Karnataka, 560001",
       "status": "pending",
@@ -2368,11 +2490,11 @@ response:
       "payment_method": "WALLET",
       "payment_status": "PAID",
       "total_amount": 539.1,
-      "otp_code": "320718",
+      "otp_code": "832730",
       "provider_name": null,
       "can_cancel": true,
       "can_review": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "booking_id": 2,
@@ -2600,7 +2722,7 @@ response:
     "rating": 5,
     "title": "Clean setup",
     "comment": "Very neat installation.",
-    "created_at": "2026-12-09T12:07:11.704672"
+    "created_at": "2026-12-11T11:19:06.806068"
   }
 }
 
@@ -2637,7 +2759,7 @@ response:
       "title": "Clean setup",
       "comment": "Very neat installation.",
       "image": "",
-      "created_at": "2026-12-09"
+      "created_at": "2026-12-11"
     }
   ]
 }
@@ -2698,7 +2820,7 @@ response:
         "refunded": true
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 9,
@@ -2711,12 +2833,12 @@ response:
         "payment_status": "PAID"
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 8,
       "title": "Booking Confirmed: BK-0008",
-      "message": "Switchboard & MCB Repair scheduled on 2026-12-10 (Late Morning (11:00 AM - 01:00 PM)).",
+      "message": "Switchboard & MCB Repair scheduled on 2026-12-12 (Late Morning (11:00 AM - 01:00 PM)).",
       "type": "booking",
       "reference_id": "BK-0008",
       "data": {
@@ -2725,12 +2847,12 @@ response:
         "status": "pending"
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 7,
       "title": "Booking Confirmed: BK-0007",
-      "message": "Split AC Foam Jet Servicing scheduled on 2026-12-10 (Morning (09:00 AM - 11:00 AM)).",
+      "message": "Split AC Foam Jet Servicing scheduled on 2026-12-12 (Morning (09:00 AM - 11:00 AM)).",
       "type": "booking",
       "reference_id": "BK-0007",
       "data": {
@@ -2739,7 +2861,7 @@ response:
         "status": "pending"
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 6,
@@ -2753,47 +2875,47 @@ response:
         "type": "credit"
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 5,
-      "title": "Order Cancelled: ORD-20261209-0006",
-      "message": "Order ORD-20261209-0006 cancelled and ₹1439.10 refunded to your wallet.",
+      "title": "Order Cancelled: ORD-20261211-0006",
+      "message": "Order ORD-20261211-0006 cancelled and ₹1439.10 refunded to your wallet.",
       "type": "order",
-      "reference_id": "ORD-20261209-0006",
+      "reference_id": "ORD-20261211-0006",
       "data": {
         "order_id": 6,
         "refunded": true
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 4,
-      "title": "Payment Confirmed: ORD-20261209-0006",
+      "title": "Payment Confirmed: ORD-20261211-0006",
       "message": "Payment of ₹1439.10 received via ONLINE.",
       "type": "order",
-      "reference_id": "ORD-20261209-0006",
+      "reference_id": "ORD-20261211-0006",
       "data": {
         "order_id": 6,
         "payment_status": "PAID"
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 3,
-      "title": "Order Placed: ORD-20261209-0006",
+      "title": "Order Placed: ORD-20261211-0006",
       "message": "Your order of ₹1439.10 (ONLINE) has been received.",
       "type": "order",
-      "reference_id": "ORD-20261209-0006",
+      "reference_id": "ORD-20261211-0006",
       "data": {
         "order_id": 6,
-        "order_number": "ORD-20261209-0006",
+        "order_number": "ORD-20261211-0006",
         "order_status": "PENDING"
       },
       "is_read": false,
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 1,
@@ -2906,7 +3028,7 @@ response:
     "balance": 2439.1,
     "total_credited": 2978.2,
     "total_spent": 539.1,
-    "updated_at": "2026-12-09 12:07"
+    "updated_at": "2026-12-11 11:19"
   },
   "recent_transactions": [
     {
@@ -2916,7 +3038,7 @@ response:
       "source": "booking_refund",
       "reference_id": "BK-0007",
       "description": "Refund for cancelled service booking BK-0007",
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 3,
@@ -2925,7 +3047,7 @@ response:
       "source": "booking_payment",
       "reference_id": "BK-0007",
       "description": "Payment for service booking BK-0007",
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 2,
@@ -2934,16 +3056,16 @@ response:
       "source": "topup",
       "reference_id": "TOPUP_DB_01",
       "description": "Added ₹1000.00 to wallet (Ref: TOPUP_DB_01)",
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 1,
       "amount": 1439.1,
       "transaction_type": "refund",
       "source": "order_refund",
-      "reference_id": "ORD-20261209-0006",
-      "description": "Refund for cancelled order ORD-20261209-0006",
-      "created_at": "2026-12-09 12:07"
+      "reference_id": "ORD-20261211-0006",
+      "description": "Refund for cancelled order ORD-20261211-0006",
+      "created_at": "2026-12-11 11:19"
     }
   ]
 }
@@ -2974,7 +3096,7 @@ response:
       "source": "booking_refund",
       "reference_id": "BK-0007",
       "description": "Refund for cancelled service booking BK-0007",
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 3,
@@ -2983,7 +3105,7 @@ response:
       "source": "booking_payment",
       "reference_id": "BK-0007",
       "description": "Payment for service booking BK-0007",
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 2,
@@ -2992,16 +3114,16 @@ response:
       "source": "topup",
       "reference_id": "TOPUP_DB_01",
       "description": "Added ₹1000.00 to wallet (Ref: TOPUP_DB_01)",
-      "created_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19"
     },
     {
       "id": 1,
       "amount": 1439.1,
       "transaction_type": "refund",
       "source": "order_refund",
-      "reference_id": "ORD-20261209-0006",
-      "description": "Refund for cancelled order ORD-20261209-0006",
-      "created_at": "2026-12-09 12:07"
+      "reference_id": "ORD-20261211-0006",
+      "description": "Refund for cancelled order ORD-20261211-0006",
+      "created_at": "2026-12-11 11:19"
     }
   ]
 }
@@ -3064,7 +3186,7 @@ response:
   "message": "Customer Support submitted successfully.",
   "ticket": {
     "id": 1,
-    "ticket_number": "SUP-2026-3307",
+    "ticket_number": "SUP-2026-2206",
     "ticket_type": "support",
     "category": "order",
     "order_id": 1,
@@ -3079,8 +3201,8 @@ response:
     "status_display": "Open",
     "admin_response": "",
     "resolved_at": null,
-    "created_at": "2026-12-09 12:07",
-    "updated_at": "2026-12-09 12:07"
+    "created_at": "2026-12-11 11:19",
+    "updated_at": "2026-12-11 11:19"
   }
 }
 
@@ -3104,7 +3226,7 @@ response:
   "tickets": [
     {
       "id": 1,
-      "ticket_number": "SUP-2026-3307",
+      "ticket_number": "SUP-2026-2206",
       "ticket_type": "support",
       "category": "order",
       "order_id": 1,
@@ -3119,14 +3241,14 @@ response:
       "status_display": "Open",
       "admin_response": "",
       "resolved_at": null,
-      "created_at": "2026-12-09 12:07",
-      "updated_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19",
+      "updated_at": "2026-12-11 11:19"
     }
   ]
 }
 
 API: Reply to Support Ticket
-url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-3307/reply
+url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-2206/reply
 method: POST
 status: 201
 headers:
@@ -3142,7 +3264,7 @@ response:
 }
 
 API: Admin Respond / Resolve Support Ticket
-url: http://127.0.0.1:8000/api/admin/support-feedback/SUP-2026-3307/respond/
+url: http://127.0.0.1:8000/api/admin/support-feedback/SUP-2026-2206/respond/
 method: POST
 status: 200
 headers:
@@ -3156,7 +3278,7 @@ response:
   "message": "Ticket updated and customer notified.",
   "ticket": {
     "id": 1,
-    "ticket_number": "SUP-2026-3307",
+    "ticket_number": "SUP-2026-2206",
     "ticket_type": "support",
     "category": "order",
     "order_id": 1,
@@ -3170,9 +3292,9 @@ response:
     "status": "resolved",
     "status_display": "Resolved",
     "admin_response": "Scheduled for evening delivery slot.",
-    "resolved_at": "2026-12-09 12:07",
-    "created_at": "2026-12-09 12:07",
-    "updated_at": "2026-12-09 12:07",
+    "resolved_at": "2026-12-11 11:19",
+    "created_at": "2026-12-11 11:19",
+    "updated_at": "2026-12-11 11:19",
     "messages": [
       {
         "id": 1,
@@ -3181,7 +3303,7 @@ response:
         "sender_role": "CUSTOMER",
         "message": "Please deliver after 5 PM.",
         "attachment": "",
-        "created_at": "2026-12-09 12:07"
+        "created_at": "2026-12-11 11:19"
       },
       {
         "id": 2,
@@ -3190,14 +3312,14 @@ response:
         "sender_role": "ADMIN",
         "message": "Scheduled for evening delivery slot.",
         "attachment": "",
-        "created_at": "2026-12-09 12:07"
+        "created_at": "2026-12-11 11:19"
       }
     ]
   }
 }
 
 API: Get Support Ticket Detail & Thread
-url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-3307
+url: http://127.0.0.1:8000/api/customer/support/tickets/SUP-2026-2206
 method: GET
 status: 200
 headers:
@@ -3207,7 +3329,7 @@ response:
   "status": "success",
   "ticket": {
     "id": 1,
-    "ticket_number": "SUP-2026-3307",
+    "ticket_number": "SUP-2026-2206",
     "ticket_type": "support",
     "category": "order",
     "order_id": 1,
@@ -3221,9 +3343,9 @@ response:
     "status": "resolved",
     "status_display": "Resolved",
     "admin_response": "Scheduled for evening delivery slot.",
-    "resolved_at": "2026-12-09 12:07",
-    "created_at": "2026-12-09 12:07",
-    "updated_at": "2026-12-09 12:07",
+    "resolved_at": "2026-12-11 11:19",
+    "created_at": "2026-12-11 11:19",
+    "updated_at": "2026-12-11 11:19",
     "messages": [
       {
         "id": 1,
@@ -3232,7 +3354,7 @@ response:
         "sender_role": "CUSTOMER",
         "message": "Please deliver after 5 PM.",
         "attachment": "",
-        "created_at": "2026-12-09 12:07"
+        "created_at": "2026-12-11 11:19"
       },
       {
         "id": 2,
@@ -3241,7 +3363,7 @@ response:
         "sender_role": "ADMIN",
         "message": "Scheduled for evening delivery slot.",
         "attachment": "",
-        "created_at": "2026-12-09 12:07"
+        "created_at": "2026-12-11 11:19"
       }
     ]
   }
@@ -3265,7 +3387,7 @@ response:
   "message": "Feedback submitted successfully.",
   "ticket": {
     "id": 2,
-    "ticket_number": "FDB-2026-2058",
+    "ticket_number": "FDB-2026-7360",
     "ticket_type": "feedback",
     "category": "app",
     "order_id": null,
@@ -3280,8 +3402,8 @@ response:
     "status_display": "Open",
     "admin_response": "",
     "resolved_at": null,
-    "created_at": "2026-12-09 12:07",
-    "updated_at": "2026-12-09 12:07"
+    "created_at": "2026-12-11 11:19",
+    "updated_at": "2026-12-11 11:19"
   }
 }
 
@@ -3305,7 +3427,7 @@ response:
   "items": [
     {
       "id": 2,
-      "ticket_number": "FDB-2026-2058",
+      "ticket_number": "FDB-2026-7360",
       "ticket_type": "feedback",
       "category": "app",
       "order_id": null,
@@ -3320,8 +3442,8 @@ response:
       "status_display": "Open",
       "admin_response": "",
       "resolved_at": null,
-      "created_at": "2026-12-09 12:07",
-      "updated_at": "2026-12-09 12:07"
+      "created_at": "2026-12-11 11:19",
+      "updated_at": "2026-12-11 11:19"
     }
   ]
 }
@@ -3346,7 +3468,7 @@ response:
   "tickets": [
     {
       "id": 2,
-      "ticket_number": "FDB-2026-2058",
+      "ticket_number": "FDB-2026-7360",
       "ticket_type": "feedback",
       "category": "app",
       "order_id": null,
@@ -3361,14 +3483,14 @@ response:
       "status_display": "Open",
       "admin_response": "",
       "resolved_at": null,
-      "created_at": "2026-12-09 12:07",
-      "updated_at": "2026-12-09 12:07",
+      "created_at": "2026-12-11 11:19",
+      "updated_at": "2026-12-11 11:19",
       "customer_id": 10,
       "customer_name": "Arjun Nair"
     },
     {
       "id": 1,
-      "ticket_number": "SUP-2026-3307",
+      "ticket_number": "SUP-2026-2206",
       "ticket_type": "support",
       "category": "order",
       "order_id": 1,
@@ -3382,9 +3504,9 @@ response:
       "status": "resolved",
       "status_display": "Resolved",
       "admin_response": "Scheduled for evening delivery slot.",
-      "resolved_at": "2026-12-09 12:07",
-      "created_at": "2026-12-09 12:07",
-      "updated_at": "2026-12-09 12:07",
+      "resolved_at": "2026-12-11 11:19",
+      "created_at": "2026-12-11 11:19",
+      "updated_at": "2026-12-11 11:19",
       "customer_id": 10,
       "customer_name": "Arjun Nair"
     }
