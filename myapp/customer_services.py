@@ -264,3 +264,114 @@ def paginate_items(items, request, default_page_size=20, max_page_size=100):
         'has_next': page < total_pages,
         'has_previous': page > 1,
     }
+
+
+MAX_SERVICE_RADIUS_KM = 10.0
+
+
+def parse_geo_pair(lat_val, lng_val):
+    """Parse optional latitude/longitude pair into (float|None, float|None, error_msg|None)."""
+    lat_dec, lat_err = parse_decimal_coord(lat_val, 'latitude')
+    if lat_err:
+        return None, None, lat_err
+    lng_dec, lng_err = parse_decimal_coord(lng_val, 'longitude')
+    if lng_err:
+        return None, None, lng_err
+    if (lat_dec is None) != (lng_dec is None):
+        return None, None, 'Both latitude and longitude must be provided together.'
+    if lat_dec is None:
+        return None, None, None
+    lat_f, lng_f = float(lat_dec), float(lng_dec)
+    if not (-90.0 <= lat_f <= 90.0) or not (-180.0 <= lng_f <= 180.0):
+        return None, None, 'latitude must be between -90 and 90, longitude between -180 and 180.'
+    return lat_f, lng_f, None
+
+
+def resolve_provider_coords(vendor_user, allow_text_fallback=True):
+    """Resolve (lat, lng) for a service provider from VendorProfile or city/location fallback."""
+    if not vendor_user:
+        return None, None
+    vp = getattr(vendor_user, 'vendor_profile', None)
+    if not vp:
+        return None, None
+    if vp.latitude is not None and vp.longitude is not None:
+        return float(vp.latitude), float(vp.longitude)
+    if allow_text_fallback:
+        from .views import resolve_coordinates_for_location
+        loc_txt = ' '.join(x for x in (vp.city, vp.location, vp.address) if x)
+        if loc_txt.strip():
+            coords = resolve_coordinates_for_location(loc_txt, default_coords=None)
+            if coords:
+                return float(coords[0]), float(coords[1])
+    return None, None
+
+
+def resolve_service_coords(service, allow_text_fallback=True):
+    """Resolve (lat, lng) from QuickService, falling back to its provider profile or locality."""
+    if not service:
+        return None, None
+    if service.latitude is not None and service.longitude is not None:
+        return float(service.latitude), float(service.longitude)
+    v_lat, v_lng = resolve_provider_coords(getattr(service, 'vendor', None), allow_text_fallback=False)
+    if v_lat is not None and v_lng is not None:
+        return v_lat, v_lng
+    if allow_text_fallback:
+        from .views import resolve_coordinates_for_location
+        loc_txt = ' '.join(
+            x for x in (
+                getattr(service, 'locality', None),
+                service.location.city if getattr(service, 'location', None) else None,
+            ) if x
+        )
+        if loc_txt.strip():
+            coords = resolve_coordinates_for_location(loc_txt, default_coords=None)
+            if coords:
+                return float(coords[0]), float(coords[1])
+        return resolve_provider_coords(getattr(service, 'vendor', None), allow_text_fallback=True)
+    return None, None
+
+
+def resolve_booking_customer_coords(booking):
+    """Resolve customer GPS coordinates for a ServiceBooking via matching saved CustomerAddress."""
+    if not booking or not getattr(booking, 'customer_id', None):
+        return None, None
+    addrs = CustomerAddress.objects.filter(
+        user_id=booking.customer_id,
+        latitude__isnull=False,
+        longitude__isnull=False,
+    )
+    addr_txt = (booking.service_address or '').strip().lower()
+    for a in addrs:
+        if a.address_line_1 and a.address_line_1.strip().lower() in addr_txt:
+            return float(a.latitude), float(a.longitude)
+    default_addr = addrs.filter(is_default=True).first() or addrs.first()
+    if default_addr:
+        return float(default_addr.latitude), float(default_addr.longitude)
+    return None, None
+
+
+def effective_service_radius(service=None, requested_radius=None):
+    """Return service radius capped at MAX_SERVICE_RADIUS_KM (10.0 km)."""
+    base = MAX_SERVICE_RADIUS_KM
+    if service is not None and getattr(service, 'service_radius_km', None):
+        try:
+            base = min(float(service.service_radius_km), MAX_SERVICE_RADIUS_KM)
+        except (ValueError, TypeError):
+            base = MAX_SERVICE_RADIUS_KM
+    if requested_radius is not None:
+        try:
+            base = min(base, max(0.5, float(requested_radius)))
+        except (ValueError, TypeError):
+            pass
+    return base
+
+
+def distance_within_radius(lat1, lng1, lat2, lng2, max_radius_km=MAX_SERVICE_RADIUS_KM):
+    """Return (is_within, distance_km). Returns (True, None) if either point lacks coords."""
+    if lat1 is None or lng1 is None or lat2 is None or lng2 is None:
+        return True, None
+    from .views import haversine_distance_km
+    dist = haversine_distance_km(lat1, lng1, lat2, lng2)
+    if dist is None:
+        return True, None
+    return dist <= float(max_radius_km), dist
