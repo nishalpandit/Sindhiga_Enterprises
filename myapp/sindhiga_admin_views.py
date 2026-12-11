@@ -242,6 +242,26 @@ def admin_assign_service_provider_api(request, booking_id):
     except CustomUser.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Service provider not found'}, status=404)
 
+    from .customer_services import (
+        distance_within_radius,
+        effective_service_radius,
+        resolve_booking_customer_coords,
+        resolve_provider_coords,
+        resolve_service_coords,
+    )
+    cust_lat, cust_lng = resolve_booking_customer_coords(booking)
+    if cust_lat is None and booking.quick_service:
+        cust_lat, cust_lng = resolve_service_coords(booking.quick_service, allow_text_fallback=False)
+    prov_lat, prov_lng = resolve_provider_coords(provider_user, allow_text_fallback=False)
+    if cust_lat is not None and cust_lng is not None and prov_lat is not None and prov_lng is not None:
+        allowed_km = effective_service_radius(booking.quick_service)
+        ok, dist = distance_within_radius(cust_lat, cust_lng, prov_lat, prov_lng, max_radius_km=allowed_km)
+        if not ok:
+            return JsonResponse({
+                'status': 'error',
+                'message': f"Selected provider is {dist} km away, outside the {allowed_km:.0f} km service radius.",
+            }, status=400)
+
     booking.vendor = provider_user
     booking.status = 'assigned'
     booking.rejection_reason = None

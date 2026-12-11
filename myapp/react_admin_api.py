@@ -422,11 +422,28 @@ def dispatch(request, handler, kwargs):
         if booking.status not in ('pending','rejected','assigned'):
             return error('Only a pending, rejected, or assigned booking can be assigned or reassigned.',409)
         provider_id=request.POST.get('provider_id')
-        if not provider_id or not m.CustomUser.objects.filter(pk=provider_id,role__in=('SERVICE_PROVIDER','VENDOR'),is_active=True).exists():
+        provider_user = m.CustomUser.objects.select_related('vendor_profile').filter(pk=provider_id,role__in=('SERVICE_PROVIDER','VENDOR'),is_active=True).first() if provider_id else None
+        if not provider_user:
             return error('Select an active service provider.',400)
         # The existing JSON handler also accepts vendor_id; reject an ambiguous payload.
         if request.POST.get('vendor_id'):
             return error('Provide only provider_id.',400)
+        from .customer_services import (
+            distance_within_radius,
+            effective_service_radius,
+            resolve_booking_customer_coords,
+            resolve_provider_coords,
+            resolve_service_coords,
+        )
+        cust_lat, cust_lng = resolve_booking_customer_coords(booking)
+        if cust_lat is None and booking.quick_service:
+            cust_lat, cust_lng = resolve_service_coords(booking.quick_service, allow_text_fallback=False)
+        prov_lat, prov_lng = resolve_provider_coords(provider_user, allow_text_fallback=False)
+        if cust_lat is not None and cust_lng is not None and prov_lat is not None and prov_lng is not None:
+            allowed_km = effective_service_radius(booking.quick_service)
+            ok, dist = distance_within_radius(cust_lat, cust_lng, prov_lat, prov_lng, max_radius_km=allowed_km)
+            if not ok:
+                return error(f'Selected provider is {dist} km away, outside the {allowed_km:.0f} km service radius.', 400)
         return admin_assign_service_provider_api(request, **kwargs)
     order=m.ProductOrder.objects.select_for_update().get(pk=kwargs['order_id'])
     if order.order_status!='PACKED' or order.delivery_partner_id is not None:
