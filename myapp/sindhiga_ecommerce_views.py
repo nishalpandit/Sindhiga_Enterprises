@@ -1,6 +1,6 @@
 import json
 from decimal import Decimal
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from django.db import transaction
@@ -10,6 +10,11 @@ from .models import (
     CustomUser, AuthToken, CustomerAddress,
     ProductCategory, ProductSubCategory, Product, ProductImage,
     Cart, Wishlist, Coupon, ProductOrder, OrderItem, ReturnRequest, ProductReview
+)
+from .gst_invoice import (
+    build_order_gst_invoice,
+    compact_gst_summary,
+    render_gst_invoice_html,
 )
 from .customer_services import (
     abs_media_url,
@@ -160,6 +165,7 @@ def _serialize_order_detail(order, request=None):
             'updated_at': ret.updated_at.strftime('%Y-%m-%d %H:%M'),
         }
 
+    order_invoice = build_order_gst_invoice(order)
     return {
         'order_id': order.id,
         'order_number': order.order_number,
@@ -182,6 +188,8 @@ def _serialize_order_detail(order, request=None):
         'delivery_assignment_status': order.delivery_assignment_status,
         'timeline': _order_timeline(order),
         'return_request': return_summary,
+        'gst_summary': compact_gst_summary(order_invoice),
+        'invoice_available': True,
         'can_cancel': order.order_status in ('PENDING', 'CONFIRMED'),
         'can_return': order.order_status == 'DELIVERED',
         'can_confirm_payment': order.payment_method == 'ONLINE' and order.payment_status == 'PENDING' and order.order_status != 'CANCELLED',
@@ -1068,6 +1076,24 @@ def order_detail_api(request, order_id):
         return JsonResponse({'status': 'error', 'message': 'Order not found'}, status=404)
 
     return JsonResponse({'status': 'success', 'order': _serialize_order_detail(order, request=request)})
+
+
+def order_invoice_api(request, order_id):
+    """Return customer GST tax invoice JSON (or printable HTML via ?format=html) for an order."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+    user = _auth_user(request)
+    if not user:
+        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
+
+    order = _get_customer_order(order_id, user)
+    if not order:
+        return JsonResponse({'status': 'error', 'message': 'Order not found'}, status=404)
+
+    invoice = build_order_gst_invoice(order)
+    if (request.GET.get('format') or '').strip().lower() == 'html':
+        return HttpResponse(render_gst_invoice_html(invoice), content_type='text/html; charset=utf-8')
+    return JsonResponse({'status': 'success', 'invoice': invoice})
 
 
 def order_track_api(request, order_id):

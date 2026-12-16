@@ -51,6 +51,7 @@ _ROUTES = [
     ('ecommerce/checkout', ecom.checkout_order_api, 'customer_ecom_checkout'),
     ('ecommerce/orders', ecom.orders_list_api, 'customer_ecom_orders'),
     ('ecommerce/orders/<int:order_id>', ecom.order_detail_api, 'customer_ecom_order_detail'),
+    ('ecommerce/orders/<int:order_id>/invoice', ecom.order_invoice_api, 'customer_ecom_order_invoice'),
     ('ecommerce/orders/<int:order_id>/track', ecom.order_track_api, 'customer_ecom_order_track'),
     ('ecommerce/orders/<int:order_id>/payment/confirm', ecom.order_payment_confirm_api, 'customer_ecom_order_payment_confirm'),
     ('ecommerce/orders/<int:order_id>/cancel', ecom.order_cancel_api, 'customer_ecom_order_cancel'),
@@ -60,6 +61,7 @@ _ROUTES = [
 
     # C. Home Services Module (full canonical /api/customer/services/* namespace)
     ('services', Api_views.services_nearby_api, 'customer_services_list'),
+    ('services/availability', srv.service_location_availability_api, 'customer_services_availability'),
     ('services/catalog', srv.service_catalog_api, 'customer_services_catalog'),
     ('services/time-slots', srv.service_time_slots_api, 'customer_services_time_slots'),
     ('services/<int:service_id>', Api_views.service_detail_api, 'customer_service_detail'),
@@ -68,6 +70,7 @@ _ROUTES = [
     ('services/book-with-slot', srv.book_service_with_slot_api, 'customer_service_book_slot'),
     ('services/bookings', srv.customer_bookings_list_api, 'customer_service_bookings'),
     ('services/bookings/<int:booking_id>', srv.customer_booking_detail_api, 'customer_service_booking_detail'),
+    ('services/bookings/<int:booking_id>/invoice', srv.customer_booking_invoice_api, 'customer_service_booking_invoice'),
     ('services/bookings/<int:booking_id>/track', srv.customer_booking_track_api, 'customer_service_booking_track'),
     ('services/bookings/<int:booking_id>/payment/confirm', srv.booking_payment_confirm_api, 'customer_service_booking_payment_confirm'),
     ('services/bookings/<int:booking_id>/cancel', srv.customer_booking_cancel_api, 'customer_service_booking_cancel'),

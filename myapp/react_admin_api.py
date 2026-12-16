@@ -67,7 +67,7 @@ FIELDS={
  'ServiceTimeSlot':'id label start_time end_time order is_active',
  'DeliveryPartnerProfile':'id user_id partner_code phone_number vehicle_type vehicle_number city current_status is_verified is_online total_deliveries rating total_earnings',
  'PayoutRequest':'id amount payout_method status requested_at processed_at',
- 'GlobalSettings':'qs_commission_percent platform_commission_percent platform_flat_fee cgst_percent sgst_percent tax_calculation_mode qs_flat_fee qs_cgst_percent qs_sgst_percent qs_tax_mode',
+ 'GlobalSettings':'qs_commission_percent platform_commission_percent platform_flat_fee cgst_percent sgst_percent tax_calculation_mode qs_flat_fee qs_cgst_percent qs_sgst_percent qs_tax_mode gst_legal_name gstin gst_address gst_state gst_state_code ecom_cgst_percent ecom_sgst_percent gst_price_inclusive',
 }
 CONTEXT={
  'dashboard':'total_customers total_orders total_service_bookings total_revenue ecom_revenue services_revenue kpi_trends monthly_trend weekly_volume custom_trend start_date end_date category_volume service_fulfillment',
@@ -194,6 +194,7 @@ def serialize(obj):
             result['images']=imgs
             result['gallery_images']=gallery
         if kind=='ServiceBooking':
+            from .gst_invoice import build_booking_gst_invoice
             cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
             cust_img=getattr(cust_profile,'profile_image',None)
             vp=getattr(obj.vendor,'vendor_profile',None) if obj.vendor_id else None
@@ -211,8 +212,10 @@ def serialize(obj):
                 provider_image=vp_img.url if (vp_img and getattr(vp_img,'name','')) else None,
                 service_image=svc_img,
                 category_name=svc.category.name if (svc and svc.category_id) else None,
+                gst_invoice=build_booking_gst_invoice(obj),
             )
         if kind=='ProductOrder':
+            from .gst_invoice import build_order_gst_invoice
             result['delivery_partner']=name(obj.delivery_partner)
             cust_profile=getattr(obj.customer,'user_profile',None) if obj.customer_id else None
             cust_img=getattr(cust_profile,'profile_image',None)
@@ -227,6 +230,7 @@ def serialize(obj):
             result['delivery_partner_phone']=dp_profile.phone_number if dp_profile else None
             result['delivery_partner_rating']=float(dp_profile.rating) if dp_profile and dp_profile.rating is not None else None
             result['items']=serialize(obj.items.all())
+            result['gst_invoice']=build_order_gst_invoice(obj)
         if kind=='OrderItem':
             result['unit']=obj.product.unit if obj.product_id else '1 Unit'
             imgs=[]
@@ -349,7 +353,7 @@ def validate_write(request,handler,kwargs):
         if p.get(key):
             v=Decimal(p[key]);
             if not v.is_finite() or v<0 or v>Decimal('99999999.99') or v.as_tuple().exponent < -2: raise ValidationError(f'Invalid {key}.')
-    for key in ('qs_commission_percent','platform_commission_percent','cgst_percent','sgst_percent','qs_cgst_percent','qs_sgst_percent'):
+    for key in ('qs_commission_percent','platform_commission_percent','cgst_percent','sgst_percent','qs_cgst_percent','qs_sgst_percent','ecom_cgst_percent','ecom_sgst_percent'):
         if p.get(key):
             v=Decimal(p[key])
             if not v.is_finite() or v<0 or v>100 or v.as_tuple().exponent < -2: raise ValidationError(f'{key.replace(chr(95), chr(32))} must be between 0 and 100.')

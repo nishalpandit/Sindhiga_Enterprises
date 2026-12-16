@@ -375,3 +375,137 @@ def distance_within_radius(lat1, lng1, lat2, lng2, max_radius_km=MAX_SERVICE_RAD
     if dist is None:
         return True, None
     return dist <= float(max_radius_km), dist
+
+
+def check_location_serviceability(
+    lat=None,
+    lng=None,
+    city='',
+    state='',
+    location_text='',
+    radius_km=None,
+    service=None,
+    service_id=None,
+    category_id=None,
+):
+    """Evaluate whether service providers/offerings are available within 10 km or coming soon."""
+    from django.db.models import Q
+    from .models import CustomUser, QuickService
+    from .views import haversine_distance_km, resolve_coordinates_for_location
+
+    try:
+        requested_radius = min(
+            max(0.5, float(radius_km or MAX_SERVICE_RADIUS_KM)),
+            MAX_SERVICE_RADIUS_KM,
+        )
+    except (ValueError, TypeError):
+        requested_radius = MAX_SERVICE_RADIUS_KM
+
+    user_lat, user_lng, geo_err = parse_geo_pair(lat, lng)
+    if geo_err:
+        return None, geo_err
+
+    if user_lat is None and (location_text or city):
+        lookup_txt = ' '.join(x for x in (location_text, city, state) if x and str(x).strip())
+        coords = resolve_coordinates_for_location(lookup_txt, default_coords=None)
+        if coords:
+            user_lat, user_lng = float(coords[0]), float(coords[1])
+
+    if user_lat is None or user_lng is None:
+        return {
+            'serviceable': False,
+            'availability_status': 'location_required',
+            'availability_label': 'Select your location',
+            'message': 'Share your location coordinates or city to check service availability.',
+            'radius_km': requested_radius,
+            'latitude': None,
+            'longitude': None,
+            'city': (city or '').strip() or None,
+            'nearest_distance_km': None,
+            'available_services_count': 0,
+            'available_providers_count': 0,
+        }, None
+
+    svc_qs = QuickService.objects.filter(
+        status='active',
+    ).filter(
+        Q(category__isnull=True) | Q(category__service_type__in=['quick_service', 'both'])
+    ).select_related('vendor', 'vendor__vendor_profile', 'location', 'category')
+
+    if service is not None:
+        svc_qs = svc_qs.filter(pk=service.pk)
+    elif service_id:
+        svc_qs = svc_qs.filter(pk=service_id)
+    if category_id:
+        svc_qs = svc_qs.filter(category_id=category_id)
+
+    nearest_dist = None
+    available_services = 0
+    matched_provider_ids = set()
+
+    for svc in svc_qs:
+        svc_lat, svc_lng = resolve_service_coords(svc, allow_text_fallback=True)
+        if svc_lat is None or svc_lng is None:
+            continue
+        dist = haversine_distance_km(user_lat, user_lng, svc_lat, svc_lng)
+        if dist is None:
+            continue
+        if nearest_dist is None or dist < nearest_dist:
+            nearest_dist = dist
+        allowed_km = effective_service_radius(svc, requested_radius=requested_radius)
+        if dist <= allowed_km:
+            available_services += 1
+            if svc.vendor_id:
+                matched_provider_ids.add(svc.vendor_id)
+
+    if service is None and not service_id and not category_id:
+        providers_qs = CustomUser.objects.filter(
+            role__in=PROVIDER_ROLES,
+            is_active=True,
+            vendor_profile__isnull=False,
+        ).select_related('vendor_profile')
+        for prov in providers_qs:
+            p_lat, p_lng = resolve_provider_coords(prov, allow_text_fallback=True)
+            if p_lat is None or p_lng is None:
+                continue
+            dist = haversine_distance_km(user_lat, user_lng, p_lat, p_lng)
+            if dist is None:
+                continue
+            if nearest_dist is None or dist < nearest_dist:
+                nearest_dist = dist
+            if dist <= requested_radius:
+                matched_provider_ids.add(prov.id)
+
+    available_providers = len(matched_provider_ids)
+    is_serviceable = available_services > 0 or (
+        service is None and not service_id and not category_id and available_providers > 0
+    )
+
+    if is_serviceable:
+        return {
+            'serviceable': True,
+            'availability_status': 'available',
+            'availability_label': 'Available in your area',
+            'message': f'Service providers are available within {requested_radius:.0f} km of your location.',
+            'radius_km': requested_radius,
+            'latitude': round(user_lat, 6),
+            'longitude': round(user_lng, 6),
+            'city': (city or '').strip() or None,
+            'nearest_distance_km': round(nearest_dist, 1) if nearest_dist is not None else None,
+            'available_services_count': available_services,
+            'available_providers_count': available_providers,
+        }, None
+
+    return {
+        'serviceable': False,
+        'availability_status': 'coming_soon',
+        'availability_label': 'Coming soon in your area',
+        'message': f'No service providers are available within {requested_radius:.0f} km right now. Services will be available in your location soon.',
+        'radius_km': requested_radius,
+        'latitude': round(user_lat, 6),
+        'longitude': round(user_lng, 6),
+        'city': (city or '').strip() or None,
+        'nearest_distance_km': round(nearest_dist, 1) if nearest_dist is not None else None,
+        'available_services_count': 0,
+        'available_providers_count': 0,
+    }, None

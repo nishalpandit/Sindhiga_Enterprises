@@ -2072,6 +2072,24 @@ def super_admin_commissions(request):
             if tax_mode in ('commission_only', 'total_invoice'):
                 settings_obj.tax_calculation_mode = tax_mode
 
+            if 'gst_legal_name' in request.POST:
+                settings_obj.gst_legal_name = (request.POST.get('gst_legal_name') or '').strip() or 'Sindhiga Enterprises'
+            if 'gstin' in request.POST:
+                settings_obj.gstin = (request.POST.get('gstin') or '').strip().upper()
+            if 'gst_address' in request.POST:
+                settings_obj.gst_address = (request.POST.get('gst_address') or '').strip()
+            if 'gst_state' in request.POST:
+                settings_obj.gst_state = (request.POST.get('gst_state') or '').strip() or 'Jharkhand'
+            if 'gst_state_code' in request.POST:
+                settings_obj.gst_state_code = (request.POST.get('gst_state_code') or '').strip() or '20'
+            if 'ecom_cgst_percent' in request.POST:
+                settings_obj.ecom_cgst_percent = Decimal(request.POST.get('ecom_cgst_percent') or 0)
+            if 'ecom_sgst_percent' in request.POST:
+                settings_obj.ecom_sgst_percent = Decimal(request.POST.get('ecom_sgst_percent') or 0)
+            if 'gst_price_inclusive' in request.POST:
+                raw_inc = (request.POST.get('gst_price_inclusive') or '').strip().lower()
+                settings_obj.gst_price_inclusive = raw_inc in ('true', '1', 'yes', 'on')
+
             settings_obj.save()
             messages.success(request, 'Platform commission & fee rules saved successfully.')
         except Exception:
