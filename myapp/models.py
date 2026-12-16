@@ -210,6 +210,13 @@ class ServiceBooking(models.Model):
     transaction_reference = models.CharField(max_length=100, blank=True, null=True)
     additional_charges = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     additional_notes = models.TextField(blank=True, null=True)
+    customer_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    customer_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    provider_live_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    provider_live_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    provider_heading_deg = models.FloatField(null=True, blank=True)
+    tracking_started_at = models.DateTimeField(null=True, blank=True)
+    location_updated_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -800,6 +807,16 @@ class GlobalSettings(models.Model):
         default='commission_only',
         help_text="Choose whether GST applies to platform cut only or full service price for Quick Services"
     )
+
+    # Customer GST Invoice Seller & E-Commerce Tax Settings
+    gst_legal_name = models.CharField(max_length=255, default='Sindhiga Enterprises', help_text="Registered legal/business name shown on customer GST invoices")
+    gstin = models.CharField(max_length=20, blank=True, default='', help_text="15-character GSTIN printed on customer tax invoices")
+    gst_address = models.TextField(blank=True, default='Ranchi, Jharkhand', help_text="Registered business address shown on GST invoices")
+    gst_state = models.CharField(max_length=100, default='Jharkhand', help_text="Home state used to decide CGST+SGST vs IGST")
+    gst_state_code = models.CharField(max_length=10, default='20', help_text="2-digit GST state code (e.g. 20 for Jharkhand)")
+    ecom_cgst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=9.00, help_text="E-commerce Central GST % for customer invoices")
+    ecom_sgst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=9.00, help_text="E-commerce State GST % for customer invoices")
+    gst_price_inclusive = models.BooleanField(default=True, help_text="Whether listed customer totals are GST-inclusive on customer invoices")
 
     class Meta:
         verbose_name_plural = "Global Settings"
