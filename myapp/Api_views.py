@@ -1994,6 +1994,7 @@ def services_nearby_api(request):
         # Avoid hiding admin-catalog Home Services that have no city/geo coordinates.
         from .customer_services import (
             MAX_SERVICE_RADIUS_KM,
+            check_location_serviceability,
             effective_service_radius,
             parse_geo_pair,
             resolve_service_coords,
@@ -2129,6 +2130,15 @@ def services_nearby_api(request):
                 data['distance_km'] = round(dist, 1)
             services_data.append(data)
 
+        availability, _ = check_location_serviceability(
+            lat=user_lat,
+            lng=user_lng,
+            city=city,
+            state=state,
+            location_text=location_param,
+            radius_km=radius,
+            category_id=int(category_id) if category_id and str(category_id).isdigit() else None,
+        )
         return JsonResponse({
             'status': 'success',
             'total': total,
@@ -2138,6 +2148,11 @@ def services_nearby_api(request):
             'city': city or None,
             'state': state or None,
             'radius_km': radius if (user_lat is not None and user_lng is not None) else None,
+            'serviceable': availability['serviceable'] if availability else False,
+            'availability_status': availability['availability_status'] if availability else 'location_required',
+            'availability_label': availability['availability_label'] if availability else 'Select your location',
+            'availability_message': availability['message'] if availability else '',
+            'availability': availability,
             'services': services_data,
         }, status=200)
 
@@ -2203,6 +2218,22 @@ def service_detail_api(request, service_id):
 
         data['service_reviews'] = reviews_data
         data['vendor_reviews'] = vendor_reviews_data
+        if any(request.GET.get(k) for k in ('lat', 'latitude', 'lng', 'longitude', 'city', 'location')):
+            from .customer_services import check_location_serviceability
+            avail, geo_err = check_location_serviceability(
+                lat=request.GET.get('lat') or request.GET.get('latitude'),
+                lng=request.GET.get('lng') or request.GET.get('longitude'),
+                city=request.GET.get('city') or '',
+                state=request.GET.get('state') or '',
+                location_text=request.GET.get('location') or '',
+                radius_km=request.GET.get('radius'),
+                service=svc,
+            )
+            if geo_err:
+                return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+            data['availability'] = avail
+            data['serviceable'] = avail['serviceable']
+            data['availability_status'] = avail['availability_status']
 
         return JsonResponse({'status': 'success', 'service': data}, status=200)
 
@@ -3447,15 +3478,29 @@ def vendor_services_api(request, service_id=None):
     API for Vendor Services (Catalog)
     URL: /api/vendor/services/ and /api/vendor/services/<int:service_id>/
     Methods:
-      - GET: list vendor services (or single service detail)
-      - POST: create service OR action (edit_service, toggle_status, delete_service)
-      - PUT / PATCH: edit service
-      - DELETE: delete service
-    Header: Authorization: Bearer <token>
+      - GET (list): public without login (returns active services; when Authorization: Bearer <token>
+        is provided, returns that vendor's services)
+      - GET (detail): requires Authorization: Bearer <token>
+      - POST: create service OR action (edit_service, toggle_status, delete_service) [Auth required]
+      - PUT / PATCH: edit service [Auth required]
+      - DELETE: delete service [Auth required]
     """
-    user, err = _get_user_from_bearer_token(request)
-    if err:
-        return JsonResponse({'status': 'error', 'message': err}, status=401)
+    is_public_list = (request.method == 'GET' and service_id is None)
+    user = None
+    if is_public_list:
+        has_token = bool(
+            request.headers.get('Authorization')
+            or request.META.get('HTTP_AUTHORIZATION')
+            or request.GET.get('token')
+        )
+        if has_token:
+            user, err = _get_user_from_bearer_token(request)
+            if err:
+                return JsonResponse({'status': 'error', 'message': err}, status=401)
+    else:
+        user, err = _get_user_from_bearer_token(request)
+        if err:
+            return JsonResponse({'status': 'error', 'message': err}, status=401)
     
     gs = GlobalSettings.objects.first()
     platform_config = {
@@ -3512,7 +3557,13 @@ def vendor_services_api(request, service_id=None):
                 return JsonResponse({'status': 'error', 'message': 'Service not found.'}, status=404)
             return JsonResponse({'status': 'success', 'service': serialize_service(s), 'platform_config': platform_config}, status=200)
 
-        services = QuickService.objects.filter(vendor=user).select_related('category', 'subcategory').order_by('-created_at')
+        if user is not None:
+            services = QuickService.objects.filter(vendor=user).select_related('category', 'subcategory').order_by('-created_at')
+        else:
+            services = QuickService.objects.filter(status='active').select_related('category', 'subcategory').order_by('-created_at')
+            vendor_id_q = request.GET.get('vendor_id')
+            if vendor_id_q and str(vendor_id_q).isdigit():
+                services = services.filter(vendor_id=int(vendor_id_q))
         return JsonResponse({
             'status': 'success',
             'services': [serialize_service(s) for s in services],
@@ -4159,7 +4210,9 @@ def vendor_bookings_api(request):
         return JsonResponse({'status': 'error', 'message': err}, status=401)
     
     try:
-        bookings = ServiceBooking.objects.filter(vendor=user).select_related('customer', 'quick_service', 'review').order_by('-created_at')
+        bookings = ServiceBooking.objects.filter(
+            Q(vendor=user) | Q(vendor__isnull=True, quick_service__vendor=user, status='pending')
+        ).select_related('customer', 'quick_service', 'review').order_by('-created_at')
         bookings_list = []
         for b in bookings:
             # PRIVACY: customer identity & location are revealed only after the vendor accepts.
@@ -4192,6 +4245,12 @@ def vendor_bookings_api(request):
 
             review = getattr(b, 'review', None)
 
+            if unlocked:
+                from .live_tracking import build_booking_map_tracking
+                row_tracking = build_booking_map_tracking(b, request=request)
+            else:
+                row_tracking = None
+
             bookings_list.append({
                 'id': b.id,
                 'service_title': b.quick_service.title if b.quick_service else 'Unknown Service',
@@ -4211,6 +4270,7 @@ def vendor_bookings_api(request):
                 'latitude': lat,
                 'longitude': lng,
                 'map_url': map_url,
+                'map_tracking': row_tracking,
                 'status': b.status,
                 'payment_status': b.payment_status,
                 'payment_method': b.payment_method or '',
@@ -4241,7 +4301,12 @@ def vendor_booking_status_api(request, booking_id):
         return JsonResponse({'status': 'error', 'message': err}, status=401)
     
     try:
-        booking = ServiceBooking.objects.get(id=booking_id, vendor=user)
+        booking = ServiceBooking.objects.filter(
+            Q(vendor=user) | Q(vendor__isnull=True, quick_service__vendor=user, status='pending'),
+            id=booking_id,
+        ).first()
+        if not booking:
+            return JsonResponse({'status': 'error', 'message': 'Booking not found.'}, status=404)
         data = _parse_api_request(request)
         new_status = data.get('status')
         if new_status not in dict(ServiceBooking.STATUS_CHOICES).keys():
@@ -4259,8 +4324,10 @@ def vendor_booking_status_api(request, booking_id):
             }, status=400)
 
         allowed_transitions = {
-            'pending': ('accepted', 'cancelled'),
-            'accepted': ('cancelled',),
+            'pending': ('accepted', 'heading', 'cancelled'),
+            'assigned': ('accepted', 'rejected', 'heading', 'cancelled'),
+            'accepted': ('heading', 'in_progress', 'cancelled'),
+            'heading': ('in_progress', 'cancelled'),
         }
         if new_status not in allowed_transitions.get(booking.status, ()):
             return JsonResponse({
@@ -4268,9 +4335,21 @@ def vendor_booking_status_api(request, booking_id):
                 'message': f'A {booking.status} booking cannot be changed to {new_status}.'
             }, status=400)
 
-        booking.status = new_status
-        booking.save()
-        return JsonResponse({'status': 'success', 'message': f'Booking status updated to {new_status}.'}, status=200)
+        if booking.vendor_id is None and new_status in ('accepted', 'heading'):
+            booking.vendor = user
+            booking.save(update_fields=['vendor'])
+
+        from .live_tracking import apply_booking_status_tracking, build_booking_map_tracking
+        geo_err = apply_booking_status_tracking(booking, new_status, data=data)
+        if geo_err:
+            return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+
+        return JsonResponse({
+            'status': 'success',
+            'message': f'Booking status updated to {new_status}.',
+            'booking_status': booking.status,
+            'map_tracking': build_booking_map_tracking(booking, request=request),
+        }, status=200)
     except ServiceBooking.DoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Booking not found.'}, status=404)
     except Exception as e:
@@ -4580,6 +4659,11 @@ def book_service_api(request):
                     'slot': selected_slot,
                 }, status=409)
 
+            from .customer_services import parse_geo_pair
+            c_lat, c_lng, _ = parse_geo_pair(
+                data.get('latitude') if 'latitude' in data else data.get('lat'),
+                data.get('longitude') if 'longitude' in data else data.get('lng'),
+            )
             booking = ServiceBooking.objects.create(
                 customer=user,
                 vendor=target_vendor,
@@ -4589,6 +4673,8 @@ def book_service_api(request):
                 scheduled_date=scheduled_date_obj,
                 scheduled_time=parsed_time,
                 service_address=service_address,
+                customer_latitude=Decimal(f"{c_lat:.6f}") if c_lat is not None else None,
+                customer_longitude=Decimal(f"{c_lng:.6f}") if c_lng is not None else None,
                 additional_notes=additional_notes,
                 status='pending',
                 payment_status='pending'

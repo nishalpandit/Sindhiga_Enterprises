@@ -4,6 +4,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Q
 
 from .models import (
     CustomUser, AuthToken, Category, VendorProfile, VendorKYC,
@@ -14,8 +15,15 @@ from .customer_services import (
     MAX_SERVICE_RADIUS_KM,
     PROVIDER_ROLES,
     abs_media_url,
+    get_customer_phone,
     notify_customer,
     parse_geo_pair,
+)
+from .live_tracking import (
+    apply_booking_status_tracking,
+    broadcast_booking_tracking,
+    build_booking_map_tracking,
+    update_booking_live_location,
 )
 
 
@@ -119,7 +127,7 @@ def provider_profile_api(request):
 @csrf_exempt
 def provider_toggle_availability_api(request):
     """Toggle online availability for receiving new service bookings."""
-    if request.method != 'POST':
+    if request.method not in ('POST', 'PUT', 'PATCH'):
         return JsonResponse({'status': 'error', 'message': 'POST method required'}, status=405)
     profile, err_resp = _get_provider_profile(request)
     if err_resp:
@@ -128,7 +136,7 @@ def provider_toggle_availability_api(request):
     data = _get_payload(request)
     if 'is_available' in data or 'is_online' in data:
         val = data.get('is_available') if 'is_available' in data else data.get('is_online')
-        profile.is_online = str(val).lower() in ['true', '1', 'yes']
+        profile.is_online = val if isinstance(val, bool) else str(val).strip().lower() in ('true', '1', 'yes', 'on')
     else:
         profile.is_online = not profile.is_online
 
@@ -136,15 +144,23 @@ def provider_toggle_availability_api(request):
     return JsonResponse({
         'status': 'success',
         'is_available': profile.is_online,
+        'is_online': profile.is_online,
         'message': f"Status set to {'ONLINE & AVAILABLE' if profile.is_online else 'OFFLINE'}"
     })
 
 
 # SERVICE BOOKINGS FEED & ACTIONS APIS
 
+def _provider_bookings_queryset(user):
+    """Return bookings assigned to this provider plus unassigned pending bookings for their services."""
+    return ServiceBooking.objects.filter(
+        Q(vendor=user) | Q(vendor__isnull=True, quick_service__vendor=user, status='pending')
+    )
+
+
 def provider_bookings_list_api(request):
     """
-    List bookings assigned to this provider.
+    List bookings assigned to this provider (and unassigned pending requests on their services).
     Query param: 'tab' = 'pending' | 'active' | 'completed' | 'all'
     """
     profile, err_resp = _get_provider_profile(request)
@@ -152,15 +168,15 @@ def provider_bookings_list_api(request):
         return err_resp
 
     user = profile.user
-    tab = request.GET.get('tab', 'all')
-    qs = ServiceBooking.objects.filter(vendor=user)
+    tab = (request.GET.get('tab') or 'all').strip().lower()
+    qs = _provider_bookings_queryset(user).select_related('customer', 'customer__user_profile', 'quick_service')
 
     if tab == 'pending':
-        qs = qs.filter(status='assigned')
+        qs = qs.filter(status__in=['assigned', 'pending'])
     elif tab == 'active':
-        qs = qs.filter(status__in=['accepted', 'heading', 'in_progress'])
+        qs = qs.filter(vendor=user, status__in=['accepted', 'heading', 'in_progress'])
     elif tab == 'completed':
-        qs = qs.filter(status='completed')
+        qs = qs.filter(vendor=user, status='completed')
 
     bookings = []
     for b in qs.order_by('-scheduled_date', '-created_at'):
@@ -168,9 +184,10 @@ def provider_bookings_list_api(request):
         slot_label = b.time_slot or 'Standard Slot'
         bookings.append({
             'booking_id': b.id,
+            'booking_number': b.booking_number,
             'service_name': service_name,
             'customer_name': b.customer.get_full_name() or b.customer.username,
-            'customer_phone': getattr(b.customer, 'phone_number', '') or '',
+            'customer_phone': get_customer_phone(b.customer),
             'service_location': b.service_address or '',
             'booking_date': b.scheduled_date.strftime('%Y-%m-%d') if b.scheduled_date else '',
             'time_slot': slot_label,
@@ -179,6 +196,7 @@ def provider_bookings_list_api(request):
             'total_amount': float(b.total_amount),
             'payment_mode': b.payment_method or 'Cash After Service',
             'payment_status': b.payment_status or 'Pending',
+            'map_tracking': build_booking_map_tracking(b, request=request),
             'created_at': b.created_at.strftime('%Y-%m-%d %H:%M')
         })
 
@@ -192,24 +210,24 @@ def provider_bookings_list_api(request):
 
 @csrf_exempt
 def provider_respond_booking_api(request, booking_id):
-    """Service provider accepts or rejects an assigned booking."""
+    """Service provider accepts or rejects an assigned or pending service booking."""
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'POST method required'}, status=405)
     profile, err_resp = _get_provider_profile(request)
     if err_resp:
         return err_resp
 
-    try:
-        booking = ServiceBooking.objects.get(id=booking_id, vendor=profile.user)
-    except ServiceBooking.DoesNotExist:
+    booking = _provider_bookings_queryset(profile.user).filter(id=booking_id).first()
+    if not booking:
         return JsonResponse({'status': 'error', 'message': 'Assigned booking not found'}, status=404)
 
     data = _get_payload(request)
     action = data.get('action', '').lower()
 
     if action == 'accept':
+        booking.vendor = profile.user
         booking.status = 'accepted'
-        booking.save(update_fields=['status'])
+        booking.save(update_fields=['vendor', 'status'])
         notify_customer(
             booking.customer,
             f"Booking Accepted: {booking.booking_number}",
@@ -235,8 +253,8 @@ def provider_respond_booking_api(request, booking_id):
 def provider_update_job_status_api(request, booking_id):
     """
     Update real-time job execution status:
-    - 'heading': On the way to customer location
-    - 'in_progress': Started performing the service
+    - 'heading': On the way to customer location (auto-triggers live map tracking)
+    - 'in_progress': Started performing the service (stops live en-route map tracking)
     """
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'POST method required'}, status=405)
@@ -255,26 +273,67 @@ def provider_update_job_status_api(request, booking_id):
     if new_status not in ['heading', 'in_progress']:
         return JsonResponse({'status': 'error', 'message': "Status must be 'heading' or 'in_progress'. Use verify-complete to finish."}, status=400)
 
-    booking.status = new_status
-    booking.save(update_fields=['status'])
+    geo_err = apply_booking_status_tracking(booking, new_status, data=data)
+    if geo_err:
+        return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+
+    map_tracking = build_booking_map_tracking(booking, request=request)
     notify_customer(
         booking.customer,
         f"Service Update: {booking.booking_number}",
         "Your service provider is on the way." if new_status == 'heading' else "Your service has started.",
         notification_type='booking',
         reference_id=booking.booking_number,
-        data={'booking_id': booking.id, 'status': new_status},
+        data={
+            'booking_id': booking.id,
+            'status': new_status,
+            'tracking_active': map_tracking['tracking_active'],
+            'auto_triggered': map_tracking['auto_triggered'],
+        },
     )
 
     status_messages = {
-        'heading': 'Status updated: You are on the way to the customer location.',
+        'heading': 'Status updated: You are on the way to the customer location. Live map tracking started.',
         'in_progress': 'Status updated: Service work started.'
     }
 
     return JsonResponse({
         'status': 'success',
         'message': status_messages.get(new_status, 'Status updated'),
-        'booking_status': booking.status
+        'booking_status': booking.status,
+        'map_tracking': map_tracking,
+    })
+
+
+@csrf_exempt
+def provider_update_booking_location_api(request, booking_id):
+    """Update live GPS coordinates for a booking while provider is 'heading' (On The Way)."""
+    if request.method not in ('POST', 'PUT', 'PATCH'):
+        return JsonResponse({'status': 'error', 'message': 'POST method required'}, status=405)
+    profile, err_resp = _get_provider_profile(request)
+    if err_resp:
+        return err_resp
+
+    booking = ServiceBooking.objects.filter(id=booking_id, vendor=profile.user).select_related(
+        'customer', 'vendor', 'vendor__vendor_profile'
+    ).first()
+    if not booking:
+        return JsonResponse({'status': 'error', 'message': 'Booking not found'}, status=404)
+
+    data = _get_payload(request)
+    raw_lat = data.get('latitude') if 'latitude' in data else data.get('lat')
+    raw_lng = data.get('longitude') if 'longitude' in data else data.get('lng')
+    tracking, err_msg = update_booking_live_location(booking, raw_lat, raw_lng, data.get('heading'))
+    if err_msg:
+        code = 409 if booking.status != 'heading' else 400
+        return JsonResponse({'status': 'error', 'message': err_msg, 'booking_status': booking.status}, status=code)
+
+    return JsonResponse({
+        'status': 'success',
+        'message': 'Live location updated',
+        'booking_id': booking.id,
+        'booking_status': booking.status,
+        'map_tracking': tracking,
     })
 
 
@@ -306,6 +365,7 @@ def provider_complete_service_api(request, booking_id):
     booking.payment_status = 'PAID'
     booking.completed_at = timezone.now()
     booking.save(update_fields=['status', 'payment_status', 'completed_at'])
+    broadcast_booking_tracking(booking)
     notify_customer(
         booking.customer,
         f"Service Completed: {booking.booking_number}",
@@ -451,12 +511,14 @@ def provider_documents_api(request):
 
 
 def provider_booking_detail_api(request, booking_id):
-    """View customer details, service address, and booking info for an assigned booking."""
+    """View customer details, service address, and booking info for an assigned or pending booking."""
     profile, err_resp = _get_provider_profile(request)
     if err_resp:
         return err_resp
 
-    b = ServiceBooking.objects.filter(id=booking_id, vendor=profile.user).select_related('customer', 'quick_service').first()
+    b = _provider_bookings_queryset(profile.user).filter(id=booking_id).select_related(
+        'customer', 'customer__user_profile', 'quick_service'
+    ).first()
     if not b:
         return JsonResponse({'status': 'error', 'message': 'Booking not found'}, status=404)
 
@@ -464,9 +526,10 @@ def provider_booking_detail_api(request, booking_id):
         'status': 'success',
         'booking': {
             'booking_id': b.id,
+            'booking_number': b.booking_number,
             'service_name': b.package_name or (b.quick_service.title if b.quick_service else 'Home Service'),
             'customer_name': b.customer.get_full_name() or b.customer.username,
-            'customer_phone': getattr(b.customer, 'phone_number', '') or '',
+            'customer_phone': get_customer_phone(b.customer),
             'service_location': b.service_address or '',
             'booking_date': b.scheduled_date.strftime('%Y-%m-%d') if b.scheduled_date else '',
             'time_slot': b.time_slot or '',
@@ -476,5 +539,6 @@ def provider_booking_detail_api(request, booking_id):
             'payment_mode': b.payment_method or 'COD',
             'payment_status': b.payment_status or 'pending',
             'customer_notes': b.customer_notes or '',
+            'map_tracking': build_booking_map_tracking(b, request=request),
         }
     })

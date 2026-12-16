@@ -1,7 +1,7 @@
 import secrets
 from datetime import date, datetime
 from decimal import Decimal
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from django.db import transaction
@@ -17,9 +17,16 @@ from .models import (
     ServiceReview,
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
+from .gst_invoice import (
+    build_booking_gst_invoice,
+    compact_gst_summary,
+    render_gst_invoice_html,
+)
+from .live_tracking import build_booking_map_tracking
 from .customer_services import (
     MAX_SERVICE_RADIUS_KM,
     abs_media_url,
+    check_location_serviceability,
     credit_customer_wallet,
     debit_customer_wallet,
     distance_within_radius,
@@ -138,6 +145,8 @@ def _serialize_booking_detail(booking, request=None):
             'created_at': review_obj.created_at.strftime('%Y-%m-%d %H:%M'),
         }
 
+    booking_invoice = build_booking_gst_invoice(booking)
+    map_tracking = build_booking_map_tracking(booking, request=request)
     return {
         'booking_id': booking.id,
         'booking_number': booking.booking_number,
@@ -161,6 +170,9 @@ def _serialize_booking_detail(booking, request=None):
         'provider': provider_info,
         'timeline': timeline,
         'review': review_data,
+        'map_tracking': map_tracking,
+        'gst_summary': compact_gst_summary(booking_invoice),
+        'invoice_available': True,
         'can_cancel': booking.status in ('pending', 'assigned', 'accepted'),
         'can_review': booking.status == 'completed' and review_obj is None and booking.vendor_id is not None,
         'can_confirm_payment': (booking.payment_method or '').upper() == 'ONLINE' and (booking.payment_status or '').lower() != 'paid' and booking.status != 'cancelled',
@@ -279,11 +291,51 @@ def service_catalog_api(request):
             'subcategories': sub_list,
             'services': direct_services,
         })
+    availability, _ = check_location_serviceability(
+        lat=user_lat,
+        lng=user_lng,
+        city=request.GET.get('city') or '',
+        state=request.GET.get('state') or '',
+        location_text=request.GET.get('location') or '',
+        radius_km=req_radius,
+    )
     return JsonResponse({
         'status': 'success',
         'radius_km': min(float(req_radius or MAX_SERVICE_RADIUS_KM), MAX_SERVICE_RADIUS_KM) if has_user_coords else None,
+        'serviceable': availability['serviceable'] if availability else False,
+        'availability_status': availability['availability_status'] if availability else 'location_required',
+        'availability_label': availability['availability_label'] if availability else 'Select your location',
+        'availability': availability,
         'catalog': cat_list,
     })
+
+
+def service_location_availability_api(request):
+    """Check whether home-service providers are available within 10 km or coming soon at a location."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+
+    service_id = request.GET.get('service_id')
+    category_id = request.GET.get('category_id')
+    if service_id is not None and str(service_id).strip() and not str(service_id).strip().isdigit():
+        return JsonResponse({'status': 'error', 'message': 'service_id must be numeric.'}, status=400)
+    if category_id is not None and str(category_id).strip() and not str(category_id).strip().isdigit():
+        return JsonResponse({'status': 'error', 'message': 'category_id must be numeric.'}, status=400)
+
+    availability, geo_err = check_location_serviceability(
+        lat=request.GET.get('lat') or request.GET.get('latitude'),
+        lng=request.GET.get('lng') or request.GET.get('longitude'),
+        city=request.GET.get('city') or '',
+        state=request.GET.get('state') or '',
+        location_text=request.GET.get('location') or '',
+        radius_km=request.GET.get('radius'),
+        service_id=int(service_id) if service_id and str(service_id).strip().isdigit() else None,
+        category_id=int(category_id) if category_id and str(category_id).strip().isdigit() else None,
+    )
+    if geo_err:
+        return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+
+    return JsonResponse({'status': 'success', **availability})
 
 
 def service_pricing_api(request, service_id):
@@ -337,27 +389,41 @@ def service_pricing_api(request, service_id):
                 coupon_error = reason
 
     final_amount = max(Decimal('0.00'), base_amount - discount_amount)
+    availability = None
+    if any(request.GET.get(k) for k in ('lat', 'latitude', 'lng', 'longitude', 'city', 'location')):
+        availability, geo_err = check_location_serviceability(
+            lat=request.GET.get('lat') or request.GET.get('latitude'),
+            lng=request.GET.get('lng') or request.GET.get('longitude'),
+            city=request.GET.get('city') or '',
+            state=request.GET.get('state') or '',
+            location_text=request.GET.get('location') or '',
+            radius_km=request.GET.get('radius'),
+            service=service,
+        )
+        if geo_err:
+            return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
 
-    return JsonResponse({
-        'status': 'success',
-        'pricing': {
-            'service_id': service.id,
-            'title': service.title,
-            'category_name': service.category.name if service.category else 'General',
-            'duration': service.duration or '45 mins',
-            'base_price': float(service.base_price or 0),
-            'selected_package': chosen_package,
-            'packages': packages,
-            'inclusions': service.inclusions or [],
-            'exclusions': service.exclusions or [],
-            'subtotal': float(base_amount),
-            'coupon_code': coupon_code if coupon_code and not coupon_error else None,
-            'discount_amount': float(discount_amount),
-            'coupon_error': coupon_error,
-            'final_amount': float(final_amount),
-            'payment_methods': ['COD', 'ONLINE', 'WALLET'],
-        },
-    })
+    pricing_payload = {
+        'service_id': service.id,
+        'title': service.title,
+        'category_name': service.category.name if service.category else 'General',
+        'duration': service.duration or '45 mins',
+        'base_price': float(service.base_price or 0),
+        'selected_package': chosen_package,
+        'packages': packages,
+        'inclusions': service.inclusions or [],
+        'exclusions': service.exclusions or [],
+        'subtotal': float(base_amount),
+        'coupon_code': coupon_code if coupon_code and not coupon_error else None,
+        'discount_amount': float(discount_amount),
+        'coupon_error': coupon_error,
+        'final_amount': float(final_amount),
+        'payment_methods': ['COD', 'ONLINE', 'WALLET'],
+    }
+    if availability is not None:
+        pricing_payload['availability'] = availability
+
+    return JsonResponse({'status': 'success', 'pricing': pricing_payload})
 
 
 # SERVICE BOOKING, TRACKING & CANCELLATION APIS
@@ -448,7 +514,9 @@ def book_service_with_slot_api(request):
         if not ok:
             return JsonResponse({
                 'status': 'error',
-                'message': f"This service is only available within {allowed_km:.0f} km (selected location is {dist} km away).",
+                'serviceable': False,
+                'availability_status': 'coming_soon',
+                'message': f"This service is only available within {allowed_km:.0f} km (selected location is {dist} km away). Coming soon to your area.",
             }, status=400)
 
     # Package / base pricing resolution
@@ -503,6 +571,8 @@ def book_service_with_slot_api(request):
         scheduled_time=parsed_start,
         time_slot=slot_label,
         service_address=addr_text,
+        customer_latitude=Decimal(f"{cust_lat:.6f}") if cust_lat is not None else None,
+        customer_longitude=Decimal(f"{cust_lng:.6f}") if cust_lng is not None else None,
         total_amount=total_amount,
         payment_method=payment_method,
         payment_status=payment_status,
@@ -700,6 +770,26 @@ def customer_booking_detail_api(request, booking_id):
     })
 
 
+def customer_booking_invoice_api(request, booking_id):
+    """Return customer GST tax invoice JSON (or printable HTML via ?format=html) for a service booking."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+    user = _auth_user(request)
+    if not user:
+        return JsonResponse({'status': 'error', 'message': 'Authentication required'}, status=401)
+
+    booking = ServiceBooking.objects.filter(id=booking_id, customer=user).select_related(
+        'quick_service', 'customer', 'customer__user_profile', 'vendor', 'vendor__vendor_profile'
+    ).first()
+    if not booking:
+        return JsonResponse({'status': 'error', 'message': 'Service booking not found'}, status=404)
+
+    invoice = build_booking_gst_invoice(booking)
+    if (request.GET.get('format') or '').strip().lower() == 'html':
+        return HttpResponse(render_gst_invoice_html(invoice), content_type='text/html; charset=utf-8')
+    return JsonResponse({'status': 'success', 'invoice': invoice})
+
+
 def customer_booking_track_api(request, booking_id):
     """Dedicated live service booking tracking endpoint returning timeline, OTP, and assigned provider."""
     if request.method != 'GET':
@@ -717,6 +807,7 @@ def customer_booking_track_api(request, booking_id):
     detail = _serialize_booking_detail(booking, request=request)
     return JsonResponse({
         'status': 'success',
+        'map_tracking': detail['map_tracking'],
         'tracking': {
             'booking_id': detail['booking_id'],
             'booking_number': detail['booking_number'],
@@ -729,6 +820,7 @@ def customer_booking_track_api(request, booking_id):
             'service_location': detail['service_location'],
             'provider': detail['provider'],
             'timeline': detail['timeline'],
+            'map_tracking': detail['map_tracking'],
             'can_cancel': detail['can_cancel'],
         },
     })
