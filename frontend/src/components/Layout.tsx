@@ -12,6 +12,7 @@ import { groups } from '../scope';
 import { href, registerToastListener } from '../lib/portal';
 import { Breadcrumbs } from './Breadcrumbs';
 import { ErrorState, Loading } from './Feedback';
+import { BrightcodeWatermark } from './BrightcodeWatermark';
 
 const icons: Record<string, typeof LayoutDashboard> = {
     dashboard: LayoutDashboard,
@@ -117,6 +118,9 @@ export function Layout() {
                     {toast && <div className="toast-banner" role="status">{toast}</div>}
                     <Outlet />
                 </main>
+                <footer className="portal-footer">
+                    <BrightcodeWatermark />
+                </footer>
             </div>
         </div>
     );

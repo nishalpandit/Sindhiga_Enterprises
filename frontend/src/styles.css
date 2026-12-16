@@ -146,7 +146,7 @@ h2 { font-weight: 650; font-size: 15px; line-height: 1.4; }
 .sidebar-bottom .nav-link:hover { background: rgba(255, 255, 255, .14); }
 
 /* ── Topbar & Workspace ─────────────────────────────────────────────────── */
-.workspace { flex: 1; min-width: 0; }
+.workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
 .topbar {
     height: 76px;
     display: flex;
@@ -175,7 +175,33 @@ h2 { font-weight: 650; font-size: 15px; line-height: 1.4; }
     place-items: center;
     font-weight: 700;
 }
-.content { max-width: none; width: 100%; margin: 0; padding: 20px 24px 36px; }
+.content { max-width: none; width: 100%; margin: 0; padding: 20px 24px 36px; flex: 1; }
+.portal-footer {
+    padding: 14px 24px;
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+.brightcode-watermark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: #64748b;
+}
+.brightcode-watermark a {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+.brightcode-watermark img {
+    height: 18px;
+    width: auto;
+    display: block;
+    object-fit: contain;
+}
 
 .breadcrumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: #64748b; }
 .crumb-item { display: inline-flex; align-items: center; gap: 6px; }
@@ -896,6 +922,28 @@ tbody tr:hover { background: #fafbfd; }
 .login-form { max-width: 390px; width: 100%; display: flex; flex-direction: column; gap: 18px; }
 .login-form h1 { font-size: 32px; }
 .login-form .primary { margin-top: 4px; padding: 11px; }
+.password-field { position: relative; display: flex; align-items: center; }
+.password-field input { width: 100%; padding-right: 42px; }
+.password-toggle {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+    padding: 0;
+}
+.password-toggle:hover { color: #0f172a; background: #f1f5f9; }
+.password-toggle:focus-visible { outline: 2px solid #822438; outline-offset: 1px; }
+.login-watermark { position: absolute; right: 24px; bottom: 18px; }
 
 /* ── Animations & Responsive Breakpoints ────────────────────────────────── */
 .menu-button, .scrim { display: none; }
@@ -924,6 +972,7 @@ tbody tr:hover { background: #fafbfd; }
     .login-screen { grid-template-columns: 1fr; }
     .login-identity { display: none; }
     .login-logo { position: static; transform: none; margin: 0 auto 18px; }
+    .login-watermark { position: static; margin-top: 24px; align-self: flex-end; }
     .form-grid { grid-template-columns: 1fr; }
     .form-grid .span-2 { grid-column: auto; }
     .identity small { display: none; }

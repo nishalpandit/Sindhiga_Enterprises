@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '');
-    const backendUrl = (env.VITE_BACKEND_URL || 'https://sindhigaenterprise.brightcodeapp.com').replace(/\/+$/, '');
+    const backendUrl = (env.VITE_BACKEND_URL || 'http://192.168.1.33:8000/').replace(/\/+$/, '');
     const isHttps = backendUrl.startsWith('https://');
 
     const proxyOptions = {

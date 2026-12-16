@@ -17,6 +17,14 @@ type FormState = {
     cgst_percent: string;
     sgst_percent: string;
     tax_calculation_mode: string;
+    gst_legal_name: string;
+    gstin: string;
+    gst_address: string;
+    gst_state: string;
+    gst_state_code: string;
+    ecom_cgst_percent: string;
+    ecom_sgst_percent: string;
+    gst_price_inclusive: string;
 };
 
 const EMPTY_FORM: FormState = {
@@ -30,6 +38,14 @@ const EMPTY_FORM: FormState = {
     cgst_percent: '9.00',
     sgst_percent: '9.00',
     tax_calculation_mode: 'commission_only',
+    gst_legal_name: 'Sindhiga Enterprises',
+    gstin: '',
+    gst_address: 'Ranchi, Jharkhand',
+    gst_state: 'Jharkhand',
+    gst_state_code: '20',
+    ecom_cgst_percent: '9.00',
+    ecom_sgst_percent: '9.00',
+    gst_price_inclusive: 'true',
 };
 
 export function Commissions() {
@@ -55,6 +71,14 @@ export function Commissions() {
             cgst_percent: String(s.cgst_percent ?? '9.00'),
             sgst_percent: String(s.sgst_percent ?? '9.00'),
             tax_calculation_mode: String(s.tax_calculation_mode ?? 'commission_only'),
+            gst_legal_name: String(s.gst_legal_name ?? 'Sindhiga Enterprises'),
+            gstin: String(s.gstin ?? ''),
+            gst_address: String(s.gst_address ?? 'Ranchi, Jharkhand'),
+            gst_state: String(s.gst_state ?? 'Jharkhand'),
+            gst_state_code: String(s.gst_state_code ?? '20'),
+            ecom_cgst_percent: String(s.ecom_cgst_percent ?? '9.00'),
+            ecom_sgst_percent: String(s.ecom_sgst_percent ?? '9.00'),
+            gst_price_inclusive: String(s.gst_price_inclusive ?? true),
         });
     }, [q.data]);
 
@@ -221,6 +245,41 @@ export function Commissions() {
                                 <option value="commission_only">Tax on Platform Fee Only</option>
                                 <option value="total_invoice">Tax on Total Invoice</option>
                             </select>
+                        </label>
+                        <label>
+                            <span className="field-label">Seller Legal Name</span>
+                            <input type="text" value={form.gst_legal_name} onChange={e => setField('gst_legal_name', e.target.value)} />
+                        </label>
+                        <label>
+                            <span className="field-label">GSTIN</span>
+                            <input type="text" maxLength={20} placeholder="e.g. 20ABCDE1234F1Z5" value={form.gstin} onChange={e => setField('gstin', e.target.value.toUpperCase())} />
+                        </label>
+                        <label>
+                            <span className="field-label">Registered State</span>
+                            <input type="text" value={form.gst_state} onChange={e => setField('gst_state', e.target.value)} />
+                        </label>
+                        <label>
+                            <span className="field-label">State Code</span>
+                            <input type="text" maxLength={10} value={form.gst_state_code} onChange={e => setField('gst_state_code', e.target.value)} />
+                        </label>
+                        <label>
+                            <span className="field-label">E-Com Customer CGST (%)</span>
+                            <input type="number" step="0.01" min="0" max="100" value={form.ecom_cgst_percent} onChange={e => setField('ecom_cgst_percent', e.target.value)} />
+                        </label>
+                        <label>
+                            <span className="field-label">E-Com Customer SGST (%)</span>
+                            <input type="number" step="0.01" min="0" max="100" value={form.ecom_sgst_percent} onChange={e => setField('ecom_sgst_percent', e.target.value)} />
+                        </label>
+                        <label>
+                            <span className="field-label">Invoice Tax Calculation</span>
+                            <select value={form.gst_price_inclusive} onChange={e => setField('gst_price_inclusive', e.target.value)}>
+                                <option value="true">GST Inclusive in Listed Prices</option>
+                                <option value="false">GST Added Exclusive on Top</option>
+                            </select>
+                        </label>
+                        <label style={{ gridColumn: '1 / -1' }}>
+                            <span className="field-label">Registered GST Business Address</span>
+                            <input type="text" value={form.gst_address} onChange={e => setField('gst_address', e.target.value)} />
                         </label>
                     </div>
                 </details>
