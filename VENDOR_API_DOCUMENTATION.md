@@ -289,16 +289,18 @@ response:
 
 API: Toggle Service Availability
 url: http://127.0.0.1:8000/api/provider/availability/toggle/
-method: POST
+aliases: /api/vendor/availability/toggle/ | /api/provider/toggle-online/
+method: POST (also supports PUT, PATCH)
 status: 200
 headers:
 Authorization: Bearer <token>
 params:
-is_available: True
+is_available: true (or is_online: true/false; omit to toggle current status)
 response:
 {
   "status": "success",
   "is_available": true,
+  "is_online": true,
   "message": "Status set to ONLINE & AVAILABLE"
 }
 
@@ -372,7 +374,7 @@ response:
   "message": "Booking accepted. Customer has been notified."
 }
 
-API: Update Service Status (Heading)
+API: Update Service Status (Heading — Auto-Triggers Live Map Tracking)
 url: http://127.0.0.1:8000/api/provider/bookings/1/status/
 method: POST
 status: 200
@@ -380,14 +382,84 @@ headers:
 Authorization: Bearer <token>
 params:
 status: heading
+latitude: 23.360000 (optional initial provider GPS latitude; falls back to VendorProfile)
+longitude: 85.320000 (optional initial provider GPS longitude)
+heading: 45 (optional bearing degrees 0-360)
 response:
 {
   "status": "success",
-  "message": "Status updated: You are on the way to the customer location.",
-  "booking_status": "heading"
+  "message": "Status updated: You are on the way to the customer location. Live map tracking started.",
+  "booking_status": "heading",
+  "map_tracking": {
+    "auto_triggered": true,
+    "tracking_active": true,
+    "trigger_status": "heading",
+    "step": "On The Way",
+    "websocket_path": "/ws/booking-tracking/1/",
+    "websocket_url": "ws://127.0.0.1:8000/ws/booking-tracking/1/",
+    "poll_interval_seconds": 5,
+    "tracking_started_at": "2026-12-16T11:15:00",
+    "provider_location": {
+      "latitude": 23.36,
+      "longitude": 85.32,
+      "heading": 45.0,
+      "updated_at": "2026-12-16T11:15:00"
+    },
+    "customer_location": {
+      "latitude": 23.39,
+      "longitude": 85.34,
+      "address": "15 Kanke Road, Ranchi"
+    },
+    "distance_remaining_km": 3.9,
+    "eta_minutes": 9,
+    "directions_url": "https://www.google.com/maps/dir/?api=1&origin=23.36,85.32&destination=23.39,85.34&travelmode=driving"
+  }
 }
 
-API: Update Service Status (In Progress)
+API: Push Live Provider Location (While Status = "heading")
+url: http://127.0.0.1:8000/api/provider/bookings/1/location/
+aliases: /api/vendor/bookings/1/location/ | WS ws://<host>/ws/booking-tracking/1/?token=<token>
+method: POST (also supports PUT, PATCH; or WebSocket JSON message {"type":"location_update","latitude":...,"longitude":...,"heading":...})
+status: 200 (409 if booking status is not "heading")
+headers:
+Authorization: Bearer <token>
+params:
+latitude: 23.385000
+longitude: 85.338000
+heading: 15.0 (optional)
+response:
+{
+  "status": "success",
+  "message": "Live location updated",
+  "booking_id": 1,
+  "booking_status": "heading",
+  "map_tracking": {
+    "auto_triggered": true,
+    "tracking_active": true,
+    "trigger_status": "heading",
+    "step": "On The Way",
+    "websocket_path": "/ws/booking-tracking/1/",
+    "websocket_url": "ws://127.0.0.1:8000/ws/booking-tracking/1/",
+    "poll_interval_seconds": 5,
+    "tracking_started_at": "2026-12-16T11:15:00",
+    "provider_location": {
+      "latitude": 23.385,
+      "longitude": 85.338,
+      "heading": 15.0,
+      "updated_at": "2026-12-16T11:16:10"
+    },
+    "customer_location": {
+      "latitude": 23.39,
+      "longitude": 85.34,
+      "address": "15 Kanke Road, Ranchi"
+    },
+    "distance_remaining_km": 0.6,
+    "eta_minutes": 1,
+    "directions_url": "https://www.google.com/maps/dir/?api=1&origin=23.385,85.338&destination=23.39,85.34&travelmode=driving"
+  }
+}
+
+API: Update Service Status (In Progress — Stops Map Tracking)
 url: http://127.0.0.1:8000/api/provider/bookings/1/status/
 method: POST
 status: 200
@@ -399,7 +471,13 @@ response:
 {
   "status": "success",
   "message": "Status updated: Service work started.",
-  "booking_status": "in_progress"
+  "booking_status": "in_progress",
+  "map_tracking": {
+    "auto_triggered": false,
+    "tracking_active": false,
+    "trigger_status": "in_progress",
+    "step": "Service In Progress"
+  }
 }
 
 API: Complete Service with OTP
@@ -411,7 +489,7 @@ Authorization: Bearer <token>
 params:
 otp: 654321
 response:
-{
+{ 
   "status": "success",
   "message": "Service marked as Completed! \u20b9240.00 credited to your wallet.",
   "payout_credited": 240.0,
@@ -479,7 +557,7 @@ url: http://127.0.0.1:8000/api/vendor/services/
 method: GET
 status: 200
 headers:
-Authorization: Bearer <token>
+Authorization: Bearer <token> (optional; omit to view all active services without login)
 response:
 {
   "status": "success",

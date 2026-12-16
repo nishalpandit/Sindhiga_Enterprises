@@ -1329,9 +1329,33 @@ response:
       {"step": "Provider Assigned", "code": "assigned", "done": true},
       {"step": "Provider Accepted", "code": "accepted", "done": true},
       {"step": "On The Way", "code": "heading", "done": true},
-      {"step": "Work In Progress", "code": "in_progress", "done": true},
-      {"step": "Completed", "code": "completed", "done": true}
+      {"step": "Work In Progress", "code": "in_progress", "done": false},
+      {"step": "Completed", "code": "completed", "done": false}
     ],
+    "map_tracking": {
+      "auto_triggered": true,
+      "tracking_active": true,
+      "trigger_status": "heading",
+      "step": "On The Way",
+      "websocket_path": "/ws/booking-tracking/9/",
+      "websocket_url": "ws://127.0.0.1:8000/ws/booking-tracking/9/",
+      "poll_interval_seconds": 5,
+      "tracking_started_at": "2026-12-16T11:15:00",
+      "provider_location": {
+        "latitude": 23.385,
+        "longitude": 85.338,
+        "heading": 15.0,
+        "updated_at": "2026-12-16T11:16:10"
+      },
+      "customer_location": {
+        "latitude": 23.39,
+        "longitude": 85.34,
+        "address": "44 Circular Rd, Ranchi, Jharkhand, 834001"
+      },
+      "distance_remaining_km": 0.6,
+      "eta_minutes": 1,
+      "directions_url": "https://www.google.com/maps/dir/?api=1&origin=23.385,85.338&destination=23.39,85.34&travelmode=driving"
+    },
     "review": null,
     "can_cancel": false,
     "can_review": true,
@@ -1813,5 +1837,203 @@ response:
     "ticket_number": "SUP-2026-4812",
     "status": "resolved",
     "admin_response": "Your wallet balance has been verified."
+  }
+}
+
+================================================================================
+SECTION E: LOCATION AVAILABILITY & CUSTOMER GST INVOICES
+================================================================================
+
+API: Check Service Location Availability (Available vs Coming Soon Within 10 km)
+url: http://127.0.0.1:8000/api/customer/services/availability?lat=23.38&lng=85.34
+method: GET
+status: 200
+params:
+lat: 23.38 (or ?lat=22.8046&lng=86.2029 for out-of-range coming_soon)
+lng: 85.34
+city: (optional)
+service_id: (optional)
+category_id: (optional)
+radius: 10 (max 10 km)
+response (within 10 km):
+{
+  "status": "success",
+  "serviceable": true,
+  "availability_status": "available",
+  "availability_label": "Available in your area",
+  "message": "Service providers are available within 10 km of your location.",
+  "radius_km": 10.0,
+  "latitude": 23.38,
+  "longitude": 85.34,
+  "city": null,
+  "nearest_distance_km": 1.3,
+  "available_services_count": 1,
+  "available_providers_count": 2
+}
+response (outside 10 km):
+{
+  "status": "success",
+  "serviceable": false,
+  "availability_status": "coming_soon",
+  "availability_label": "Coming soon in your area",
+  "message": "No service providers are available within 10 km right now. Services will be available in your location soon.",
+  "radius_km": 10.0,
+  "latitude": 22.8046,
+  "longitude": 86.2029,
+  "city": null,
+  "nearest_distance_km": 108.8,
+  "available_services_count": 0,
+  "available_providers_count": 0
+}
+
+API: Get Customer E-Commerce Order GST Invoice (JSON or ?format=html)
+url: http://127.0.0.1:8000/api/customer/ecommerce/orders/5/invoice
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "invoice": {
+    "document_type": "TAX INVOICE",
+    "source": "ecommerce",
+    "invoice_number": "INV-ORD-1005",
+    "reference_number": "ORD-1005",
+    "order_id": 5,
+    "invoice_date": "2026-12-04 16:56",
+    "tax_type": "IGST",
+    "price_inclusive": true,
+    "place_of_supply": "Karnataka",
+    "seller": {
+      "legal_name": "Sindhiga Enterprises",
+      "gstin": "",
+      "address": "Ranchi, Jharkhand",
+      "state": "Jharkhand",
+      "state_code": "20",
+      "email": "support@sugu.com",
+      "phone": "+91 0000000000"
+    },
+    "buyer": {
+      "name": "Vikram Rao",
+      "phone": "9845011105",
+      "address": "42 MG Road, Mangaluru, Mangaluru, Karnataka, 560001",
+      "city": "Mangaluru",
+      "state": "Karnataka",
+      "pincode": "560001"
+    },
+    "payment": {
+      "method": "ONLINE",
+      "status": "PAID",
+      "transaction_id": ""
+    },
+    "items": [
+      {
+        "title": "Racold Eterno Pro 15L Storage Water Heater",
+        "sku_hsn": "RAC-GEY-15L",
+        "quantity": 5,
+        "unit": "Unit",
+        "unit_price": 9499.0,
+        "line_total": 47495.0,
+        "taxable_amount": 40250.0,
+        "cgst_percent": 0.0,
+        "cgst_amount": 0.0,
+        "sgst_percent": 0.0,
+        "sgst_amount": 0.0,
+        "igst_percent": 18.0,
+        "igst_amount": 7245.0,
+        "total_tax_amount": 7245.0
+      }
+    ],
+    "summary": {
+      "items_subtotal": 47495.0,
+      "coupon_code": null,
+      "coupon_discount": 0.0,
+      "delivery_fee": 40.0,
+      "taxable_amount": 40283.9,
+      "cgst_percent": 0.0,
+      "cgst_amount": 0.0,
+      "sgst_percent": 0.0,
+      "sgst_amount": 0.0,
+      "igst_percent": 18.0,
+      "igst_amount": 7251.1,
+      "total_tax_amount": 7251.1,
+      "grand_total": 47535.0
+    }
+  }
+}
+
+API: Get Customer Service Booking GST Invoice (JSON or ?format=html)
+url: http://127.0.0.1:8000/api/customer/services/bookings/2/invoice
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "invoice": {
+    "document_type": "TAX INVOICE",
+    "source": "service",
+    "invoice_number": "INV-BK-0002",
+    "reference_number": "BK-0002",
+    "booking_id": 2,
+    "invoice_date": "2026-12-04 16:57",
+    "tax_type": "IGST",
+    "price_inclusive": true,
+    "place_of_supply": "Karnataka",
+    "seller": {
+      "legal_name": "Sindhiga Enterprises",
+      "gstin": "",
+      "address": "Ranchi, Jharkhand",
+      "state": "Jharkhand",
+      "state_code": "20",
+      "email": "support@sugu.com",
+      "phone": "+91 0000000000"
+    },
+    "buyer": {
+      "name": "Arjun Nair",
+      "phone": "9845011101",
+      "address": "42 MG Road, Bengaluru",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "pincode": ""
+    },
+    "payment": {
+      "method": "COD",
+      "status": "PENDING",
+      "transaction_id": ""
+    },
+    "items": [
+      {
+        "title": "Switchboard & MCB Repair",
+        "sku_hsn": "SAC-9987",
+        "quantity": 1,
+        "unit": "Service",
+        "unit_price": 299.0,
+        "line_total": 299.0,
+        "taxable_amount": 253.39,
+        "cgst_percent": 0.0,
+        "cgst_amount": 0.0,
+        "sgst_percent": 0.0,
+        "sgst_amount": 0.0,
+        "igst_percent": 18.0,
+        "igst_amount": 45.61,
+        "total_tax_amount": 45.61
+      }
+    ],
+    "summary": {
+      "service_amount": 299.0,
+      "additional_charges": 0.0,
+      "taxable_amount": 253.39,
+      "cgst_percent": 0.0,
+      "cgst_amount": 0.0,
+      "sgst_percent": 0.0,
+      "sgst_amount": 0.0,
+      "igst_percent": 18.0,
+      "igst_amount": 45.61,
+      "total_tax_amount": 45.61,
+      "grand_total": 299.0
+    }
   }
 }
