@@ -72,6 +72,8 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
     const subcategories = rows(data.subcategories);
 
     const [title, setTitle] = useState(text(record.title) === '—' ? '' : text(record.title));
+    const [brand, setBrand] = useState(text(record.brand) === '—' ? '' : text(record.brand));
+    const [sku, setSku] = useState(text(record.sku) === '—' ? '' : text(record.sku));
     const [categoryId, setCategoryId] = useState(String(record.category_id ?? ''));
     const [subcategoryId, setSubcategoryId] = useState(String(record.subcategory_id ?? ''));
     const [description, setDescription] = useState(String(record.description ?? ''));
@@ -171,6 +173,8 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
 
         const fd = new FormData();
         fd.append('title', title.trim());
+        fd.append('brand', brand.trim());
+        if (sku.trim()) fd.append('sku', sku.trim().toUpperCase());
         fd.append('category', categoryId);
         if (subcategoryId) fd.append('subcategory', subcategoryId);
         fd.append('price', salePrice.trim());
@@ -223,7 +227,28 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
                                 value={title}
                                 onChange={e => setTitle(e.target.value)}
                             />
-                            <span className="muted fine">Include brand, specifications, and model</span>
+                            <span className="muted fine">Include model, capacity, and key specifications</span>
+                        </div>
+
+                        <div className="prod-meta-row">
+                            <div className="svc-field">
+                                <label className="field-label">Brand</label>
+                                <input
+                                    type="text"
+                                    placeholder="e.g. Havells, Finolex (default: Elec Mart)"
+                                    value={brand}
+                                    onChange={e => setBrand(e.target.value)}
+                                />
+                            </div>
+                            <div className="svc-field">
+                                <label className="field-label">SKU</label>
+                                <input
+                                    type="text"
+                                    placeholder="Auto-generated if blank (e.g. HAV-WIR-4A9)"
+                                    value={sku}
+                                    onChange={e => setSku(e.target.value.toUpperCase())}
+                                />
+                            </div>
                         </div>
 
                         <div className="svc-field">
@@ -298,7 +323,9 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
 
                         <div className="prod-pricing-row">
                             <div className="svc-field">
-                                <label className="field-label">Selling Price (₹) <span className="required">*</span></label>
+                                <div className="prod-label-row">
+                                    <label className="field-label">Selling Price (₹) <span className="required">*</span></label>
+                                </div>
                                 <div className="svc-price-input-wrap">
                                     <span className="svc-rupee-prefix">₹</span>
                                     <input
@@ -313,7 +340,10 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
                             </div>
 
                             <div className="svc-field">
-                                <label className="field-label">MRP (₹)</label>
+                                <div className="prod-label-row">
+                                    <label className="field-label">MRP (₹)</label>
+                                    {discountPct > 0 && <span className="prod-discount-pill">{discountPct}% Off</span>}
+                                </div>
                                 <div className="svc-price-input-wrap">
                                     <span className="svc-rupee-prefix">₹</span>
                                     <input
@@ -324,13 +354,14 @@ function ProductFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
                                         value={mrpPrice}
                                         onChange={e => setMrpPrice(e.target.value)}
                                     />
-                                    {discountPct > 0 && <span className="prod-discount-pill">{discountPct}% Off</span>}
                                 </div>
                                 {invalidMrp && <span className="small-error">MRP must be &gt;= Selling Price</span>}
                             </div>
 
                             <div className="svc-field">
-                                <label className="field-label">Stock Quantity <span className="required">*</span></label>
+                                <div className="prod-label-row">
+                                    <label className="field-label">Stock Quantity <span className="required">*</span></label>
+                                </div>
                                 <div className="prod-stepper">
                                     <input
                                         type="number"

@@ -5,6 +5,7 @@ import { Upload, X, Zap } from 'lucide-react';
 import { money, obj, rows, text, write, type Data, type Row } from '../api';
 import type { Field, FormSpec } from '../scope';
 import { href, showToast, titleCase, useData } from '../lib/portal';
+import { buildSlotLabel, stripSlotTimeRange, to12Hour, to24Hour } from '../lib/timeSlot';
 import { ErrorState, Loading } from './Feedback';
 import { Action } from './RowActions';
 
@@ -96,12 +97,16 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
     const record = obj(data[spec.record]);
     const isProductForm = spec.path === 'ecom/products';
     const isServiceForm = spec.path === 'services/catalog';
+    const isTimeSlotForm = spec.path === 'services/time-slots';
     const hasGalleryForm = isProductForm || isServiceForm;
     const formRef = useRef<HTMLFormElement>(null);
     const [category, setCategory] = useState(String(record.category_id ?? ''));
     const [subcategory, setSubcategory] = useState(String(record.subcategory_id ?? ''));
     const [priceVal, setPriceVal] = useState(String(record.sale_price ?? ''));
     const [mrpVal, setMrpVal] = useState(String(record.mrp_price ?? ''));
+    const [slotName, setSlotName] = useState(() => stripSlotTimeRange(String(record.label ?? '')));
+    const [slotStart24, setSlotStart24] = useState(() => to24Hour(String(record.start_time ?? '')) || '09:00');
+    const [slotEnd24, setSlotEnd24] = useState(() => to24Hour(String(record.end_time ?? '')) || '11:00');
     const [chipValues, setChipValues] = useState<Record<string, string>>(() => {
         const init: Record<string, string> = {};
         spec.fields.forEach(f => {
@@ -388,6 +393,46 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                                     <span className="muted fine">{discountPct}% OFF · Saves {money(mrpNum - saleNum)}</span>
                                 ) : null}
                             </>
+                        ) : isTimeSlotForm && f.name === 'label' ? (
+                            <>
+                                <input type="hidden" name="label" value={buildSlotLabel(slotName, slotStart24, slotEnd24)} />
+                                <input
+                                    type="text"
+                                    required={f.required}
+                                    placeholder="e.g. Morning, Late Evening"
+                                    value={slotName}
+                                    onChange={e => setSlotName(e.target.value)}
+                                />
+                                <span className="muted fine">
+                                    Synced label: <strong>{buildSlotLabel(slotName, slotStart24, slotEnd24) || '—'}</strong>
+                                </span>
+                            </>
+                        ) : isTimeSlotForm && f.name === 'start_time' ? (
+                            <>
+                                <input type="hidden" name="start_time" value={to12Hour(slotStart24)} />
+                                <input
+                                    type="time"
+                                    required={f.required}
+                                    value={slotStart24}
+                                    onChange={e => setSlotStart24(e.target.value)}
+                                />
+                                <span className="muted fine">12-hour format: <strong>{to12Hour(slotStart24) || '—'}</strong></span>
+                            </>
+                        ) : isTimeSlotForm && f.name === 'end_time' ? (
+                            <>
+                                <input type="hidden" name="end_time" value={to12Hour(slotEnd24)} />
+                                <input
+                                    type="time"
+                                    required={f.required}
+                                    value={slotEnd24}
+                                    onChange={e => setSlotEnd24(e.target.value)}
+                                />
+                                {slotStart24 && slotEnd24 && slotEnd24 <= slotStart24 ? (
+                                    <span className="small-error">End time must be after start time.</span>
+                                ) : (
+                                    <span className="muted fine">12-hour format: <strong>{to12Hour(slotEnd24) || '—'}</strong></span>
+                                )}
+                            </>
                         ) : (
                             <input
                                 name={f.name}
@@ -413,6 +458,16 @@ export function EntityForm({ spec, data, path, onCancel, onDone, extraFooter }: 
                 if (invalidMrp) {
                     showToast('MRP must be greater than or equal to selling price.');
                     return;
+                }
+                if (isTimeSlotForm) {
+                    if (!stripSlotTimeRange(slotName)) {
+                        showToast('Enter a slot name (for example: Morning or Late Evening).');
+                        return;
+                    }
+                    if (!slotStart24 || !slotEnd24 || slotEnd24 <= slotStart24) {
+                        showToast('End time must be after start time.');
+                        return;
+                    }
                 }
                 mutation.mutate(new FormData(e.currentTarget));
             }}

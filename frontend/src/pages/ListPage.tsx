@@ -4,6 +4,7 @@ import { Eye, Plus, Star, User, X } from 'lucide-react';
 import { itemImages, money, rows, text, type Row } from '../api';
 import { customerForm, forms, type Column, type ListSpec } from '../scope';
 import { href, useData } from '../lib/portal';
+import { to12Hour } from '../lib/timeSlot';
 import { Details } from '../components/Details';
 import { FormModal } from '../components/EntityForm';
 import { ErrorState, Loading } from '../components/Feedback';
@@ -387,6 +388,16 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                                 }
                                 if (c.key === 'service_count') return <span className="count-pill">{text(r[c.key])}</span>;
                                 if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
+                                const t = text(r[c.key]);
+                                return t === '—' ? <span className="muted">—</span> : <>{t}</>;
+                            }) : spec.path === 'services/time-slots' ? ((r, c) => {
+                                if (c.key === 'start_time' || c.key === 'end_time') {
+                                    const formatted = to12Hour(text(r[c.key]));
+                                    return formatted || <span className="muted">—</span>;
+                                }
+                                if (c.kind) return <Value v={r[c.key]} kind={c.kind} colKey={c.key} />;
+                                if (c.key === 'order') return <span className="count-pill">{text(r[c.key])}</span>;
+                                if (c.key === 'label') return <strong className="cell-primary">{text(r[c.key])}</strong>;
                                 const t = text(r[c.key]);
                                 return t === '—' ? <span className="muted">—</span> : <>{t}</>;
                             }) : undefined}
