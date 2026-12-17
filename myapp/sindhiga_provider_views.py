@@ -390,7 +390,7 @@ def provider_complete_service_api(request, booking_id):
         wallet=wallet,
         transaction_type='credit',
         amount=provider_payout,
-        description=f"Earnings for Service Booking #{booking.id}",
+        description=f"Earnings for Service Booking {booking.booking_number}",
         related_quick_service=booking.quick_service
     )
 

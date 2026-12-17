@@ -2234,7 +2234,7 @@ def dashboard_view(request, path=''):
                     if action == 'accept':
                         booking.status = 'accepted'
                         booking.save(update_fields=['status'])
-                        messages.success(request, f"Booking #{booking.id} accepted.")
+                        messages.success(request, f"Service booking {booking.booking_number} accepted.")
                     elif action == 'complete':
                         if booking.payment_status != 'paid':
                             gs = GlobalSettings.objects.first()
@@ -2265,7 +2265,7 @@ def dashboard_view(request, path=''):
                                 amount=vendor_payout,
                                 transaction_type='credit',
                                 related_quick_service=booking.quick_service,
-                                description=f"Earnings for Booking #{booking.id}: {booking.package_name}"
+                                description=f"Earnings for {booking.booking_number}: {booking.package_name}"
                             )
 
                             PlatformRevenueLedger.objects.create(
@@ -2280,15 +2280,15 @@ def dashboard_view(request, path=''):
                                 total_customer_paid=total_cust,
                                 settled_at=timezone.now()
                             )
-                            messages.success(request, f"Booking #{booking.id} completed! ₹{float(vendor_payout):,.2f} credited to your wallet.")
+                            messages.success(request, f"Service booking {booking.booking_number} completed! ₹{float(vendor_payout):,.2f} credited to your wallet.")
                         else:
                             booking.status = 'completed'
                             booking.save(update_fields=['status'])
-                            messages.success(request, f"Booking #{booking.id} marked as completed.")
+                            messages.success(request, f"Service booking {booking.booking_number} marked as completed.")
                     elif action == 'cancel':
                         booking.status = 'cancelled'
                         booking.save(update_fields=['status'])
-                        messages.success(request, f"Booking #{booking.id} has been declined.")
+                        messages.success(request, f"Service booking {booking.booking_number} has been declined.")
                 except ServiceBooking.DoesNotExist:
                     pass
             return redirect('/vendor/bookings/index.html')

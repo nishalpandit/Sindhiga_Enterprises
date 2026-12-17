@@ -277,7 +277,7 @@ def admin_assign_service_provider_api(request, booking_id):
 
     return JsonResponse({
         'status': 'success',
-        'message': f"Booking #{booking.id} assigned to provider {provider_user.get_full_name() or provider_user.username}.",
+        'message': f"Service booking {booking.booking_number} assigned to provider {provider_user.get_full_name() or provider_user.username}.",
         'booking_status': booking.status
     })
 

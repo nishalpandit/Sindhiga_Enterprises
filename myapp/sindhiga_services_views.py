@@ -200,7 +200,11 @@ def service_time_slots_api(request):
     today = now.date()
     now_time = now.time().replace(tzinfo=None)
 
-    slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'start_time')
+    from datetime import time as dt_time
+    from .time_slots import format_slot_time, normalize_label_times
+
+    slots = list(ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'id'))
+    slots.sort(key=lambda s: (s.order, _parse_slot_start_time(s.label, s) or dt_time.max, s.id))
     result = []
     for s in slots:
         start_t = _parse_slot_start_time(s.label, s)
@@ -209,9 +213,9 @@ def service_time_slots_api(request):
             is_past = req_date < today or (req_date == today and start_t is not None and start_t <= now_time)
         result.append({
             'id': s.id,
-            'start_time': s.start_time,
-            'end_time': s.end_time,
-            'label': s.label,
+            'start_time': format_slot_time(s.start_time),
+            'end_time': format_slot_time(s.end_time),
+            'label': normalize_label_times(s.label),
             'is_past': is_past,
             'available': not is_past,
         })

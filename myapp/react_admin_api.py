@@ -78,7 +78,7 @@ CONTEXT={
  'ecom_coupons':'coupons','ecom_coupon_form':'mode coupon','ecom_returns':'returns return_summary status_filter q',
  'service_categories':'categories','service_category_form':'mode category','service_catalog':'services categories q selected_category status_filter catalog_summary',
  'service_catalog_form':'mode service categories providers','service_providers':'providers q status_filter provider_summary',
- 'service_bookings':'bookings status_filter q booking_summary available_providers','service_booking_detail':'booking available_providers','service_time_slots':'slots','service_time_slot_form':'mode slot',
+ 'service_bookings':'bookings status_filter q booking_summary available_providers','service_booking_detail':'booking available_providers available_time_slots','service_time_slots':'slots','service_time_slot_form':'mode slot',
  'delivery_partners':'partners q status_filter','delivery_assignments':'orders riders','delivery_tracking':'deliveries',
  'payments':'transactions summary q source method payment_status start_date end_date','commissions':'settings_obj summary provider_earnings','payouts':'payouts q status_filter method_filter total_paid_out pending_count pending_amount rejected_count',
  'reports':'ecom_total services_total grand_total orders_count delivered_count cancelled_orders_count bookings_count completed_bookings cancelled_bookings_count avg_order_value avg_booking_value refunded_total new_customers_count revenue_series payment_breakdown order_status_breakdown booking_status_breakdown category_revenue top_products top_services top_providers start_date end_date',
@@ -293,6 +293,11 @@ def serialize(obj):
             result['gallery_images']=gallery
         elif kind in ('ProductCategory','ProductSubCategory','Category'):
             result['image']=obj.image.url if obj.image else None
+        elif kind=='ServiceTimeSlot':
+            from .time_slots import format_slot_time, normalize_label_times
+            result['start_time']=format_slot_time(obj.start_time)
+            result['end_time']=format_slot_time(obj.end_time)
+            result['label']=normalize_label_times(obj.label)
         return result
     return obj
 
@@ -319,8 +324,6 @@ def render_context(template, context):
 # Keep existing source rules for ordinary operations; block R3-conflicted writes.
 BLOCKED={
  'super_admin_payout_action':'Payout settlement policy is unresolved (B05).',
- 'super_admin_ecom_order_cancel':'Cancellation, payment and stock restoration policy requires verification (B01/B08).',
- 'super_admin_service_booking_cancel':'Booking cancellation settlement policy requires verification.',
 }
 MUTATIONS={'toggle','delete','stock','pack','cancel','assign','verify','action','note'}
 
@@ -342,13 +345,23 @@ def validate_write(request,handler,kwargs):
         if handler in (f'super_admin_{prefix}_create', f'super_admin_{prefix}_edit'):
             for field in required:
                 if not p.get(field, '').strip(): raise ValidationError(f'{field.replace(chr(95), chr(32))} is required.')
+    if handler in ('super_admin_ecom_product_create', 'super_admin_ecom_product_edit'):
+        raw_sku = (p.get('sku') or '').strip()
+        if raw_sku:
+            qs = m.Product.objects.filter(sku__iexact=raw_sku)
+            if handler == 'super_admin_ecom_product_edit' and 'product_id' in kwargs:
+                qs = qs.exclude(pk=kwargs['product_id'])
+            if qs.exists():
+                raise ValidationError(f'A product with SKU "{raw_sku.upper()}" already exists.')
     if handler.endswith('product_stock') and not p.get('stock_quantity','').strip():
         raise ValidationError('Stock quantity is required.')
     if handler.startswith('super_admin_service_time_slot_') and handler.endswith(('create','edit')):
-        # TimeSlot uses strings and the legacy form accepts AM/PM text.
-        field=forms.TimeField(input_formats=['%I:%M %p','%H:%M','%H:%M:%S'])
-        field.clean(p.get('start_time'))
-        field.clean(p.get('end_time'))
+        from .time_slots import normalize_and_validate_time_slot
+        normalize_and_validate_time_slot(
+            p.get('label', ''),
+            p.get('start_time', ''),
+            p.get('end_time', ''),
+        )
     for key in ('price','mrp','base_price','discount_value','min_order_value','platform_flat_fee','qs_flat_fee'):
         if p.get(key):
             v=Decimal(p[key]);
@@ -450,8 +463,8 @@ def dispatch(request, handler, kwargs):
                 return error(f'Selected provider is {dist} km away, outside the {allowed_km:.0f} km service radius.', 400)
         return admin_assign_service_provider_api(request, **kwargs)
     order=m.ProductOrder.objects.select_for_update().get(pk=kwargs['order_id'])
-    if order.order_status!='PACKED' or order.delivery_partner_id is not None:
-        return error('Only an unassigned packed order can be dispatched.',409)
+    if order.order_status not in ('PACKED','ASSIGNED'):
+        return error('Only a packed or awaiting-pickup assigned order can be assigned or reassigned.',409)
     partner_id=request.POST.get('partner_id')
     if not partner_id or not m.DeliveryPartnerProfile.objects.filter(user_id=partner_id,user__role='DELIVERY_PARTNER',user__is_active=True,is_verified=True).exists():
         return error('Select an active, verified delivery partner.',400)
@@ -820,6 +833,28 @@ def portal_support_ticket_respond(request, ticket_number):
 
 # ── Promotional Banners Portal APIs ───────────────────────────────────────────
 
+def _banner_target_label(banner):
+    if not banner.target_id or banner.target_type == 'none':
+        return None
+    tid = banner.target_id
+    if banner.target_type == 'category':
+        obj_t = m.ProductCategory.objects.filter(pk=tid).values_list('name', flat=True).first()
+        return obj_t
+    if banner.target_type == 'product':
+        obj_t = m.Product.objects.filter(pk=tid).values_list('title', flat=True).first()
+        return obj_t
+    if banner.target_type == 'service_category':
+        obj_t = m.Category.objects.filter(pk=tid).values_list('name', flat=True).first()
+        return obj_t
+    if banner.target_type == 'service':
+        obj_t = m.QuickService.objects.filter(pk=tid).values_list('title', flat=True).first()
+        return obj_t
+    if banner.target_type == 'coupon':
+        obj_t = m.Coupon.objects.filter(pk=tid).values_list('code', flat=True).first()
+        return obj_t
+    return None
+
+
 def _serialize_portal_banner(banner):
     img_url = ''
     if banner.image and getattr(banner.image, 'name', ''):
@@ -837,6 +872,7 @@ def _serialize_portal_banner(banner):
         'image_url': banner.image_url or '',
         'target_type': banner.target_type,
         'target_id': banner.target_id,
+        'target_label': _banner_target_label(banner),
         'coupon_id': banner.coupon_id,
         'coupon_code': banner.coupon.code if banner.coupon else None,
         'order': banner.order,
@@ -863,11 +899,11 @@ def _apply_banner_form(request, banner=None):
 
     target_id_raw = (request.POST.get('target_id') or '').strip()
     target_id = None
-    if target_id_raw:
+    if target_type != 'none' and target_id_raw:
         try:
             target_id = int(target_id_raw)
         except ValueError:
-            raise ValidationError('Target ID must be a number.')
+            raise ValidationError('Selected target is invalid.')
 
     coupon_obj = None
     coupon_id_raw = (request.POST.get('coupon_id') or '').strip()
@@ -895,6 +931,16 @@ def _apply_banner_form(request, banner=None):
         forms.ImageField().clean(f)
         f.seek(0)
 
+    has_uploaded_file = 'image' in request.FILES
+    next_image_url = (
+        (request.POST.get('image_url') or '').strip()
+        if 'image_url' in request.POST
+        else ((banner.image_url or '').strip() if banner else '')
+    )
+    has_existing_file = bool(banner and banner.image and getattr(banner.image, 'name', ''))
+    if not (has_uploaded_file or next_image_url or has_existing_file):
+        raise ValidationError('Banner image is required. Upload an image file or provide an image URL.')
+
     obj_b = banner or m.PromotionalBanner()
     obj_b.title = title
     obj_b.subtitle = (request.POST.get('subtitle') or '').strip()
@@ -907,8 +953,8 @@ def _apply_banner_form(request, banner=None):
     obj_b.valid_until = valid_until
     obj_b.is_active = str(request.POST.get('is_active', '')).lower() in ('on', 'true', '1', 'yes')
     if 'image_url' in request.POST:
-        obj_b.image_url = (request.POST.get('image_url') or '').strip()
-    if 'image' in request.FILES:
+        obj_b.image_url = next_image_url
+    if has_uploaded_file:
         obj_b.image = request.FILES['image']
     obj_b.save()
     return obj_b
@@ -949,6 +995,28 @@ def portal_banners(request):
         {'id': c_obj.id, 'code': c_obj.code, 'description': c_obj.description or ''}
         for c_obj in m.Coupon.objects.filter(is_active=True).order_by('code')
     ]
+    target_options = {
+        'category': [
+            {'id': c_obj.id, 'label': c_obj.name}
+            for c_obj in m.ProductCategory.objects.order_by('name')
+        ],
+        'product': [
+            {'id': p_obj.id, 'label': f"{p_obj.title} ({p_obj.sku})" if p_obj.sku else p_obj.title}
+            for p_obj in m.Product.objects.order_by('title')
+        ],
+        'service_category': [
+            {'id': sc_obj.id, 'label': sc_obj.name}
+            for sc_obj in m.Category.objects.filter(service_type__in=['quick_service', 'both']).order_by('name')
+        ],
+        'service': [
+            {'id': qs_obj.id, 'label': qs_obj.title}
+            for qs_obj in m.QuickService.objects.order_by('title')
+        ],
+        'coupon': [
+            {'id': c_obj.id, 'label': f"{c_obj.code} — {c_obj.description}" if c_obj.description else c_obj.code}
+            for c_obj in m.Coupon.objects.order_by('code')
+        ],
+    }
     return JsonResponse({
         'status': 'success',
         'data': {
@@ -960,6 +1028,7 @@ def portal_banners(request):
                 'total': page_obj.paginator.count,
             },
             'coupons': coupons,
+            'target_options': target_options,
             'banner_type': banner_type,
             'status_filter': status_filter,
             'q': q_text,
@@ -1215,3 +1284,110 @@ def portal_product_review_delete(request, review_id):
         review.delete()
         _recompute_product_rating(product)
     return JsonResponse({'status': 'success', 'message': 'Product review deleted.'})
+
+
+@never_cache
+@csrf_protect
+def portal_ecom_order_unassign(request, order_id):
+    """Unassign a delivery partner from an order before pickup and revert status to PACKED."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    with transaction.atomic():
+        order = m.ProductOrder.objects.select_for_update().filter(pk=order_id).first()
+        if not order:
+            return error('Order not found.', 404)
+        if order.order_status not in ('PACKED', 'ASSIGNED') or order.delivery_partner_id is None:
+            return error('Only an assigned order awaiting pickup can be unassigned.', 409)
+        order.delivery_partner = None
+        order.delivery_assignment_status = 'PENDING'
+        order.order_status = 'PACKED'
+        order.save(update_fields=['delivery_partner', 'delivery_assignment_status', 'order_status', 'updated_at'])
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Delivery partner removed from {order.order_number}. Order returned to Packed.',
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_service_booking_unassign(request, booking_id):
+    """Unassign a service provider before work starts and revert booking status to pending."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    with transaction.atomic():
+        booking = m.ServiceBooking.objects.select_for_update().filter(pk=booking_id).first()
+        if not booking:
+            return error('Service booking not found.', 404)
+        if booking.vendor_id is None or booking.status in ('heading', 'in_progress', 'completed', 'cancelled'):
+            return error('Only an assigned or accepted booking before dispatch can be unassigned.', 409)
+        booking.vendor = None
+        booking.status = 'pending'
+        booking.save(update_fields=['vendor', 'status', 'updated_at'])
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Service provider unassigned from {booking.booking_number}.',
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_service_booking_reschedule(request, booking_id):
+    """Reschedule a service booking's date and time slot cleanly."""
+    from datetime import date
+    from django.utils import timezone
+    from .customer_services import notify_customer
+    from .sindhiga_services_views import _parse_slot_start_time
+
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    with transaction.atomic():
+        booking = m.ServiceBooking.objects.select_for_update().select_related('customer').filter(pk=booking_id).first()
+        if not booking:
+            return error('Service booking not found.', 404)
+        if booking.status in ('in_progress', 'completed', 'cancelled'):
+            return error(f"Cannot reschedule a booking in '{booking.status}' status.", 409)
+
+        raw_date = (request.POST.get('scheduled_date') or '').strip()
+        if not raw_date:
+            return error('Scheduled date is required.', 400)
+        try:
+            new_date = date.fromisoformat(raw_date)
+        except ValueError:
+            return error('Scheduled date must use YYYY-MM-DD format.', 400)
+
+        today = timezone.now().date()
+        if new_date < today:
+            return error('Cannot reschedule a service booking to a past date.', 400)
+
+        slot_id_raw = (request.POST.get('time_slot_id') or '').strip()
+        slot_label = (request.POST.get('time_slot') or '').strip()
+        slot_obj = None
+        if slot_id_raw:
+            slot_obj = m.ServiceTimeSlot.objects.filter(pk=slot_id_raw, is_active=True).first()
+            if not slot_obj:
+                return error('Selected time slot was not found.', 400)
+            slot_label = slot_obj.label
+        elif not slot_label:
+            return error('Select or enter a time slot.', 400)
+
+        parsed_start = _parse_slot_start_time(slot_label, slot_obj)
+        booking.scheduled_date = new_date
+        booking.time_slot = slot_label
+        booking.scheduled_time = parsed_start
+        booking.save(update_fields=['scheduled_date', 'time_slot', 'scheduled_time', 'updated_at'])
+
+    notify_customer(
+        user=booking.customer,
+        title=f'Booking Rescheduled: {booking.booking_number}',
+        message=f'Your service booking {booking.booking_number} was rescheduled to {new_date.isoformat()} ({slot_label}).',
+        notification_type='booking',
+        reference_id=booking.booking_number,
+        data={'booking_id': booking.id, 'scheduled_date': new_date.isoformat(), 'time_slot': slot_label},
+    )
+    return JsonResponse({
+        'status': 'success',
+        'message': f'{booking.booking_number} rescheduled to {new_date.isoformat()} ({slot_label}).',
+    })

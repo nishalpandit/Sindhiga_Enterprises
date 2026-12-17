@@ -494,6 +494,13 @@ def super_admin_ecom_category_edit(request, cat_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_category_delete(request, cat_id):
     cat = get_object_or_404(ProductCategory, pk=cat_id)
+    prod_count = Product.objects.filter(Q(category=cat) | Q(subcategory__category=cat)).distinct().count()
+    if prod_count > 0:
+        messages.error(
+            request,
+            f'Cannot delete category "{cat.name}": {prod_count} product{"s" if prod_count != 1 else ""} exist in this category. Remove or reassign them first.',
+        )
+        return redirect('super_admin_ecom_categories')
     name = cat.name
     cat.delete()
     messages.success(request, f'Category "{name}" deleted.')
@@ -547,6 +554,13 @@ def super_admin_ecom_subcategory_edit(request, sub_id):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_subcategory_delete(request, sub_id):
     sub = get_object_or_404(ProductSubCategory, pk=sub_id)
+    prod_count = Product.objects.filter(subcategory=sub).count()
+    if prod_count > 0:
+        messages.error(
+            request,
+            f'Cannot delete subcategory "{sub.name}": {prod_count} product{"s" if prod_count != 1 else ""} exist in this subcategory. Remove or reassign them first.',
+        )
+        return redirect('super_admin_ecom_categories')
     name = sub.name
     sub.delete()
     messages.success(request, f'Subcategory "{name}" deleted.')
@@ -613,6 +627,27 @@ def super_admin_ecom_products(request):
     })
 
 
+def _generate_product_sku(title: str, brand: str, category=None) -> str:
+    """Generate a concise uppercase AAA-BBB-XXX SKU matching catalog conventions."""
+    import re
+    source_brand = (brand or '').strip()
+    if not source_brand or source_brand.lower() == 'elec mart':
+        source_brand = (title or '').strip()
+    brand_letters = re.sub(r'[^A-Za-z]', '', source_brand).upper()
+    brand_code = (brand_letters[:3] or 'ELM').ljust(3, 'X')
+
+    cat_source = getattr(category, 'name', '') if category else ''
+    cat_letters = re.sub(r'[^A-Za-z]', '', cat_source or title or '').upper()
+    cat_code = (cat_letters[:3] or 'PRD').ljust(3, 'X')
+
+    for _ in range(25):
+        suffix = secrets.token_hex(2).upper()[:3]
+        candidate = f"{brand_code}-{cat_code}-{suffix}"
+        if not Product.objects.filter(sku__iexact=candidate).exists():
+            return candidate
+    return f"{brand_code}-{cat_code}-{secrets.token_hex(3).upper()}"
+
+
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_product_create(request):
     categories = ProductCategory.objects.all().order_by('name')
@@ -624,8 +659,10 @@ def super_admin_ecom_product_create(request):
         sale_price = Decimal(request.POST.get('price', '0') or '0')
         mrp_price = Decimal(request.POST.get('mrp', '0') or sale_price)
         stock_quantity = int(request.POST.get('stock_quantity', '0') or '0')
-        sku = request.POST.get('sku', '').strip() or f"SKU-{timezone.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}"
-        brand = request.POST.get('brand', 'Elec Mart').strip()
+        brand = (request.POST.get('brand') or '').strip() or 'Elec Mart'
+        category = get_object_or_404(ProductCategory, pk=cat_id) if cat_id else None
+        subcategory = get_object_or_404(ProductSubCategory, pk=sub_id) if sub_id else None
+        sku = (request.POST.get('sku') or '').strip().upper() or _generate_product_sku(title, brand, category)
         unit = request.POST.get('unit', '1 Unit').strip() or '1 Unit'
         description = request.POST.get('description', '').strip()
         image_url = (request.POST.get('image_url') or '').strip() or None
@@ -636,9 +673,6 @@ def super_admin_ecom_product_create(request):
         else:
             status = 'active' if request.POST.get('is_available') == 'on' else 'draft'
         image = request.FILES.get('main_image') or request.FILES.get('image')
-
-        category = get_object_or_404(ProductCategory, pk=cat_id) if cat_id else None
-        subcategory = get_object_or_404(ProductSubCategory, pk=sub_id) if sub_id else None
 
         prod = Product.objects.create(
             title=title, category=category, subcategory=subcategory,
@@ -674,8 +708,11 @@ def super_admin_ecom_product_edit(request, product_id):
         prod.sale_price = Decimal(request.POST.get('price', prod.sale_price) or prod.sale_price)
         prod.mrp_price = Decimal(request.POST.get('mrp', prod.mrp_price) or prod.mrp_price)
         prod.stock_quantity = int(request.POST.get('stock_quantity', prod.stock_quantity) or 0)
-        prod.sku = request.POST.get('sku', prod.sku).strip() or prod.sku
-        prod.brand = request.POST.get('brand', prod.brand).strip()
+        prod.sku = (request.POST.get('sku') or '').strip().upper() or prod.sku
+        if 'brand' in request.POST:
+            prod.brand = (request.POST.get('brand') or '').strip() or 'Elec Mart'
+        else:
+            prod.brand = prod.brand or 'Elec Mart'
         prod.unit = request.POST.get('unit', prod.unit).strip() or '1 Unit'
         prod.description = request.POST.get('description', prod.description).strip()
         if 'image_url' in request.POST:
@@ -870,18 +907,52 @@ def super_admin_ecom_order_pack(request, order_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_ecom_order_cancel(request, order_id):
-    """Cancel an order and restore item stock."""
-    order = get_object_or_404(ProductOrder, pk=order_id)
-    if request.method == 'POST' and order.order_status not in ['DELIVERED', 'CANCELLED']:
+    """Cancel an order, restore item stock, release rider, and refund paid orders to wallet."""
+    from .customer_services import credit_customer_wallet, notify_customer
+    order = get_object_or_404(ProductOrder.objects.select_related('customer'), pk=order_id)
+    if request.method == 'POST':
+        if order.order_status in ('PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURN_REQUESTED', 'RETURNED', 'CANCELLED'):
+            messages.error(request, f"Order #{order.order_number} cannot be cancelled in '{order.order_status}' status.")
+            return redirect('super_admin_ecom_order_detail', order_id=order.id)
         with transaction.atomic():
             for item in order.items.select_related('product'):
                 if item.product:
                     item.product.stock_quantity += item.quantity
                     item.product.save(update_fields=['stock_quantity'])
+            reason = (request.POST.get('reason') or 'Cancelled by Admin').strip() or 'Cancelled by Admin'
             order.order_status = 'CANCELLED'
-            order.cancellation_reason = request.POST.get('reason', 'Cancelled by Admin').strip() or 'Cancelled by Admin'
+            order.cancellation_reason = reason
+            order.delivery_partner = None
+            order.delivery_assignment_status = 'PENDING'
+            refunded = False
+            if (order.payment_status or '').upper() == 'PAID' and (order.total_amount or Decimal('0.00')) > Decimal('0.00'):
+                credit_customer_wallet(
+                    user=order.customer,
+                    amount=order.total_amount,
+                    source='order_refund',
+                    reference_id=order.order_number,
+                    order=order,
+                    description=f"Refund for admin-cancelled order {order.order_number}",
+                    txn_type='refund',
+                    notify=False,
+                )
+                order.payment_status = 'REFUNDED'
+                refunded = True
             order.save()
-        messages.info(request, f"Order #{order.order_number} cancelled and inventory restored.")
+        notify_customer(
+            user=order.customer,
+            title=f"Order Cancelled: {order.order_number}",
+            message=(
+                f"Order {order.order_number} was cancelled by Admin and ₹{order.total_amount:.2f} was refunded to your wallet."
+                if refunded
+                else f"Order {order.order_number} was cancelled by Admin ({reason})."
+            ),
+            notification_type='order',
+            reference_id=order.order_number,
+            data={'order_id': order.id, 'refunded': refunded},
+        )
+        msg = f"Order #{order.order_number} cancelled and stock restored." + (" Paid amount refunded to wallet." if refunded else "")
+        messages.info(request, msg)
     return redirect('super_admin_ecom_order_detail', order_id=order.id)
 
 
@@ -1163,6 +1234,13 @@ def super_admin_service_category_toggle(request, cat_id):
 def super_admin_service_category_delete(request, cat_id):
     """Delete a service category."""
     cat = get_object_or_404(Category, pk=cat_id)
+    svc_count = QuickService.objects.filter(category=cat).count()
+    if svc_count > 0:
+        messages.error(
+            request,
+            f'Cannot delete service category "{cat.name}": {svc_count} service{"s" if svc_count != 1 else ""} exist in this category. Remove or reassign them first.',
+        )
+        return redirect('super_admin_service_categories')
     name = cat.name
     cat.delete()
     messages.success(request, f'Service category "{name}" deleted.')
@@ -1704,9 +1782,11 @@ def super_admin_service_booking_detail(request, booking_id):
         pk=booking_id,
     )
     available_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).select_related('vendor_profile')
+    available_time_slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'id')
     return render(request, 'superadmin/service_booking_detail.html', {
         'booking': booking,
         'available_providers': available_providers,
+        'available_time_slots': available_time_slots,
     })
 
 
@@ -1731,18 +1811,52 @@ def super_admin_service_booking_assign(request, booking_id):
         booking.vendor = provider
         booking.status = 'assigned'
         booking.save()
-        messages.success(request, f"Service Booking #{booking.booking_number} assigned to {provider.get_full_name() or provider.username}.")
+        messages.success(request, f"Service booking {booking.booking_number} assigned to {provider.get_full_name() or provider.username}.")
     return redirect('super_admin_service_bookings')
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_booking_cancel(request, booking_id):
-    """Cancel a service booking from admin."""
-    booking = get_object_or_404(ServiceBooking, pk=booking_id)
-    if request.method == 'POST' and booking.status != 'completed':
-        booking.status = 'cancelled'
-        booking.save()
-        messages.info(request, f"Service Booking #{booking.booking_number} has been cancelled.")
+    """Cancel a service booking from admin and refund paid amounts to customer wallet."""
+    from .customer_services import credit_customer_wallet, notify_customer
+    booking = get_object_or_404(ServiceBooking.objects.select_related('customer'), pk=booking_id)
+    if request.method == 'POST':
+        if booking.status in ('completed', 'cancelled'):
+            messages.error(request, f"Booking {booking.booking_number} cannot be cancelled in '{booking.status}' status.")
+            return redirect('super_admin_service_bookings')
+        with transaction.atomic():
+            reason = (request.POST.get('reason') or 'Cancelled by Admin').strip() or 'Cancelled by Admin'
+            booking.status = 'cancelled'
+            booking.rejection_reason = reason
+            refunded = False
+            if (booking.payment_status or '').upper() == 'PAID' and (booking.total_amount or Decimal('0.00')) > Decimal('0.00'):
+                credit_customer_wallet(
+                    user=booking.customer,
+                    amount=booking.total_amount,
+                    source='booking_refund',
+                    reference_id=booking.booking_number,
+                    booking=booking,
+                    description=f"Refund for admin-cancelled booking {booking.booking_number}",
+                    txn_type='refund',
+                    notify=False,
+                )
+                booking.payment_status = 'refunded'
+                refunded = True
+            booking.save()
+        notify_customer(
+            user=booking.customer,
+            title=f"Booking Cancelled: {booking.booking_number}",
+            message=(
+                f"Service booking {booking.booking_number} was cancelled by Admin and ₹{booking.total_amount:.2f} was refunded to your wallet."
+                if refunded
+                else f"Service booking {booking.booking_number} was cancelled by Admin ({reason})."
+            ),
+            notification_type='booking',
+            reference_id=booking.booking_number,
+            data={'booking_id': booking.id, 'refunded': refunded},
+        )
+        msg = f"Service booking {booking.booking_number} has been cancelled." + (" Paid amount refunded to wallet." if refunded else "")
+        messages.info(request, msg)
     return redirect('super_admin_service_bookings')
 
 
@@ -1757,6 +1871,9 @@ def super_admin_service_time_slots(request):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_time_slot_create(request):
     """Create a service arrival time slot."""
+    from django.core.exceptions import ValidationError
+    from .time_slots import normalize_and_validate_time_slot
+
     if request.method == 'POST':
         label = request.POST.get('label', '').strip()
         start_time = request.POST.get('start_time', '').strip()
@@ -1764,8 +1881,10 @@ def super_admin_service_time_slot_create(request):
         order = int(request.POST.get('order', '0') or '0')
         is_active = request.POST.get('is_active') == 'on'
 
-        if not label or not start_time or not end_time:
-            messages.error(request, 'Label, start time, and end time are required.')
+        try:
+            label, start_time, end_time = normalize_and_validate_time_slot(label, start_time, end_time)
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
             return redirect('super_admin_service_time_slot_create')
 
         ServiceTimeSlot.objects.create(
@@ -1784,17 +1903,31 @@ def super_admin_service_time_slot_create(request):
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_time_slot_edit(request, slot_id):
     """Edit an existing arrival time slot."""
+    from django.core.exceptions import ValidationError
+    from .time_slots import format_slot_time, normalize_and_validate_time_slot
+
     slot = get_object_or_404(ServiceTimeSlot, pk=slot_id)
     if request.method == 'POST':
-        slot.label = request.POST.get('label', slot.label).strip() or slot.label
-        slot.start_time = request.POST.get('start_time', slot.start_time).strip() or slot.start_time
-        slot.end_time = request.POST.get('end_time', slot.end_time).strip() or slot.end_time
+        raw_label = request.POST.get('label', slot.label).strip() or slot.label
+        raw_start = request.POST.get('start_time', slot.start_time).strip() or slot.start_time
+        raw_end = request.POST.get('end_time', slot.end_time).strip() or slot.end_time
+        try:
+            norm_label, norm_start, norm_end = normalize_and_validate_time_slot(raw_label, raw_start, raw_end)
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+            return redirect('super_admin_service_time_slot_edit', slot_id=slot_id)
+
+        slot.label = norm_label
+        slot.start_time = norm_start
+        slot.end_time = norm_end
         slot.order = int(request.POST.get('order', slot.order) or 0)
         slot.is_active = request.POST.get('is_active') == 'on'
         slot.save()
         messages.success(request, f'Time slot "{slot.label}" updated.')
         return redirect('super_admin_service_time_slots')
 
+    slot.start_time = format_slot_time(slot.start_time)
+    slot.end_time = format_slot_time(slot.end_time)
     return render(request, 'superadmin/service_time_slot_form.html', {'mode': 'edit', 'slot': slot})
 
 
@@ -1876,8 +2009,8 @@ def super_admin_delivery_partner_toggle(request, partner_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_delivery_assignments(request):
-    """Dispatch packed orders to available delivery partners."""
-    packed_orders_qs = ProductOrder.objects.filter(order_status='PACKED').select_related('customer', 'delivery_partner').order_by('-created_at')
+    """Dispatch packed or awaiting-pickup assigned orders to delivery partners."""
+    packed_orders_qs = ProductOrder.objects.filter(order_status__in=['PACKED', 'ASSIGNED']).select_related('customer', 'delivery_partner').order_by('-created_at')
     packed_orders = Paginator(packed_orders_qs, 10).get_page(request.GET.get('page'))
     available_riders = DeliveryPartnerProfile.objects.select_related('user').filter(user__is_active=True, is_verified=True)
 

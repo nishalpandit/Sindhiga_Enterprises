@@ -17,6 +17,9 @@ from .react_admin_api import (
     portal_service_review_status,
     portal_service_review_delete,
     portal_product_review_delete,
+    portal_ecom_order_unassign,
+    portal_service_booking_unassign,
+    portal_service_booking_reschedule,
 )
 
 urlpatterns = [
@@ -44,6 +47,7 @@ urlpatterns = [
     path('ecom/orders/', endpoint(legacy.super_admin_ecom_orders, 'super_admin_ecom_orders')),
     path('ecom/orders/<int:order_id>/', endpoint(legacy.super_admin_ecom_order_detail, 'super_admin_ecom_order_detail')),
     path('ecom/orders/<int:order_id>/pack/', endpoint(legacy.super_admin_ecom_order_pack, 'super_admin_ecom_order_pack')),
+    path('ecom/orders/<int:order_id>/unassign/', portal_ecom_order_unassign),
     path('ecom/orders/<int:order_id>/cancel/', endpoint(legacy.super_admin_ecom_order_cancel, 'super_admin_ecom_order_cancel')),
     path('ecom/coupons/', endpoint(legacy.super_admin_ecom_coupons, 'super_admin_ecom_coupons')),
     path('ecom/coupons/create/', endpoint(legacy.super_admin_ecom_coupon_create, 'super_admin_ecom_coupon_create')),
@@ -68,6 +72,8 @@ urlpatterns = [
     path('services/bookings/', endpoint(legacy.super_admin_service_bookings, 'super_admin_service_bookings')),
     path('services/bookings/<int:booking_id>/', endpoint(legacy.super_admin_service_booking_detail, 'super_admin_service_booking_detail')),
     path('services/bookings/<int:booking_id>/assign/', endpoint(legacy.super_admin_service_booking_assign, 'super_admin_service_booking_assign')),
+    path('services/bookings/<int:booking_id>/unassign/', portal_service_booking_unassign),
+    path('services/bookings/<int:booking_id>/reschedule/', portal_service_booking_reschedule),
     path('services/bookings/<int:booking_id>/note/', endpoint(legacy.super_admin_service_booking_note, 'super_admin_service_booking_note')),
     path('services/bookings/<int:booking_id>/cancel/', endpoint(legacy.super_admin_service_booking_cancel, 'super_admin_service_booking_cancel')),
     path('services/time-slots/', endpoint(legacy.super_admin_service_time_slots, 'super_admin_service_time_slots')),
