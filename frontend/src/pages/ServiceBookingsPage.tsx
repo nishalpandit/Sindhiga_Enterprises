@@ -17,7 +17,8 @@ import { money, obj, portalUrl, rows, text, type Row } from '../api';
 import { href, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { Pagination } from '../components/Pagination';
-import { DispatchAction } from '../components/RowActions';
+import { Action, DispatchAction } from '../components/RowActions';
+import { SafeImage } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 function formatDt(raw: unknown) {
@@ -208,8 +209,10 @@ export function ServiceBookingsPage() {
                                         </tr>
                                     ) : list.map((r: Row) => {
                                         const bid = String(r.id);
-                                        const canAssign = ['pending', 'rejected', 'assigned'].includes(String(r.status ?? '').toLowerCase());
+                                        const st = String(r.status ?? '').toLowerCase();
+                                        const canAssign = ['pending', 'rejected', 'assigned'].includes(st);
                                         const hasProvider = Boolean(r.vendor_id) && text(r.provider) !== '—';
+                                        const canUnassign = hasProvider && ['pending', 'assigned', 'accepted', 'rejected'].includes(st);
                                         const svcImg = typeof r.service_image === 'string' && r.service_image ? r.service_image : null;
                                         const custImg = typeof r.customer_image === 'string' && r.customer_image ? r.customer_image : null;
                                         const provImg = typeof r.provider_image === 'string' && r.provider_image ? r.provider_image : null;
@@ -224,11 +227,12 @@ export function ServiceBookingsPage() {
                                                 </td>
                                                 <td>
                                                     <div className="order-item-cell">
-                                                        {svcImg ? (
-                                                            <img src={svcImg} alt={text(r.service_title)} className="order-thumb" />
-                                                        ) : (
-                                                            <span className="order-thumb-empty"><Zap size={16} /></span>
-                                                        )}
+                                                        <SafeImage
+                                                            src={svcImg}
+                                                            alt={text(r.service_title)}
+                                                            className="order-thumb"
+                                                            fallback={<span className="order-thumb-empty"><Zap size={16} /></span>}
+                                                        />
                                                         <div>
                                                             <strong className="cell-primary">{text(r.service_title)}</strong>
                                                             {(Boolean(r.category_name) || text(r.package_name) !== '—') && (
@@ -241,11 +245,12 @@ export function ServiceBookingsPage() {
                                                 </td>
                                                 <td>
                                                     <div className="order-item-cell">
-                                                        {custImg ? (
-                                                            <img src={custImg} alt={text(r.customer)} className="provider-avatar" />
-                                                        ) : (
-                                                            <span className="provider-avatar-empty"><User size={15} /></span>
-                                                        )}
+                                                        <SafeImage
+                                                            src={custImg}
+                                                            alt={text(r.customer)}
+                                                            className="provider-avatar"
+                                                            fallback={<span className="provider-avatar-empty"><User size={15} /></span>}
+                                                        />
                                                         <div>
                                                             <strong className="cell-primary">{text(r.customer)}</strong>
                                                             <div className="muted fine">
@@ -257,11 +262,12 @@ export function ServiceBookingsPage() {
                                                 <td>
                                                     {hasProvider ? (
                                                         <div className="order-item-cell">
-                                                            {provImg ? (
-                                                                <img src={provImg} alt={text(r.provider)} className="provider-avatar" />
-                                                            ) : (
-                                                                <span className="provider-avatar-empty"><User size={14} /></span>
-                                                            )}
+                                                            <SafeImage
+                                                                src={provImg}
+                                                                alt={text(r.provider)}
+                                                                className="provider-avatar"
+                                                                fallback={<span className="provider-avatar-empty"><User size={14} /></span>}
+                                                            />
                                                             <div>
                                                                 <span className="cell-primary">{text(r.provider)}</span>
                                                                 {r.provider_rating != null && (
@@ -312,6 +318,7 @@ export function ServiceBookingsPage() {
                                                             </button>
                                                         )
                                                     )}
+                                                    {canUnassign && <Action path={`services/bookings/${bid}/unassign`} label="Unassign" />}
                                                 </td>
                                             </tr>
                                         );

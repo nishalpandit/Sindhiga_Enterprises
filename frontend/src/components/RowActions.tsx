@@ -6,12 +6,13 @@ import { errorText, rows, text, write, type Data, type Row } from '../api';
 import type { ListSpec } from '../scope';
 import { href, showToast } from '../lib/portal';
 
-export function Action({ path, label, body, onDone }: {
+export function Action({ path, label, body, onDone, disabledReason }: {
     path: string;
     label: string;
     body?: FormData;
     confirmText?: string;
     onDone?: () => void;
+    disabledReason?: string;
 }) {
     const qc = useQueryClient();
     const [confirming, setConfirming] = useState(false);
@@ -25,7 +26,7 @@ export function Action({ path, label, body, onDone }: {
         },
     });
     const isDel = label === 'Delete';
-    const isWarn = ['Disable', 'Revoke verification'].includes(label);
+    const isWarn = ['Disable', 'Revoke verification', 'Unassign', 'Unassign Partner', 'Cancel Order'].includes(label);
     if (isDel && confirming) {
         return (
             <span className="action-wrap">
@@ -56,7 +57,8 @@ export function Action({ path, label, body, onDone }: {
             <button
                 type="button"
                 className={isDel ? 'btn-delete' : isWarn ? 'btn-action btn-action-warn' : 'btn-action'}
-                disabled={mutation.isPending}
+                disabled={mutation.isPending || Boolean(disabledReason)}
+                title={disabledReason}
                 onClick={() => (isDel ? setConfirming(true) : mutation.mutate())}
             >
                 {isDel && <Trash2 size={13} />}
@@ -166,13 +168,25 @@ export function RowActions({ spec, row, onEdit }: {
                     </Link>
                 )
             )}
-            {spec.actions?.map(action =>
-                action === 'stock' ? (
-                    <StockAction key={action} path={spec.path} row={row} />
-                ) : (
+            {spec.actions?.map(action => {
+                if (action === 'stock') return <StockAction key={action} path={spec.path} row={row} />;
+                let disabledReason: string | undefined;
+                if (action === 'delete' && spec.path === 'ecom/categories') {
+                    const cnt = Number(row.product_count ?? 0);
+                    if (cnt > 0) {
+                        disabledReason = `Cannot delete: ${cnt} product${cnt === 1 ? '' : 's'} exist in this category.`;
+                    }
+                } else if (action === 'delete' && spec.path === 'services/categories') {
+                    const cnt = Number(row.service_count ?? 0);
+                    if (cnt > 0) {
+                        disabledReason = `Cannot delete: ${cnt} service${cnt === 1 ? '' : 's'} exist in this category.`;
+                    }
+                }
+                return (
                     <Action
                         key={action}
                         path={`${spec.path}/${id}/${action}`}
+                        disabledReason={disabledReason}
                         label={
                             action === 'delete'
                                 ? 'Delete'
@@ -185,8 +199,8 @@ export function RowActions({ spec, row, onEdit }: {
                                             : 'Enable'
                         }
                     />
-                )
-            )}
+                );
+            })}
         </>
     );
 }
@@ -246,14 +260,20 @@ export function workflowActions(spec: ListSpec, row: Row, data: Data): ReactNode
             />
         );
     }
-    if (spec.path === 'delivery/assignments' && !row.delivery_partner_id) {
+    if (spec.path === 'delivery/assignments') {
+        const assignedPartnerId = row.delivery_partner_id ? String(row.delivery_partner_id) : '';
         return (
-            <DispatchAction
-                path={`delivery/assignments/${row.id}/`}
-                field="partner_id"
-                candidates={rows(data.riders)}
-                idKey="user_id"
-            />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                <DispatchAction
+                    path={`delivery/assignments/${row.id}/`}
+                    field="partner_id"
+                    candidates={rows(data.riders)}
+                    idKey="user_id"
+                    defaultValue={assignedPartnerId}
+                    label={assignedPartnerId ? 'Reassign' : 'Assign'}
+                />
+                {assignedPartnerId && <Action path={`ecom/orders/${row.id}/unassign`} label="Unassign" />}
+            </div>
         );
     }
     if (spec.path === 'ecom/returns' && row.status === 'REQUESTED') {

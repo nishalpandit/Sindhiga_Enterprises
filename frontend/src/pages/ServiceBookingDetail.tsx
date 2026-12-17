@@ -14,12 +14,15 @@ import {
     User,
     UserCheck,
     Wrench,
+    XCircle,
     Zap,
 } from 'lucide-react';
-import { errorText, money, obj, rows, text, write } from '../api';
+import { errorText, money, obj, rows, text, write, type Row } from '../api';
 import { href, showToast, useData } from '../lib/portal';
 import { printBookingReceipt } from '../lib/invoice';
 import { ErrorState, Loading } from '../components/Feedback';
+import { Action } from '../components/RowActions';
+import { SafeImage } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 function formatTs(raw: unknown) {
@@ -48,14 +51,36 @@ export function ServiceBookingDetail() {
     if (q.isPending) return <Loading />;
     if (q.isError) return <ErrorState error={q.error} retry={() => q.refetch()} />;
 
-    return <ServiceBookingDetailBody key={String(booking.id ?? id)} booking={booking} providers={rows(data.available_providers)} />;
+    return (
+        <ServiceBookingDetailBody
+            key={String(booking.id ?? id)}
+            booking={booking}
+            providers={rows(data.available_providers)}
+            timeSlots={rows(data.available_time_slots)}
+        />
+    );
 }
 
-function ServiceBookingDetailBody({ booking, providers }: { booking: Record<string, unknown>; providers: Record<string, unknown>[] }) {
+function ServiceBookingDetailBody({
+    booking,
+    providers,
+    timeSlots,
+}: {
+    booking: Row;
+    providers: Row[];
+    timeSlots: Row[];
+}) {
     const qc = useQueryClient();
     const bid = String(booking.id ?? '');
     const [providerId, setProviderId] = useState(booking.vendor_id ? String(booking.vendor_id) : '');
     const [noteText, setNoteText] = useState(typeof booking.additional_notes === 'string' ? booking.additional_notes : '');
+    const [cancelling, setCancelling] = useState(false);
+    const [cancelReason, setCancelReason] = useState('');
+    const [rescheduling, setRescheduling] = useState(false);
+    const [newDate, setNewDate] = useState(String(booking.scheduled_date ?? '').slice(0, 10));
+    const matchedSlot = timeSlots.find(s => String(s.label ?? '') === String(booking.time_slot ?? ''));
+    const [newSlotId, setNewSlotId] = useState(matchedSlot ? String(matchedSlot.id) : '');
+    const [customSlot, setCustomSlot] = useState(matchedSlot ? '' : String(booking.time_slot ?? ''));
 
     const assignMutation = useMutation({
         mutationFn: () => {
@@ -81,10 +106,43 @@ function ServiceBookingDetailBody({ booking, providers }: { booking: Record<stri
         },
     });
 
+    const cancelMutation = useMutation({
+        mutationFn: () => {
+            const fd = new FormData();
+            if (cancelReason.trim()) fd.set('reason', cancelReason.trim());
+            return write(`services/bookings/${bid}/cancel/`, fd);
+        },
+        onSuccess: async res => {
+            if (res?.message) showToast(res.message);
+            setCancelling(false);
+            setCancelReason('');
+            await qc.invalidateQueries({ queryKey: ['admin'] });
+        },
+    });
+
+    const rescheduleMutation = useMutation({
+        mutationFn: () => {
+            const fd = new FormData();
+            fd.set('scheduled_date', newDate);
+            if (newSlotId) fd.set('time_slot_id', newSlotId);
+            else if (customSlot.trim()) fd.set('time_slot', customSlot.trim());
+            return write(`services/bookings/${bid}/reschedule/`, fd);
+        },
+        onSuccess: async res => {
+            if (res?.message) showToast(res.message);
+            setRescheduling(false);
+            await qc.invalidateQueries({ queryKey: ['admin'] });
+        },
+    });
+
     const status = String(booking.status ?? 'pending').toLowerCase();
     const rank = BOOKING_RANK[status] ?? 1;
     const hasProvider = Boolean(booking.vendor_id) && text(booking.provider) !== '—';
     const canAssign = ['pending', 'rejected', 'assigned'].includes(status);
+    const canUnassign = hasProvider && ['pending', 'assigned', 'accepted', 'rejected'].includes(status);
+    const canReschedule = !['in_progress', 'completed', 'cancelled'].includes(status);
+    const canCancel = !['completed', 'cancelled'].includes(status);
+    const todayIso = new Date().toISOString().slice(0, 10);
 
     const custImg = typeof booking.customer_image === 'string' && booking.customer_image ? booking.customer_image : null;
     const provImg = typeof booking.provider_image === 'string' && booking.provider_image ? booking.provider_image : null;
@@ -168,8 +226,51 @@ function ServiceBookingDetailBody({ booking, providers }: { booking: Record<stri
                     <button type="button" className="secondary" onClick={() => printBookingReceipt(booking)}>
                         <Printer size={14} /> Print Receipt
                     </button>
+                    {canReschedule && (
+                        <button type="button" className="secondary" onClick={() => setRescheduling(v => !v)}>
+                            <Clock size={14} /> {rescheduling ? 'Hide Reschedule' : 'Reschedule'}
+                        </button>
+                    )}
+                    {canCancel && !cancelling && (
+                        <button type="button" className="btn-action btn-action-warn" onClick={() => setCancelling(true)}>
+                            <XCircle size={14} /> Cancel Booking
+                        </button>
+                    )}
                 </div>
             </div>
+
+            {canCancel && cancelling && (
+                <section className="panel" style={{ padding: '14px 18px', borderColor: '#fca5a5', background: '#fef2f2' }}>
+                    <form
+                        style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}
+                        onSubmit={e => {
+                            e.preventDefault();
+                            cancelMutation.mutate();
+                        }}
+                    >
+                        <strong>Cancel {text(booking.booking_number)}?</strong>
+                        <input
+                            type="text"
+                            style={{ flex: '1 1 240px', maxWidth: 380 }}
+                            placeholder="Cancellation reason (refunds paid booking to wallet)"
+                            value={cancelReason}
+                            onChange={e => setCancelReason(e.target.value)}
+                        />
+                        <button className="btn-delete btn-delete-confirm" disabled={cancelMutation.isPending}>
+                            {cancelMutation.isPending ? 'Cancelling…' : 'Confirm Cancel'}
+                        </button>
+                        <button
+                            type="button"
+                            className="secondary"
+                            disabled={cancelMutation.isPending}
+                            onClick={() => setCancelling(false)}
+                        >
+                            Keep Booking
+                        </button>
+                        {cancelMutation.isError && <span className="small-error">{errorText(cancelMutation.error)}</span>}
+                    </form>
+                </section>
+            )}
 
             {/* 5-Step Progress Card */}
             <section className="panel ord-progress-card">
@@ -197,11 +298,12 @@ function ServiceBookingDetailBody({ booking, providers }: { booking: Record<stri
                     <section className="panel ord-card">
                         <h3 className="svc-card-title">1. Service &amp; Schedule Details</h3>
                         <div className="order-item-cell">
-                            {svcImg ? (
-                                <img src={svcImg} alt={text(booking.service_title)} className="order-thumb" />
-                            ) : (
-                                <span className="order-thumb-empty"><Zap size={18} /></span>
-                            )}
+                            <SafeImage
+                                src={svcImg}
+                                alt={text(booking.service_title)}
+                                className="order-thumb"
+                                fallback={<span className="order-thumb-empty"><Zap size={18} /></span>}
+                            />
                             <div>
                                 <strong className="ord-person-name">{text(booking.service_title)}</strong>
                                 {Boolean(booking.category_name) && (
@@ -234,6 +336,62 @@ function ServiceBookingDetailBody({ booking, providers }: { booking: Record<stri
                                 </div>
                             </div>
                         </div>
+
+                        {canReschedule && rescheduling && (
+                            <form
+                                style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)', display: 'grid', gap: 10 }}
+                                onSubmit={e => {
+                                    e.preventDefault();
+                                    rescheduleMutation.mutate();
+                                }}
+                            >
+                                <strong style={{ fontSize: 13 }}>Reschedule Date &amp; Time Slot</strong>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+                                    <label style={{ flex: '1 1 150px' }}>
+                                        <span className="field-label">New Date</span>
+                                        <input
+                                            type="date"
+                                            min={todayIso}
+                                            required
+                                            value={newDate}
+                                            onChange={e => setNewDate(e.target.value)}
+                                        />
+                                    </label>
+                                    {timeSlots.length > 0 ? (
+                                        <label style={{ flex: '2 1 220px' }}>
+                                            <span className="field-label">Time Slot</span>
+                                            <select
+                                                required
+                                                value={newSlotId}
+                                                onChange={e => setNewSlotId(e.target.value)}
+                                            >
+                                                <option value="">Select time slot</option>
+                                                {timeSlots.map(s => (
+                                                    <option key={String(s.id)} value={String(s.id)}>
+                                                        {text(s.label)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    ) : (
+                                        <label style={{ flex: '2 1 220px' }}>
+                                            <span className="field-label">Time Slot</span>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="e.g. 10:00 AM - 12:00 PM"
+                                                value={customSlot}
+                                                onChange={e => setCustomSlot(e.target.value)}
+                                            />
+                                        </label>
+                                    )}
+                                    <button className="primary" disabled={rescheduleMutation.isPending}>
+                                        {rescheduleMutation.isPending ? 'Saving…' : 'Save Schedule'}
+                                    </button>
+                                </div>
+                                {rescheduleMutation.isError && <span className="small-error">{errorText(rescheduleMutation.error)}</span>}
+                            </form>
+                        )}
                     </section>
 
                     {/* 2. Customer Details */}
@@ -241,11 +399,12 @@ function ServiceBookingDetailBody({ booking, providers }: { booking: Record<stri
                         <h3 className="svc-card-title">2. Customer Details</h3>
                         <div className="ord-cust-top">
                             <div className="order-item-cell">
-                                {custImg ? (
-                                    <img src={custImg} alt={text(booking.customer)} className="ord-avatar-lg" />
-                                ) : (
-                                    <span className="ord-avatar-lg-empty"><User size={20} /></span>
-                                )}
+                                <SafeImage
+                                    src={custImg}
+                                    alt={text(booking.customer)}
+                                    className="ord-avatar-lg"
+                                    fallback={<span className="ord-avatar-lg-empty"><User size={20} /></span>}
+                                />
                                 <div>
                                     <strong className="ord-person-name">{text(booking.customer)}</strong>
                                     {Boolean(booking.customer_city) && (
@@ -309,11 +468,12 @@ function ServiceBookingDetailBody({ booking, providers }: { booking: Record<stri
                                 <span className="muted fine">Current Provider</span>
                                 {hasProvider ? (
                                     <div className="order-item-cell ord-partner-box">
-                                        {provImg ? (
-                                            <img src={provImg} alt={text(booking.provider)} className="provider-avatar" />
-                                        ) : (
-                                            <span className="provider-avatar-empty"><User size={15} /></span>
-                                        )}
+                                        <SafeImage
+                                            src={provImg}
+                                            alt={text(booking.provider)}
+                                            className="provider-avatar"
+                                            fallback={<span className="provider-avatar-empty"><User size={15} /></span>}
+                                        />
                                         <div>
                                             <strong>{text(booking.provider)}</strong>
                                             {booking.provider_rating != null && (
@@ -339,6 +499,13 @@ function ServiceBookingDetailBody({ booking, providers }: { booking: Record<stri
                                 </div>
                             )}
                         </div>
+
+                        {canUnassign && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <Action path={`services/bookings/${bid}/unassign`} label="Unassign Provider" />
+                                <span className="muted fine">Releases provider and returns booking to pending.</span>
+                            </div>
+                        )}
 
                         {canAssign && (
                             <form

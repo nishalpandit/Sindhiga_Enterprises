@@ -21,6 +21,7 @@ import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
 import { Pagination } from '../components/Pagination';
 import { Action, DispatchAction } from '../components/RowActions';
+import { SafeImage } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 function formatOrderDate(raw: unknown) {
@@ -209,8 +210,10 @@ export function OrdersPage() {
                                         const custImg = typeof r.customer_image === 'string' && r.customer_image ? r.customer_image : null;
                                         const dpImg = typeof r.delivery_partner_image === 'string' && r.delivery_partner_image ? r.delivery_partner_image : null;
                                         const hasPartner = Boolean(r.delivery_partner_id) && text(r.delivery_partner) !== '—';
-                                        const canPack = ['PENDING', 'CONFIRMED'].includes(String(r.order_status));
-                                        const canAssign = String(r.order_status) === 'PACKED' && !r.delivery_partner_id;
+                                        const orderStatus = String(r.order_status);
+                                        const canPack = ['PENDING', 'CONFIRMED'].includes(orderStatus);
+                                        const canAssign = orderStatus === 'PACKED' && !r.delivery_partner_id;
+                                        const canReassign = ['PACKED', 'ASSIGNED'].includes(orderStatus) && hasPartner;
 
                                         return (
                                             <tr key={orderId}>
@@ -222,11 +225,12 @@ export function OrdersPage() {
                                                 </td>
                                                 <td>
                                                     <div className="order-item-cell">
-                                                        {custImg ? (
-                                                            <img src={custImg} alt={text(r.customer_name)} className="provider-avatar" />
-                                                        ) : (
-                                                            <span className="provider-avatar-empty"><User size={15} /></span>
-                                                        )}
+                                                        <SafeImage
+                                                            src={custImg}
+                                                            alt={text(r.customer_name)}
+                                                            className="provider-avatar"
+                                                            fallback={<span className="provider-avatar-empty"><User size={15} /></span>}
+                                                        />
                                                         <div>
                                                             <strong className="cell-primary">{text(r.customer_name)}</strong>
                                                             <div className="muted fine">
@@ -266,18 +270,47 @@ export function OrdersPage() {
                                                 </td>
                                                 <td>
                                                     {hasPartner ? (
-                                                        <div className="order-item-cell">
-                                                            {dpImg ? (
-                                                                <img src={dpImg} alt={text(r.delivery_partner)} className="provider-avatar" />
-                                                            ) : (
-                                                                <span className="provider-avatar-empty"><User size={14} /></span>
-                                                            )}
-                                                            <div>
-                                                                <span className="cell-primary">{text(r.delivery_partner)}</span>
-                                                                {r.delivery_partner_rating != null && (
-                                                                    <div className="muted fine">★ {Number(r.delivery_partner_rating).toFixed(1)}</div>
-                                                                )}
+                                                        <div className="ord-partner-stack">
+                                                            <div className="order-item-cell">
+                                                                <SafeImage
+                                                                    src={dpImg}
+                                                                    alt={text(r.delivery_partner)}
+                                                                    className="provider-avatar"
+                                                                    fallback={<span className="provider-avatar-empty"><User size={14} /></span>}
+                                                                />
+                                                                <div>
+                                                                    <span className="cell-primary">{text(r.delivery_partner)}</span>
+                                                                    {r.delivery_partner_rating != null && (
+                                                                        <div className="muted fine">★ {Number(r.delivery_partner_rating).toFixed(1)}</div>
+                                                                    )}
+                                                                </div>
                                                             </div>
+                                                            {canReassign && (
+                                                                quickAssignId === orderId ? (
+                                                                    <div className="ord-quick-assign" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                                                                        <DispatchAction
+                                                                            path={`delivery/assignments/${orderId}/`}
+                                                                            field="partner_id"
+                                                                            candidates={riders}
+                                                                            idKey="user_id"
+                                                                            defaultValue={r.delivery_partner_id ? String(r.delivery_partner_id) : ''}
+                                                                            label="Reassign"
+                                                                        />
+                                                                        <Action path={`ecom/orders/${orderId}/unassign`} label="Unassign" />
+                                                                    </div>
+                                                                ) : (
+                                                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="btn-assign ord-quick-btn"
+                                                                            onClick={() => setQuickAssignId(orderId)}
+                                                                        >
+                                                                            Reassign
+                                                                        </button>
+                                                                        <Action path={`ecom/orders/${orderId}/unassign`} label="Unassign" />
+                                                                    </div>
+                                                                )
+                                                            )}
                                                         </div>
                                                     ) : canAssign ? (
                                                         quickAssignId === orderId ? (

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
     ArrowLeft,
     CheckCircle2,
@@ -12,13 +13,15 @@ import {
     Truck,
     User,
     UserCheck,
+    XCircle,
 } from 'lucide-react';
-import { itemImages, money, obj, rows, text, type Row } from '../api';
-import { href, useData } from '../lib/portal';
+import { errorText, itemImages, money, obj, rows, text, write, type Row } from '../api';
+import { href, showToast, useData } from '../lib/portal';
 import { printOrderInvoice } from '../lib/invoice';
 import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
 import { Action, DispatchAction } from '../components/RowActions';
+import { SafeImage } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 function formatTs(raw: unknown) {
@@ -42,8 +45,24 @@ const STEP_RANK: Record<string, number> = {
 
 export function OrderDetail() {
     const { id } = useParams();
+    const qc = useQueryClient();
     const q = useData(`ecom/orders/${id}`);
     const [lightbox, setLightbox] = useState<{ images: string[]; index: number; title: string } | null>(null);
+    const [cancelling, setCancelling] = useState(false);
+    const [cancelReason, setCancelReason] = useState('');
+    const cancelMutation = useMutation({
+        mutationFn: () => {
+            const fd = new FormData();
+            if (cancelReason.trim()) fd.set('reason', cancelReason.trim());
+            return write(`ecom/orders/${id}/cancel/`, fd);
+        },
+        onSuccess: async res => {
+            if (res?.message) showToast(res.message);
+            setCancelling(false);
+            setCancelReason('');
+            await qc.invalidateQueries({ queryKey: ['admin'] });
+        },
+    });
     const data = q.data ?? {};
     const order = obj(data.order);
     const itemRows = rows(data.items);
@@ -56,7 +75,9 @@ export function OrderDetail() {
     const rank = STEP_RANK[orderStatus] ?? 1;
     const hasPartner = Boolean(order.delivery_partner_id) && text(order.delivery_partner) !== '—';
     const canPack = ['PENDING', 'CONFIRMED'].includes(orderStatus);
-    const canAssign = orderStatus === 'PACKED' && !order.delivery_partner_id;
+    const canAssign = ['PACKED', 'ASSIGNED'].includes(orderStatus);
+    const canUnassign = ['PACKED', 'ASSIGNED'].includes(orderStatus) && hasPartner;
+    const canCancel = ['PENDING', 'CONFIRMED', 'PACKED', 'ASSIGNED'].includes(orderStatus);
     const totalUnits = itemRows.reduce((acc, it) => acc + Number(it.quantity ?? 0), 0);
 
     const custImg = typeof order.customer_image === 'string' && order.customer_image ? order.customer_image : null;
@@ -150,8 +171,46 @@ export function OrderDetail() {
                         <Printer size={14} /> Print Invoice
                     </button>
                     {canPack && <Action path={`ecom/orders/${id}/pack`} label="Mark Packed" />}
+                    {canCancel && !cancelling && (
+                        <button type="button" className="btn-action btn-action-warn" onClick={() => setCancelling(true)}>
+                            <XCircle size={14} /> Cancel Order
+                        </button>
+                    )}
                 </div>
             </div>
+
+            {canCancel && cancelling && (
+                <section className="panel" style={{ padding: '14px 18px', borderColor: '#fca5a5', background: '#fef2f2' }}>
+                    <form
+                        style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}
+                        onSubmit={e => {
+                            e.preventDefault();
+                            cancelMutation.mutate();
+                        }}
+                    >
+                        <strong>Cancel {text(order.order_number)}?</strong>
+                        <input
+                            type="text"
+                            style={{ flex: '1 1 240px', maxWidth: 380 }}
+                            placeholder="Cancellation reason (restores stock & refunds paid order)"
+                            value={cancelReason}
+                            onChange={e => setCancelReason(e.target.value)}
+                        />
+                        <button className="btn-delete btn-delete-confirm" disabled={cancelMutation.isPending}>
+                            {cancelMutation.isPending ? 'Cancelling…' : 'Confirm Cancel'}
+                        </button>
+                        <button
+                            type="button"
+                            className="secondary"
+                            disabled={cancelMutation.isPending}
+                            onClick={() => setCancelling(false)}
+                        >
+                            Keep Order
+                        </button>
+                        {cancelMutation.isError && <span className="small-error">{errorText(cancelMutation.error)}</span>}
+                    </form>
+                </section>
+            )}
 
             {/* Order Progress Card */}
             <section className="panel ord-progress-card">
@@ -187,9 +246,11 @@ export function OrderDetail() {
                                 field="partner_id"
                                 candidates={riders}
                                 idKey="user_id"
-                                label="Assign Delivery Partner"
+                                defaultValue={order.delivery_partner_id ? String(order.delivery_partner_id) : ''}
+                                label={hasPartner ? 'Reassign Partner' : 'Assign Delivery Partner'}
                             />
                         )}
+                        {canUnassign && <Action path={`ecom/orders/${id}/unassign`} label="Unassign Partner" />}
                     </div>
                 </div>
             </section>
@@ -203,11 +264,12 @@ export function OrderDetail() {
                         <h3 className="svc-card-title">1. Customer &amp; Delivery Information</h3>
                         <div className="ord-cust-top">
                             <div className="order-item-cell">
-                                {custImg ? (
-                                    <img src={custImg} alt={text(order.customer_name)} className="ord-avatar-lg" />
-                                ) : (
-                                    <span className="ord-avatar-lg-empty"><User size={20} /></span>
-                                )}
+                                <SafeImage
+                                    src={custImg}
+                                    alt={text(order.customer_name)}
+                                    className="ord-avatar-lg"
+                                    fallback={<span className="ord-avatar-lg-empty"><User size={20} /></span>}
+                                />
                                 <div>
                                     <strong className="ord-person-name">{text(order.customer_name)}</strong>
                                     {Number(order.customer_orders_count ?? 0) > 0 && (
@@ -247,11 +309,12 @@ export function OrderDetail() {
                                 <span className="muted fine">Delivery Partner</span>
                                 {hasPartner ? (
                                     <div className="order-item-cell ord-partner-box">
-                                        {dpImg ? (
-                                            <img src={dpImg} alt={text(order.delivery_partner)} className="provider-avatar" />
-                                        ) : (
-                                            <span className="provider-avatar-empty"><User size={15} /></span>
-                                        )}
+                                        <SafeImage
+                                            src={dpImg}
+                                            alt={text(order.delivery_partner)}
+                                            className="provider-avatar"
+                                            fallback={<span className="provider-avatar-empty"><User size={15} /></span>}
+                                        />
                                         <div>
                                             <strong>{text(order.delivery_partner)}</strong>
                                             <div className="muted fine">
@@ -281,14 +344,16 @@ export function OrderDetail() {
                             </div>
                         </div>
                         {canAssign && (
-                            <div className="ord-dispatch-box">
+                            <div className="ord-dispatch-box" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                                 <DispatchAction
                                     path={`delivery/assignments/${id}/`}
                                     field="partner_id"
                                     candidates={riders}
                                     idKey="user_id"
-                                    label="Assign Delivery Partner"
+                                    defaultValue={order.delivery_partner_id ? String(order.delivery_partner_id) : ''}
+                                    label={hasPartner ? 'Reassign Partner' : 'Assign Delivery Partner'}
                                 />
+                                {canUnassign && <Action path={`ecom/orders/${id}/unassign`} label="Unassign Partner" />}
                             </div>
                         )}
                     </section>
