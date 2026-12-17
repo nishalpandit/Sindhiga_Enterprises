@@ -20,6 +20,7 @@ import {
 import { obj, rows, text, write, type Data, type Row } from '../api';
 import { href, showToast, titleCase, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
+import { SafeImage } from '../components/SafeImage';
 
 const PRICE_PRESETS = ['299', '499', '799', '999', '1299', '1499', '1999'];
 const DURATION_OPTIONS = ['30 mins', '45 mins', '60 mins', '90 mins', '120 mins', '2-3 hours'];
@@ -254,7 +255,7 @@ function ServiceFormBody({ mode, path, data }: { mode: 'create' | 'edit'; path: 
                                         onClick={() => setCategoryId(cid)}
                                     >
                                         <span className="svc-cat-icon">
-                                            {imgUrl ? <img src={imgUrl} alt={cname} /> : categoryIcon(cname)}
+                                            <SafeImage src={imgUrl} alt={cname} fallback={categoryIcon(cname)} />
                                         </span>
                                         <span className="svc-cat-name">{titleCase(cname)}</span>
                                         {active && <span className="svc-cat-check"><Check size={12} /></span>}

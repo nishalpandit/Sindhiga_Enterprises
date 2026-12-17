@@ -21,6 +21,7 @@ import { ImageLightbox } from '../components/ImageLightbox';
 import { Pagination } from '../components/Pagination';
 import { ProviderKycModal } from '../components/ProviderKycModal';
 import { Action } from '../components/RowActions';
+import { SafeThumbButton } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 export function ServiceProvidersPage() {
@@ -190,18 +191,14 @@ export function ServiceProvidersPage() {
                                             <tr key={pid}>
                                                 <td>
                                                     <div className="order-item-cell">
-                                                        {imgUrl ? (
-                                                            <button
-                                                                type="button"
-                                                                className="thumb-btn"
-                                                                title="View photo"
-                                                                onClick={() => setLightbox({ images: [imgUrl], index: 0, title: `${displayName} — Profile photo` })}
-                                                            >
-                                                                <img src={imgUrl} alt={displayName} className="provider-avatar" />
-                                                            </button>
-                                                        ) : (
-                                                            <span className="provider-avatar-empty"><User size={15} /></span>
-                                                        )}
+                                                        <SafeThumbButton
+                                                            src={imgUrl}
+                                                            alt={displayName}
+                                                            imgClassName="provider-avatar"
+                                                            title="View photo"
+                                                            onOpen={() => imgUrl && setLightbox({ images: [imgUrl], index: 0, title: `${displayName} — Profile photo` })}
+                                                            fallback={<span className="provider-avatar-empty"><User size={15} /></span>}
+                                                        />
                                                         <div>
                                                             <div className="product-title-row">
                                                                 <strong className="cell-primary">{displayName}</strong>

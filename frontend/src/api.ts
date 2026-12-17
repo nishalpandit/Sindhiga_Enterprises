@@ -25,7 +25,9 @@ client.interceptors.request.use(config => { if (csrf && config.method?.toLowerCa
 function normalizeMediaUrls<T>(value: T): T {
     if (!apiOrigin || value === null || value === undefined) return value;
     if (typeof value === 'string') {
-        return (value.startsWith('/media/') ? `${apiOrigin}${value}` : value) as unknown as T;
+        if (value.startsWith('/media/')) return `${apiOrigin}${value}` as unknown as T;
+        if (value.startsWith('media/')) return `${apiOrigin}/${value}` as unknown as T;
+        return value as unknown as T;
     }
     if (Array.isArray(value)) {
         return value.map(item => normalizeMediaUrls(item)) as unknown as T;

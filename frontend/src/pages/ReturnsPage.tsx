@@ -20,6 +20,7 @@ import { href, showToast, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
 import { Pagination } from '../components/Pagination';
+import { SafeImage } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 function formatDate(raw: unknown) {
@@ -195,11 +196,12 @@ export function ReturnsPage() {
                                                 </td>
                                                 <td>
                                                     <div className="order-item-cell">
-                                                        {custImg ? (
-                                                            <img src={custImg} alt={text(r.customer)} className="provider-avatar" />
-                                                        ) : (
-                                                            <span className="provider-avatar-empty"><User size={15} /></span>
-                                                        )}
+                                                        <SafeImage
+                                                            src={custImg}
+                                                            alt={text(r.customer)}
+                                                            className="provider-avatar"
+                                                            fallback={<span className="provider-avatar-empty"><User size={15} /></span>}
+                                                        />
                                                         <div>
                                                             <strong className="cell-primary">{text(r.customer)}</strong>
                                                             {Boolean(r.customer_phone) && (
@@ -269,11 +271,12 @@ export function ReturnsPage() {
                                 <div className="ret-info-box">
                                     <span className="ret-box-label">Customer Information</span>
                                     <div className="order-item-cell">
-                                        {typeof viewing.customer_image === 'string' && viewing.customer_image ? (
-                                            <img src={viewing.customer_image} alt={text(viewing.customer)} className="ord-avatar-lg" />
-                                        ) : (
-                                            <span className="ord-avatar-lg-empty"><User size={19} /></span>
-                                        )}
+                                        <SafeImage
+                                            src={typeof viewing.customer_image === 'string' ? viewing.customer_image : null}
+                                            alt={text(viewing.customer)}
+                                            className="ord-avatar-lg"
+                                            fallback={<span className="ord-avatar-lg-empty"><User size={19} /></span>}
+                                        />
                                         <div>
                                             <strong className="ord-person-name">{text(viewing.customer)}</strong>
                                             <div className="muted fine">

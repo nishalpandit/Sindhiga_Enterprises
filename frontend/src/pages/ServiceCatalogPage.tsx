@@ -23,6 +23,7 @@ import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
 import { Pagination } from '../components/Pagination';
 import { Action } from '../components/RowActions';
+import { SafeImage } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 function toList(raw: unknown): string[] {
@@ -236,11 +237,12 @@ export function ServiceCatalogPage() {
                                                 <td>
                                                     {hasProvider ? (
                                                         <div className="order-item-cell">
-                                                            {provImg ? (
-                                                                <img src={provImg} alt={text(r.provider)} className="provider-avatar" />
-                                                            ) : (
-                                                                <span className="provider-avatar-empty"><User size={14} /></span>
-                                                            )}
+                                                            <SafeImage
+                                                                src={provImg}
+                                                                alt={text(r.provider)}
+                                                                className="provider-avatar"
+                                                                fallback={<span className="provider-avatar-empty"><User size={14} /></span>}
+                                                            />
                                                             <div>
                                                                 <span className="cell-primary">{text(r.provider)}</span>
                                                                 {r.provider_rating != null && (

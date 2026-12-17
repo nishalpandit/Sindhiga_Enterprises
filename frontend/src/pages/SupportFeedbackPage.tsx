@@ -124,7 +124,7 @@ export function SupportFeedbackPage() {
                 </div>
             </div>
 
-            <div className="cust-kpi-strip" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+            <div className="cust-kpi-strip cust-kpi-strip-4">
                 {kpiCards.map(card => {
                     const isActive = activeStatus === card.key;
                     return (
@@ -382,7 +382,7 @@ export function SupportFeedbackPage() {
                                         }}
                                         style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8, borderTop: '1px solid var(--border)' }}
                                     >
-                                        <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 12 }}>
+                                        <div className="support-reply-grid">
                                             <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
                                                 <span>Update Status</span>
                                                 <select value={replyStatus} onChange={e => setReplyStatus(e.target.value)}>

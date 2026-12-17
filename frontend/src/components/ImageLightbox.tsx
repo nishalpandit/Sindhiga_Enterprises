@@ -1,6 +1,41 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Package, X } from 'lucide-react';
 
+function ThumbItem({
+    src,
+    alt,
+    onOpen,
+}: {
+    src: string;
+    alt: string;
+    onOpen: () => void;
+}) {
+    const [broken, setBroken] = useState(false);
+
+    useEffect(() => {
+        setBroken(false);
+    }, [src]);
+
+    if (broken) {
+        return (
+            <span className="order-thumb-empty" aria-hidden="true">
+                <Package size={18} />
+            </span>
+        );
+    }
+
+    return (
+        <button
+            type="button"
+            className="thumb-btn"
+            title="View full image"
+            onClick={onOpen}
+        >
+            <img src={src} alt={alt} className="order-thumb" onError={() => setBroken(true)} />
+        </button>
+    );
+}
+
 export function ThumbStrip({
     images,
     alt,
@@ -20,15 +55,7 @@ export function ThumbStrip({
     return (
         <div className="thumb-strip">
             {images.map((src, i) => (
-                <button
-                    key={`${src}-${i}`}
-                    type="button"
-                    className="thumb-btn"
-                    title="View full image"
-                    onClick={() => onOpen(i)}
-                >
-                    <img src={src} alt={alt} className="order-thumb" />
-                </button>
+                <ThumbItem key={`${src}-${i}`} src={src} alt={alt} onOpen={() => onOpen(i)} />
             ))}
         </div>
     );
