@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Image as ImageIcon, Megaphone, Pencil, Plus, Search, Trash2, X, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Image as ImageIcon, Megaphone, Pencil, Plus, Search, Trash2, X, XCircle } from 'lucide-react';
 import { errorText, obj, rows, text, write, type Row } from '../api';
 import { showToast, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { Pagination } from '../components/Pagination';
+import { SafeImage } from '../components/SafeImage';
 import { Value } from '../components/Table';
 
 type BannerDraft = {
@@ -18,6 +19,7 @@ type BannerDraft = {
     target_id: string;
     coupon_id: string;
     image_url: string;
+    existingImage: string;
     order: string;
     valid_until: string;
     is_active: boolean;
@@ -33,6 +35,7 @@ const emptyDraft = (): BannerDraft => ({
     target_id: '',
     coupon_id: '',
     image_url: '',
+    existingImage: '',
     order: '0',
     valid_until: '',
     is_active: true,
@@ -45,12 +48,23 @@ export function BannersPage() {
     const params = Object.fromEntries(searchParams.entries());
     const [searchText, setSearchText] = useState(params.q ?? '');
     const [draft, setDraft] = useState<BannerDraft | null>(null);
+    const [formError, setFormError] = useState<string | null>(null);
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
     const q = useData('ecom/banners', params);
     const data = q.data ?? {};
     const summary = obj(data.summary);
     const list = rows(data.banners);
     const coupons = rows(data.coupons);
+    const targetOptions = obj(data.target_options);
+    const activeTargetList = draft && draft.target_type !== 'none' ? rows(targetOptions[draft.target_type]) : [];
+    const targetFieldLabel: Record<string, string> = {
+        category: 'Select Product Category (optional)',
+        product: 'Select Product (optional)',
+        service_category: 'Select Service Category (optional)',
+        service: 'Select Home Service (optional)',
+        coupon: 'Select Coupon Offer (optional)',
+    };
     const activeStatus = params.status ?? '';
     const activeType = params.banner_type ?? '';
 
@@ -109,6 +123,7 @@ export function BannersPage() {
     });
 
     const openEdit = (row: Row) => {
+        setFormError(null);
         setDraft({
             id: String(row.id ?? ''),
             title: String(row.title ?? ''),
@@ -119,6 +134,7 @@ export function BannersPage() {
             target_id: row.target_id ? String(row.target_id) : '',
             coupon_id: row.coupon_id ? String(row.coupon_id) : '',
             image_url: String(row.image_url ?? ''),
+            existingImage: String(row.image ?? ''),
             order: String(row.order ?? 0),
             valid_until: String(row.valid_until ?? ''),
             is_active: Boolean(row.is_active),
@@ -145,13 +161,13 @@ export function BannersPage() {
                     </p>
                 </div>
                 <div className="toolbar-actions">
-                    <button type="button" className="primary" onClick={() => setDraft(emptyDraft())}>
+                    <button type="button" className="primary" onClick={() => { setFormError(null); setDraft(emptyDraft()); }}>
                         <Plus size={15} /> Add Banner
                     </button>
                 </div>
             </div>
 
-            <div className="cust-kpi-strip" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+            <div className="cust-kpi-strip">
                 {kpiCards.map(card => {
                     const isActive = activeStatus === card.key;
                     return (
@@ -253,10 +269,27 @@ export function BannersPage() {
                                                 <td>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                                         {row.image ? (
-                                                            <img
+                                                            <SafeImage
                                                                 src={String(row.image)}
                                                                 alt={text(row.title)}
                                                                 style={{ width: 52, height: 36, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)' }}
+                                                                fallback={(
+                                                                    <span
+                                                                        style={{
+                                                                            width: 52,
+                                                                            height: 36,
+                                                                            borderRadius: 6,
+                                                                            border: '1px dashed #cbd5e1',
+                                                                            display: 'inline-flex',
+                                                                            alignItems: 'center',
+                                                                            justifyContent: 'center',
+                                                                            color: '#94a3b8',
+                                                                            flexShrink: 0,
+                                                                        }}
+                                                                    >
+                                                                        <ImageIcon size={15} />
+                                                                    </span>
+                                                                )}
                                                             />
                                                         ) : (
                                                             <span
@@ -289,7 +322,14 @@ export function BannersPage() {
                                                 </td>
                                                 <td>{text(row.banner_type_display || row.banner_type)}</td>
                                                 <td>
-                                                    <div>{text(row.target_type)}{row.target_id ? ` #${text(row.target_id)}` : ''}</div>
+                                                    <div>
+                                                        {text(row.target_type)}
+                                                        {row.target_label
+                                                            ? ` — ${text(row.target_label)} (#${text(row.target_id)})`
+                                                            : row.target_id
+                                                              ? ` #${text(row.target_id)}`
+                                                              : ''}
+                                                    </div>
                                                     {row.coupon_code ? <small className="muted">Coupon: {text(row.coupon_code)}</small> : null}
                                                 </td>
                                                 <td>{text(row.order)}</td>
@@ -310,18 +350,40 @@ export function BannersPage() {
                                                         >
                                                             {row.is_active ? 'Deactivate' : 'Activate'}
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            className="btn-delete"
-                                                            disabled={deleteMutation.isPending}
-                                                            onClick={() => {
-                                                                if (window.confirm(`Delete banner "${text(row.title)}"?`)) {
-                                                                    deleteMutation.mutate(String(row.id));
-                                                                }
-                                                            }}
-                                                        >
-                                                            <Trash2 size={13} /> Delete
-                                                        </button>
+                                                        {confirmDeleteId === String(row.id) ? (
+                                                            <span className="confirm-strip" role="group" aria-label="Confirm deletion">
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn-delete btn-delete-confirm"
+                                                                    disabled={deleteMutation.isPending}
+                                                                    onClick={() => {
+                                                                        deleteMutation.mutate(String(row.id), {
+                                                                            onSettled: () => setConfirmDeleteId(null),
+                                                                        });
+                                                                    }}
+                                                                >
+                                                                    <Check size={12} /> {deleteMutation.isPending ? 'Deleting…' : 'Confirm'}
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn-cancel-sm"
+                                                                    disabled={deleteMutation.isPending}
+                                                                    onClick={() => setConfirmDeleteId(null)}
+                                                                    title="Cancel"
+                                                                >
+                                                                    <X size={12} />
+                                                                </button>
+                                                            </span>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                className="btn-delete"
+                                                                disabled={deleteMutation.isPending}
+                                                                onClick={() => setConfirmDeleteId(String(row.id))}
+                                                            >
+                                                                <Trash2 size={13} /> Delete
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>
@@ -349,6 +411,11 @@ export function BannersPage() {
                             className="edit-form"
                             onSubmit={e => {
                                 e.preventDefault();
+                                if (!draft.imageFile && !draft.image_url.trim() && !draft.existingImage) {
+                                    setFormError('Please upload a banner image or provide an image URL.');
+                                    return;
+                                }
+                                setFormError(null);
                                 saveMutation.mutate(draft);
                             }}
                         >
@@ -399,7 +466,10 @@ export function BannersPage() {
                                 </label>
                                 <label>
                                     <span>Target Type</span>
-                                    <select value={draft.target_type} onChange={e => setDraft({ ...draft, target_type: e.target.value })}>
+                                    <select
+                                        value={draft.target_type}
+                                        onChange={e => setDraft({ ...draft, target_type: e.target.value, target_id: '' })}
+                                    >
                                         <option value="none">None</option>
                                         <option value="category">Product Category</option>
                                         <option value="product">Product</option>
@@ -408,16 +478,22 @@ export function BannersPage() {
                                         <option value="coupon">Coupon Offer</option>
                                     </select>
                                 </label>
-                                <label>
-                                    <span>Target ID (optional)</span>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        value={draft.target_id}
-                                        onChange={e => setDraft({ ...draft, target_id: e.target.value })}
-                                        placeholder="Category / Product / Service ID"
-                                    />
-                                </label>
+                                {draft.target_type !== 'none' && (
+                                    <label>
+                                        <span>{targetFieldLabel[draft.target_type] ?? 'Select Target (optional)'}</span>
+                                        <select
+                                            value={draft.target_id}
+                                            onChange={e => setDraft({ ...draft, target_id: e.target.value })}
+                                        >
+                                            <option value="">All / Not specific</option>
+                                            {activeTargetList.map(opt => (
+                                                <option key={String(opt.id)} value={String(opt.id)}>
+                                                    {text(opt.label)} (#{text(opt.id)})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
                                 <label>
                                     <span>Sort Order</span>
                                     <input
@@ -436,19 +512,25 @@ export function BannersPage() {
                                     />
                                 </label>
                                 <label>
-                                    <span>Upload Banner Image</span>
+                                    <span>Upload Banner Image *</span>
                                     <input
                                         type="file"
                                         accept="image/*"
-                                        onChange={e => setDraft({ ...draft, imageFile: e.target.files?.[0] ?? null })}
+                                        onChange={e => {
+                                            setFormError(null);
+                                            setDraft({ ...draft, imageFile: e.target.files?.[0] ?? null });
+                                        }}
                                     />
                                 </label>
                                 <label>
                                     <span>Or Image URL</span>
                                     <input
                                         value={draft.image_url}
-                                        onChange={e => setDraft({ ...draft, image_url: e.target.value })}
-                                        placeholder="https://..."
+                                        onChange={e => {
+                                            setFormError(null);
+                                            setDraft({ ...draft, image_url: e.target.value });
+                                        }}
+                                        placeholder="https://... (required if no file uploaded)"
                                     />
                                 </label>
                                 <label className="checkbox-field">
@@ -461,6 +543,7 @@ export function BannersPage() {
                                 </label>
                             </div>
 
+                            {formError && <p className="small-error">{formError}</p>}
                             {saveMutation.isError && <p className="small-error">{errorText(saveMutation.error)}</p>}
 
                             <div className="form-footer">

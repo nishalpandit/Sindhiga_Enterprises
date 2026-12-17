@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { EyeOff, Package, RefreshCw, Search, Star, Trash2, Wrench, CheckCircle2 } from 'lucide-react';
+import { Check, EyeOff, Package, RefreshCw, Search, Star, Trash2, Wrench, CheckCircle2, X } from 'lucide-react';
 import { obj, rows, text, write, type Row } from '../api';
 import { showToast, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
@@ -20,6 +20,7 @@ export function ReviewsPage() {
     const params = Object.fromEntries(searchParams.entries());
     const [searchText, setSearchText] = useState(params.q ?? '');
     const [lightbox, setLightbox] = useState<{ images: string[]; index: number; title: string } | null>(null);
+    const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
 
     const q = useData('reviews', params);
     const data = q.data ?? {};
@@ -86,7 +87,7 @@ export function ReviewsPage() {
                 </div>
             </div>
 
-            <div className="cust-kpi-strip" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+            <div className="cust-kpi-strip">
                 {kpiCards.map(card => {
                     const isActive = activeKind === card.key;
                     return (
@@ -260,18 +261,41 @@ export function ReviewsPage() {
                                                                     )}
                                                                 </button>
                                                             )}
-                                                            <button
-                                                                type="button"
-                                                                className="btn-delete"
-                                                                disabled={deleteMutation.isPending}
-                                                                onClick={() => {
-                                                                    if (window.confirm(`Delete this ${kind} review?`)) {
-                                                                        deleteMutation.mutate({ kind, id: rid });
-                                                                    }
-                                                                }}
-                                                            >
-                                                                <Trash2 size={13} /> Delete
-                                                            </button>
+                                                            {confirmDeleteKey === `${kind}-${rid}` ? (
+                                                                <span className="confirm-strip" role="group" aria-label="Confirm deletion">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn-delete btn-delete-confirm"
+                                                                        disabled={deleteMutation.isPending}
+                                                                        onClick={() => {
+                                                                            deleteMutation.mutate(
+                                                                                { kind, id: rid },
+                                                                                { onSettled: () => setConfirmDeleteKey(null) },
+                                                                            );
+                                                                        }}
+                                                                    >
+                                                                        <Check size={12} /> {deleteMutation.isPending ? 'Deleting…' : 'Confirm'}
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="btn-cancel-sm"
+                                                                        disabled={deleteMutation.isPending}
+                                                                        onClick={() => setConfirmDeleteKey(null)}
+                                                                        title="Cancel"
+                                                                    >
+                                                                        <X size={12} />
+                                                                    </button>
+                                                                </span>
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn-delete"
+                                                                    disabled={deleteMutation.isPending}
+                                                                    onClick={() => setConfirmDeleteKey(`${kind}-${rid}`)}
+                                                                >
+                                                                    <Trash2 size={13} /> Delete
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     </td>
                                                 </tr>
