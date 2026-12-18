@@ -10,7 +10,7 @@ from django.db.models import Q
 from django.http import Http404
 from django.views.decorators.http import require_safe
 from django.views.static import serve
-from .models import AuthToken, VendorKYC, DeliveryPartnerProfile, SupportFeedbackTicket, SupportTicketMessage
+from .models import AuthToken, VendorKYC, SellerProfile, DeliveryPartnerProfile, SupportFeedbackTicket, SupportTicketMessage
 
 
 def media_user(request):
@@ -45,7 +45,7 @@ def protected_media(request, path, document_root=None):
             raise Http404
         if not user.is_superuser:
             if kyc:
-                own = VendorKYC.objects.filter(vendor=user).filter(Q(id_document_front=path) | Q(id_document_back=path) | Q(business_license=path) | Q(gst_certificate=path)).exists()
+                own = VendorKYC.objects.filter(vendor=user).filter(Q(id_document_front=path) | Q(id_document_back=path) | Q(business_license=path) | Q(gst_certificate=path)).exists() or SellerProfile.objects.filter(user=user).filter(Q(kyc_document_front=path) | Q(kyc_document_back=path) | Q(business_license=path) | Q(gst_certificate=path)).exists()
             elif delivery:
                 own = DeliveryPartnerProfile.objects.filter(user=user).filter(Q(driving_license_doc=path) | Q(id_proof_doc=path)).exists()
             else:

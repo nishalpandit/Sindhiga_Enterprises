@@ -8,6 +8,7 @@ class CustomUser(AbstractUser):
         ('ADMIN', 'Admin'),
         ('SERVICE_PROVIDER', 'Service Provider'),
         ('VENDOR', 'Vendor / Service Provider'),
+        ('SELLER', 'E-Commerce Seller'),
         ('DELIVERY_PARTNER', 'Delivery Partner'),
         ('CUSTOMER', 'Customer'),
         ('USER', 'User / Customer'),
@@ -47,6 +48,15 @@ class VendorProfile(models.Model):
     rating = models.DecimalField(max_digits=3, decimal_places=1, default=0.0)
     registered_date = models.DateTimeField(default=timezone.now)
     is_online = models.BooleanField(default=True, help_text="Is vendor currently accepting bookings?")
+    is_service_provider = models.BooleanField(default=True, help_text="Partner offers Home Services")
+    is_ecom_vendor = models.BooleanField(default=False, help_text="Partner sells E-Commerce Products")
+    ecom_commission_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Optional vendor-specific e-commerce commission override %",
+    )
     working_hours = models.JSONField(
         default=dict,
         blank=True,
@@ -816,6 +826,7 @@ class GlobalSettings(models.Model):
     gst_state_code = models.CharField(max_length=10, default='20', help_text="2-digit GST state code (e.g. 20 for Jharkhand)")
     ecom_cgst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=9.00, help_text="E-commerce Central GST % for customer invoices")
     ecom_sgst_percent = models.DecimalField(max_digits=5, decimal_places=2, default=9.00, help_text="E-commerce State GST % for customer invoices")
+    ecom_commission_percent = models.DecimalField(max_digits=5, decimal_places=2, default=10.00, help_text="E-commerce Multi-Vendor Platform Commission %")
     gst_price_inclusive = models.BooleanField(default=True, help_text="Whether listed customer totals are GST-inclusive on customer invoices")
 
     class Meta:
@@ -1296,9 +1307,17 @@ class ProductSubCategory(models.Model):
 class Product(models.Model):
     STATUS_CHOICES = (
         ('active', 'Active / Published'),
+        ('pending_approval', 'Pending Admin Approval'),
+        ('rejected', 'Rejected by Admin'),
         ('draft', 'Draft / Unpublished'),
         ('out_of_stock', 'Out of Stock'),
     )
+    APPROVAL_STATUS_CHOICES = (
+        ('approved', 'Approved'),
+        ('pending', 'Pending Approval'),
+        ('rejected', 'Rejected'),
+    )
+    seller = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='seller_products')
     title = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True, null=True, blank=True)
     category = models.ForeignKey(ProductCategory, on_delete=models.SET_NULL, null=True, blank=True, related_name='products')
@@ -1314,6 +1333,9 @@ class Product(models.Model):
     image = models.ImageField(upload_to='products/', null=True, blank=True)
     image_url = models.CharField(max_length=500, null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    approval_status = models.CharField(max_length=20, choices=APPROVAL_STATUS_CHOICES, default='approved')
+    rejection_reason = models.TextField(blank=True, null=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     rating = models.DecimalField(max_digits=3, decimal_places=1, default=4.8)
     reviews_count = models.IntegerField(default=0)
     is_featured = models.BooleanField(default=False)
@@ -1334,7 +1356,7 @@ class Product(models.Model):
 
     @property
     def in_stock(self):
-        return self.stock_quantity > 0 and self.status == 'active'
+        return self.stock_quantity > 0 and self.status == 'active' and self.approval_status == 'approved'
 
 
 class ProductImage(models.Model):
@@ -1506,8 +1528,132 @@ class ProductOrder(models.Model):
             super().save(update_fields=['delivery_otp'])
 
 
+class SellerProfile(models.Model):
+    KYC_STATUS_CHOICES = (
+        ('not_submitted', 'Not Submitted'),
+        ('pending', 'Pending Verification'),
+        ('approved', 'Verified & Approved'),
+        ('rejected', 'Rejected'),
+    )
+    BUSINESS_TYPE_CHOICES = (
+        ('individual', 'Individual / Sole Proprietor'),
+        ('partnership', 'Partnership'),
+        ('company', 'Private Limited / LLP'),
+    )
+
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, related_name='seller_profile')
+    seller_code = models.CharField(max_length=50, unique=True, null=True, blank=True)
+    store_name = models.CharField(max_length=255)
+    mobile = models.CharField(max_length=20, null=True, blank=True)
+    email = models.EmailField(null=True, blank=True)
+    business_type = models.CharField(max_length=30, choices=BUSINESS_TYPE_CHOICES, default='individual')
+    gstin = models.CharField(max_length=20, blank=True, default='')
+    pan_number = models.CharField(max_length=20, blank=True, default='')
+    address = models.TextField(blank=True, default='')
+    city = models.CharField(max_length=100, blank=True, default='')
+    state = models.CharField(max_length=100, blank=True, default='')
+    pincode = models.CharField(max_length=20, blank=True, default='')
+    description = models.TextField(blank=True, default='')
+    logo = models.ImageField(upload_to='seller_logos/', null=True, blank=True)
+
+    id_type = models.CharField(max_length=50, blank=True, default='')
+    id_number = models.CharField(max_length=50, blank=True, default='')
+    kyc_document_front = models.FileField(upload_to='kyc/seller_docs/', null=True, blank=True)
+    kyc_document_back = models.FileField(upload_to='kyc/seller_docs/', null=True, blank=True)
+    business_license = models.FileField(upload_to='kyc/seller_licenses/', null=True, blank=True)
+    gst_certificate = models.FileField(upload_to='kyc/seller_gst/', null=True, blank=True)
+    kyc_status = models.CharField(max_length=20, choices=KYC_STATUS_CHOICES, default='not_submitted')
+    kyc_admin_notes = models.TextField(blank=True, default='')
+    kyc_submitted_at = models.DateTimeField(null=True, blank=True)
+    kyc_reviewed_at = models.DateTimeField(null=True, blank=True)
+    is_verified = models.BooleanField(default=False)
+
+    bank_account_holder = models.CharField(max_length=150, blank=True, default='')
+    bank_account_number = models.CharField(max_length=60, blank=True, default='')
+    bank_ifsc = models.CharField(max_length=20, blank=True, default='')
+    upi_id = models.CharField(max_length=120, blank=True, default='')
+    commission_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Optional seller-specific commission override %",
+    )
+
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.seller_code:
+            self.seller_code = f"SEL{self.id:03d}"
+            super().save(update_fields=['seller_code'])
+
+    def __str__(self):
+        return f"{self.store_name} ({self.seller_code or self.user.username})"
+
+
+class SellerOrder(models.Model):
+    STATUS_CHOICES = (
+        ('PENDING', 'Pending Confirmation'),
+        ('CONFIRMED', 'Confirmed by Seller'),
+        ('PACKED', 'Packed & Ready for Dispatch'),
+        ('SHIPPED', 'Shipped via Courier'),
+        ('OUT_FOR_DELIVERY', 'Out for Delivery'),
+        ('DELIVERED', 'Delivered'),
+        ('CANCELLED', 'Cancelled'),
+        ('RETURN_REQUESTED', 'Return Requested'),
+        ('RETURNED', 'Returned'),
+    )
+    FULFILLMENT_MODE_CHOICES = (
+        ('third_party', '3rd-Party Courier'),
+        ('self_delivery', 'Seller Self-Delivery'),
+        ('platform_delivery', 'Platform Delivery Partner'),
+    )
+
+    order = models.ForeignKey(ProductOrder, on_delete=models.CASCADE, related_name='sub_orders')
+    seller = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='seller_sub_orders')
+    sub_order_number = models.CharField(max_length=60, unique=True)
+
+    items_subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    coupon_discount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    commission_percent = models.DecimalField(max_digits=5, decimal_places=2, default=10.00)
+    commission_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    net_seller_payout = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    payout_credited = models.BooleanField(default=False)
+
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='PENDING')
+    fulfillment_mode = models.CharField(max_length=25, choices=FULFILLMENT_MODE_CHOICES, default='third_party')
+    courier_name = models.CharField(max_length=120, blank=True, default='')
+    tracking_number = models.CharField(max_length=120, blank=True, default='')
+    tracking_url = models.CharField(max_length=500, blank=True, default='')
+    dispatch_notes = models.TextField(blank=True, default='')
+    delivery_partner = models.ForeignKey(
+        CustomUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_seller_orders',
+    )
+
+    packed_at = models.DateTimeField(null=True, blank=True)
+    shipped_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.sub_order_number} ({self.status})"
+
+
 class OrderItem(models.Model):
     order = models.ForeignKey(ProductOrder, on_delete=models.CASCADE, related_name='items')
+    seller = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='sold_order_items')
+    seller_order = models.ForeignKey(SellerOrder, on_delete=models.CASCADE, null=True, blank=True, related_name='items')
     product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
     product_title = models.CharField(max_length=255)
     product_image = models.CharField(max_length=500, blank=True, null=True)
