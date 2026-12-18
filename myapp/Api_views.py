@@ -31,6 +31,7 @@ from .schedule_services import (
     normalize_schedule,
     schedule_for_profile,
 )
+from .seller_services import parse_vendor_modes, partner_modes_list
 from .customer_services import (
     CUSTOMER_ROLES,
     PROVIDER_ROLES,
@@ -601,6 +602,10 @@ def vendor_signup_api(request):
         user.set_password(password)
         user.save()
 
+        is_sp, is_ev, mode_err = parse_vendor_modes(data, default_service=True, default_ecom=False)
+        if mode_err:
+            return JsonResponse({'status': 'error', 'message': mode_err}, status=400)
+
         vendor_profile = VendorProfile.objects.create(
             user=user,
             company_name=company_name,
@@ -614,6 +619,8 @@ def vendor_signup_api(request):
             id_proof=id_proof,
             about=about,
             image=profile_image,
+            is_service_provider=is_sp,
+            is_ecom_vendor=is_ev,
         )
         if profile_image and vendor_profile.image:
             VendorProfile.objects.filter(pk=vendor_profile.pk).update(profile_image=vendor_profile.image.name)
@@ -670,6 +677,9 @@ def vendor_signup_api(request):
                 'about': vendor_profile.about or '',
                 'image': img_url,
                 'profile_image': img_url,
+                'is_service_provider': vendor_profile.is_service_provider,
+                'is_ecom_vendor': vendor_profile.is_ecom_vendor,
+                'partner_modes': partner_modes_list(vendor_profile),
                 'role': user.role
             }
         }
@@ -1083,12 +1093,17 @@ def unified_otp_login_api(request):
                 )
                 user.set_unusable_password()
                 user.save()
+                is_sp, is_ev, mode_err = parse_vendor_modes(data, default_service=True, default_ecom=False)
+                if mode_err:
+                    return JsonResponse({'status': 'error', 'message': mode_err}, status=400)
                 VendorProfile.objects.create(
                     user=user,
                     company_name=f"Partner {norm_phone[-4:]}",
                     location="Local",
                     vendor_type="vendor",
-                    mobile=mobile
+                    mobile=mobile,
+                    is_service_provider=is_sp,
+                    is_ecom_vendor=is_ev,
                 )
                 UserProfile.objects.get_or_create(user=user, defaults={'phone_number': mobile})
             elif req_role in ['DELIVERY_PARTNER', 'DELIVERY', 'RIDER']:
@@ -1153,8 +1168,28 @@ def unified_otp_login_api(request):
         role = user.role
         redirect_url = '/admin-dashboard' if (role == 'ADMIN' or user.is_superuser) else ('/vendor/dashboard' if role in PROVIDER_ROLES else '/')
         full_name = user.get_full_name() or user.first_name or user.username
-        code = f"VEN{user.vendor_profile.id:03d}" if hasattr(user, 'vendor_profile') else f"USR{user.id:03d}"
+        vp = getattr(user, 'vendor_profile', None)
+        code = f"VEN{vp.id:03d}" if vp else f"USR{user.id:03d}"
         token_key = _get_or_create_auth_token(user)
+
+        user_payload = {
+            'id': code,
+            'user_id': user.id,
+            'name': full_name,
+            'username': user.username,
+            'email': user.email or '',
+            'mobile': mobile,
+            'role': role,
+        }
+        if vp is not None or role in PROVIDER_ROLES:
+            user_payload.update({
+                'vendor_id': vp.id if vp else None,
+                'vendor_code': (vp.vendor_code or code) if vp else code,
+                'company_name': (vp.company_name or '') if vp else '',
+                'is_service_provider': bool(getattr(vp, 'is_service_provider', True)) if vp else True,
+                'is_ecom_vendor': bool(getattr(vp, 'is_ecom_vendor', False)) if vp else False,
+                'partner_modes': partner_modes_list(vp),
+            })
 
         resp = {
             'status': 'success',
@@ -1163,15 +1198,7 @@ def unified_otp_login_api(request):
             'token': token_key,
             'token_type': 'Bearer',
             'is_verified': is_verified,
-            'user': {
-                'id': code,
-                'user_id': user.id,
-                'name': full_name,
-                'username': user.username,
-                'email': user.email or 'â€”',
-                'mobile': mobile,
-                'role': role
-            }
+            'user': user_payload,
         }
         if kyc_status is not None:
             resp['kyc_status'] = kyc_status
@@ -1225,8 +1252,8 @@ def check_phone_api(request):
         if not user:
             # Fallback check in CustomUser if username matches phone
             user = User.objects.filter(
-                Q(username__iexact=mobile) | 
-                Q(username__iexact=f"usr_{norm_phone}") | 
+                Q(username__iexact=mobile) |
+                Q(username__iexact=f"usr_{norm_phone}") |
                 Q(username__iexact=f"ven_{norm_phone}")
             ).first()
 
@@ -1673,6 +1700,10 @@ def vendor_otp_signup_api(request):
             user.set_unusable_password()
         user.save()
 
+        is_sp, is_ev, mode_err = parse_vendor_modes(data, default_service=True, default_ecom=False)
+        if mode_err:
+            return JsonResponse({'status': 'error', 'message': mode_err}, status=400)
+
         vendor_profile = VendorProfile.objects.create(
             user=user,
             company_name=company_name,
@@ -1686,6 +1717,8 @@ def vendor_otp_signup_api(request):
             id_proof=id_proof,
             about=about,
             image=profile_image,
+            is_service_provider=is_sp,
+            is_ecom_vendor=is_ev,
         )
         if profile_image and vendor_profile.image:
             VendorProfile.objects.filter(pk=vendor_profile.pk).update(profile_image=vendor_profile.image.name)
@@ -1747,6 +1780,9 @@ def vendor_otp_signup_api(request):
                 'about': vendor_profile.about or '',
                 'image': img_url,
                 'profile_image': img_url,
+                'is_service_provider': vendor_profile.is_service_provider,
+                'is_ecom_vendor': vendor_profile.is_ecom_vendor,
+                'partner_modes': partner_modes_list(vendor_profile),
                 'role': user.role
             }
         }
@@ -2897,6 +2933,9 @@ def _serialize_vendor_profile_data(user, request=None):
         'kyc_status': kyc_status,
         'registered_date': vp.registered_date.strftime("%Y-%m-%d %H:%M:%S") if vp.registered_date else '',
         'is_online': vp.is_online,
+        'is_service_provider': vp.is_service_provider,
+        'is_ecom_vendor': vp.is_ecom_vendor,
+        'partner_modes': partner_modes_list(vp),
         'role': user.role
     }
 
@@ -2962,7 +3001,14 @@ def _handle_vendor_profile_update(request, user, vp):
     if 'employee_details' in data:
         vp.employee_details = (data.get('employee_details') or '').strip()
 
-    # 9. Update Experience
+    # 9. Update Experience & Partner Capability Modes
+    if any(k in data for k in ('is_service_provider', 'is_ecom_vendor', 'partner_mode', 'vendor_mode', 'account_mode', 'role_option')):
+        is_sp, is_ev, mode_err = parse_vendor_modes(data, default_service=vp.is_service_provider, default_ecom=vp.is_ecom_vendor)
+        if mode_err:
+            return JsonResponse({'status': 'error', 'message': mode_err}, status=400)
+        vp.is_service_provider = is_sp
+        vp.is_ecom_vendor = is_ev
+
     if 'experience' in data:
         try:
             vp.experience = int(data.get('experience') or 0)

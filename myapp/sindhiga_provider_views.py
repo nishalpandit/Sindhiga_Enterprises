@@ -11,6 +11,7 @@ from .models import (
     ServiceBooking, VendorWallet, WalletTransaction
 )
 from .sindhiga_ecommerce_views import _auth_user, _get_payload
+from .seller_services import parse_vendor_modes, partner_modes_list
 from .customer_services import (
     MAX_SERVICE_RADIUS_KM,
     PROVIDER_ROLES,
@@ -72,6 +73,13 @@ def provider_profile_api(request):
             profile.latitude = Decimal(str(round(lat_f, 6))) if lat_f is not None else None
             profile.longitude = Decimal(str(round(lng_f, 6))) if lng_f is not None else None
 
+        if any(k in data for k in ('is_service_provider', 'is_ecom_vendor', 'partner_mode', 'vendor_mode', 'account_mode', 'role_option')):
+            is_sp, is_ev, mode_err = parse_vendor_modes(data, default_service=profile.is_service_provider, default_ecom=profile.is_ecom_vendor)
+            if mode_err:
+                return JsonResponse({'status': 'error', 'message': mode_err}, status=400)
+            profile.is_service_provider = is_sp
+            profile.is_ecom_vendor = is_ev
+
         uploaded_image = request.FILES.get('image') or request.FILES.get('profile_image')
         if uploaded_image:
             profile.image = uploaded_image
@@ -90,6 +98,9 @@ def provider_profile_api(request):
             'latitude': float(profile.latitude) if profile.latitude is not None else None,
             'longitude': float(profile.longitude) if profile.longitude is not None else None,
             'service_radius_km': MAX_SERVICE_RADIUS_KM,
+            'is_service_provider': profile.is_service_provider,
+            'is_ecom_vendor': profile.is_ecom_vendor,
+            'partner_modes': partner_modes_list(profile),
         })
 
     # GET profile
@@ -117,6 +128,9 @@ def provider_profile_api(request):
             'profile_image': img_url,
             'is_verified': kyc_status == 'approved',
             'is_available': profile.is_online,
+            'is_service_provider': profile.is_service_provider,
+            'is_ecom_vendor': profile.is_ecom_vendor,
+            'partner_modes': partner_modes_list(profile),
             'kyc_status': kyc_status,
             'rating': float(profile.rating) if profile.rating else 4.8,
             'role': u.role,

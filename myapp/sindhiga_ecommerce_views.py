@@ -9,7 +9,12 @@ from django.db.models import Q, Avg, Count, Min, Max
 from .models import (
     CustomUser, AuthToken, CustomerAddress,
     ProductCategory, ProductSubCategory, Product, ProductImage,
-    Cart, Wishlist, Coupon, ProductOrder, OrderItem, ReturnRequest, ProductReview
+    Cart, Wishlist, Coupon, ProductOrder, SellerOrder, OrderItem, ReturnRequest, ProductReview
+)
+from .seller_services import (
+    approved_catalog_q,
+    seller_display_name,
+    split_order_into_seller_orders,
 )
 from .gst_invoice import (
     build_order_gst_invoice,
@@ -94,7 +99,7 @@ def _get_customer_order(order_id, user):
 
 def _serialize_order_items(order, request=None):
     items = []
-    for it in order.items.select_related('product').prefetch_related('product__gallery_images').all():
+    for it in order.items.select_related('product', 'seller', 'seller__seller_profile', 'seller_order').prefetch_related('product__gallery_images').all():
         imgs = get_order_item_images(it, request=request)
         items.append({
             'id': it.id,
@@ -102,11 +107,40 @@ def _serialize_order_items(order, request=None):
             'product_title': it.product_title,
             'product_image': imgs[0] if imgs else '',
             'product_images': imgs,
+            'seller_id': it.seller_id,
+            'seller_name': seller_display_name(it.seller),
+            'sub_order_number': it.seller_order.sub_order_number if it.seller_order_id else None,
             'unit_price': float(it.unit_price),
             'quantity': it.quantity,
             'total_price': float(it.total_price),
         })
     return items
+
+
+def _serialize_sub_orders(order, items):
+    items_by_sub = {}
+    for it in items:
+        key = it.get('sub_order_number') or ''
+        items_by_sub.setdefault(key, []).append(it)
+    out = []
+    for sub in order.sub_orders.select_related('seller', 'seller__vendor_profile', 'delivery_partner').order_by('id'):
+        out.append({
+            'sub_order_id': sub.id,
+            'sub_order_number': sub.sub_order_number,
+            'seller_id': sub.seller_id,
+            'seller_name': seller_display_name(sub.seller),
+            'status': sub.status,
+            'status_display': sub.get_status_display(),
+            'fulfillment_mode': sub.fulfillment_mode,
+            'courier_name': sub.courier_name,
+            'tracking_number': sub.tracking_number,
+            'tracking_url': sub.tracking_url,
+            'dispatch_notes': sub.dispatch_notes,
+            'items_subtotal': float(sub.items_subtotal),
+            'coupon_discount': float(sub.coupon_discount),
+            'items': items_by_sub.get(sub.sub_order_number, []),
+        })
+    return out
 
 
 def _order_timeline(order):
@@ -184,13 +218,17 @@ def _serialize_order_detail(order, request=None):
         'payment_status': order.payment_status,
         'transaction_id': order.transaction_id or '',
         'items': items,
+        'sub_orders': _serialize_sub_orders(order, items),
         'delivery_partner': partner_info,
         'delivery_assignment_status': order.delivery_assignment_status,
         'timeline': _order_timeline(order),
         'return_request': return_summary,
         'gst_summary': compact_gst_summary(order_invoice),
         'invoice_available': True,
-        'can_cancel': order.order_status in ('PENDING', 'CONFIRMED'),
+        'can_cancel': (
+            order.order_status in ('PENDING', 'CONFIRMED')
+            and not order.sub_orders.filter(status__in=('PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED')).exists()
+        ),
         'can_return': order.order_status == 'DELIVERED',
         'can_confirm_payment': order.payment_method == 'ONLINE' and order.payment_status == 'PENDING' and order.order_status != 'CANCELLED',
         'created_at': order.created_at.strftime('%Y-%m-%d %H:%M'),
@@ -245,7 +283,9 @@ def products_list_api(request):
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
 
-    qs = Product.objects.filter(status__in=['active', 'out_of_stock']).select_related('category', 'subcategory')
+    qs = Product.objects.filter(
+        status__in=['active', 'out_of_stock']
+    ).filter(approved_catalog_q()).select_related('category', 'subcategory', 'seller', 'seller__seller_profile')
 
     cat_id = request.GET.get('category_id')
     if cat_id:
@@ -306,9 +346,9 @@ def products_list_api(request):
         qs = qs.order_by('-created_at', '-id')
 
     brands = sorted(
-        {b for b in Product.objects.filter(status__in=['active', 'out_of_stock']).exclude(brand__isnull=True).exclude(brand='').values_list('brand', flat=True)}
+        {b for b in Product.objects.filter(status__in=['active', 'out_of_stock']).filter(approved_catalog_q()).exclude(brand__isnull=True).exclude(brand='').values_list('brand', flat=True)}
     )
-    price_agg = Product.objects.filter(status__in=['active', 'out_of_stock']).aggregate(
+    price_agg = Product.objects.filter(status__in=['active', 'out_of_stock']).filter(approved_catalog_q()).aggregate(
         min_price=Min('sale_price'),
         max_price=Max('sale_price'),
     )
@@ -322,6 +362,8 @@ def products_list_api(request):
             'id': p.id,
             'title': p.title,
             'brand': p.brand or '',
+            'seller_id': p.seller_id,
+            'seller_name': seller_display_name(p.seller),
             'category_id': p.category_id,
             'category_name': p.category.name if p.category else '',
             'subcategory_id': p.subcategory_id,
@@ -357,7 +399,12 @@ def product_detail_api(request, product_id):
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
 
-    p = Product.objects.filter(id=product_id).exclude(status='draft').select_related('category', 'subcategory').first()
+    p = (
+        Product.objects.filter(id=product_id, status__in=['active', 'out_of_stock'])
+        .filter(approved_catalog_q())
+        .select_related('category', 'subcategory', 'seller', 'seller__seller_profile')
+        .first()
+    )
     if not p:
         return JsonResponse({'status': 'error', 'message': 'Product not found'}, status=404)
 
@@ -390,7 +437,7 @@ def product_detail_api(request, product_id):
         else False
     )
 
-    related_qs = Product.objects.filter(subcategory=p.subcategory, status='active').exclude(id=p.id)[:4]
+    related_qs = Product.objects.filter(subcategory=p.subcategory, status='active').filter(approved_catalog_q()).exclude(id=p.id)[:4]
     related = []
     for rel in related_qs:
         related.append({
@@ -409,6 +456,8 @@ def product_detail_api(request, product_id):
             'id': p.id,
             'title': p.title,
             'brand': p.brand or '',
+            'seller_id': p.seller_id,
+            'seller_name': seller_display_name(p.seller),
             'category_id': p.category_id,
             'category_name': p.category.name if p.category else '',
             'subcategory_id': p.subcategory_id,
@@ -499,9 +548,8 @@ def cart_add_api(request):
     if not product_id or quantity is None or quantity <= 0:
         return JsonResponse({'status': 'error', 'message': 'Valid product_id and positive integer quantity required'}, status=400)
 
-    try:
-        product = Product.objects.get(id=product_id, status='active')
-    except Product.DoesNotExist:
+    product = Product.objects.filter(id=product_id, status='active').filter(approved_catalog_q()).first()
+    if not product:
         return JsonResponse({'status': 'error', 'message': 'Product not found or unavailable'}, status=404)
 
     if product.stock_quantity < quantity:
@@ -832,7 +880,7 @@ def checkout_order_api(request):
     subtotal = Decimal('0.00')
     for item in cart_items:
         p = locked_products.get(item.product_id)
-        if not p or p.status == 'draft':
+        if not p or p.status != 'active' or p.approval_status != 'approved' or (p.seller_id and not p.seller.is_active):
             return JsonResponse({'status': 'error', 'message': f"Product '{item.product.title}' is unavailable."}, status=400)
         if item.quantity > p.stock_quantity:
             return JsonResponse({
@@ -910,11 +958,13 @@ def checkout_order_api(request):
         order.confirmed_at = timezone.now()
         order.save(update_fields=['payment_status', 'transaction_id', 'order_status', 'confirmed_at'])
 
+    item_product_pairs = []
     for item in cart_items:
         p = locked_products[item.product_id]
         img = abs_media_url(request, p.image, p.image_url)
-        OrderItem.objects.create(
+        oi = OrderItem.objects.create(
             order=order,
+            seller=p.seller,
             product=p,
             product_title=p.title,
             product_image=img,
@@ -922,10 +972,13 @@ def checkout_order_api(request):
             quantity=item.quantity,
             total_price=p.sale_price * item.quantity,
         )
+        item_product_pairs.append((oi, p))
         p.stock_quantity -= item.quantity
         if p.stock_quantity <= 0:
             p.status = 'out_of_stock'
         p.save(update_fields=['stock_quantity', 'status'])
+
+    split_order_into_seller_orders(order, item_product_pairs, coupon_discount=coupon_discount)
 
     Cart.objects.filter(user=user).delete()
 
@@ -1009,6 +1062,7 @@ def order_payment_confirm_api(request, order_id):
         order.order_status = 'CONFIRMED'
         order.confirmed_at = timezone.now()
     order.save(update_fields=['payment_method', 'payment_status', 'transaction_id', 'order_status', 'confirmed_at'])
+    order.sub_orders.filter(status='PENDING').update(status='CONFIRMED')
 
     notify_customer(
         user=user,
@@ -1140,7 +1194,7 @@ def order_cancel_api(request, order_id):
         return JsonResponse({'status': 'error', 'message': 'Order not found'}, status=404)
     order = ProductOrder.objects.select_for_update().get(id=order.id)
 
-    if order.order_status not in ['PENDING', 'CONFIRMED']:
+    if order.order_status not in ['PENDING', 'CONFIRMED'] or order.sub_orders.filter(status__in=('PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED')).exists():
         return JsonResponse({'status': 'error', 'message': f'Cannot cancel order in {order.order_status} stage.'}, status=400)
 
     data = _get_payload(request)
@@ -1165,6 +1219,7 @@ def order_cancel_api(request, order_id):
         refunded = True
 
     order.save(update_fields=update_fields)
+    order.sub_orders.exclude(status='CANCELLED').update(status='CANCELLED', cancelled_at=timezone.now())
 
     # Restore inventory stock atomically
     order_items = list(order.items.all())

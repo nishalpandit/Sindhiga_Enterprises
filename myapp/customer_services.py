@@ -12,6 +12,16 @@ from .models import (
 
 CUSTOMER_ROLES = ('USER', 'CUSTOMER')
 PROVIDER_ROLES = ('SERVICE_PROVIDER', 'VENDOR')
+SELLER_ROLES = ('SELLER', 'ECOM_SELLER', 'ECOMMERCE_SELLER')
+
+
+def is_seller_role(user):
+    """Return True if user is an active e-commerce seller (or superuser)."""
+    return bool(
+        user
+        and user.is_active
+        and (getattr(user, 'role', None) in SELLER_ROLES or user.is_superuser)
+    )
 
 
 def is_customer_role(user):
