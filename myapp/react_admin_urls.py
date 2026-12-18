@@ -20,6 +20,10 @@ from .react_admin_api import (
     portal_ecom_order_unassign,
     portal_service_booking_unassign,
     portal_service_booking_reschedule,
+    portal_ecom_product_approve,
+    portal_ecom_product_reject,
+    portal_provider_modes,
+    portal_ecom_suborder_dispatch,
 )
 
 urlpatterns = [
@@ -43,7 +47,10 @@ urlpatterns = [
     path('ecom/products/create/', endpoint(legacy.super_admin_ecom_product_create, 'super_admin_ecom_product_create')),
     path('ecom/products/<int:product_id>/edit/', endpoint(legacy.super_admin_ecom_product_edit, 'super_admin_ecom_product_edit')),
     path('ecom/products/<int:product_id>/stock/', endpoint(legacy.super_admin_ecom_product_stock, 'super_admin_ecom_product_stock')),
+    path('ecom/products/<int:product_id>/approve/', portal_ecom_product_approve),
+    path('ecom/products/<int:product_id>/reject/', portal_ecom_product_reject),
     path('ecom/products/<int:product_id>/delete/', endpoint(legacy.super_admin_ecom_product_delete, 'super_admin_ecom_product_delete')),
+    path('ecom/sub-orders/<int:sub_order_id>/dispatch/', portal_ecom_suborder_dispatch),
     path('ecom/orders/', endpoint(legacy.super_admin_ecom_orders, 'super_admin_ecom_orders')),
     path('ecom/orders/<int:order_id>/', endpoint(legacy.super_admin_ecom_order_detail, 'super_admin_ecom_order_detail')),
     path('ecom/orders/<int:order_id>/pack/', endpoint(legacy.super_admin_ecom_order_pack, 'super_admin_ecom_order_pack')),
@@ -69,6 +76,7 @@ urlpatterns = [
     path('services/providers/', endpoint(legacy.super_admin_service_providers, 'super_admin_service_providers')),
     path('services/providers/<int:user_id>/verify/', endpoint(legacy.super_admin_service_provider_verify, 'super_admin_service_provider_verify')),
     path('services/providers/<int:user_id>/toggle/', endpoint(legacy.super_admin_service_provider_toggle, 'super_admin_service_provider_toggle')),
+    path('services/providers/<int:user_id>/modes/', portal_provider_modes),
     path('services/bookings/', endpoint(legacy.super_admin_service_bookings, 'super_admin_service_bookings')),
     path('services/bookings/<int:booking_id>/', endpoint(legacy.super_admin_service_booking_detail, 'super_admin_service_booking_detail')),
     path('services/bookings/<int:booking_id>/assign/', endpoint(legacy.super_admin_service_booking_assign, 'super_admin_service_booking_assign')),

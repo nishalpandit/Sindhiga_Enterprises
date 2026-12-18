@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     LayoutDashboard, Users, Boxes, Package, ShoppingBag, Ticket, RotateCcw,
     Wrench, CalendarDays, Clock, Truck, ClipboardList, MapPin, Wallet,
-    Percent, Landmark, ChartNoAxesCombined, LogOut, Menu, X, LifeBuoy, Megaphone, Star,
+    Percent, Landmark, ChartNoAxesCombined, LogOut, Menu, X, LifeBuoy, Megaphone, Star, Store,
 } from 'lucide-react';
 import logo from '../assets/logo.png';
 import { errorText, logout, session } from '../api';
@@ -35,6 +35,7 @@ const icons: Record<string, typeof LayoutDashboard> = {
     support: LifeBuoy,
     banners: Megaphone,
     reviews: Star,
+    store: Store,
 };
 
 export function Layout() {

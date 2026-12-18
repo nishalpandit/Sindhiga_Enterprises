@@ -39,6 +39,7 @@ export default function App() {
                 <Route path="support" element={<SupportFeedbackPage />} />
                 <Route path="reviews" element={<ReviewsPage />} />
                 <Route path="ecom/orders" element={<OrdersPage />} />
+                <Route path="ecom/sellers" element={<Navigate to={href('services/providers')} replace />} />
                 <Route path="ecom/banners" element={<BannersPage />} />
                 <Route path="ecom/returns" element={<ReturnsPage />} />
                 <Route path="services/catalog" element={<ServiceCatalogPage />} />

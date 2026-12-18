@@ -576,7 +576,7 @@ def super_admin_ecom_products(request):
     status_filter = request.GET.get('status', '').strip()
 
     products_qs = (
-        Product.objects.select_related('category', 'subcategory')
+        Product.objects.select_related('category', 'subcategory', 'seller', 'seller__seller_profile')
         .prefetch_related('gallery_images')
         .order_by('-created_at')
     )
@@ -585,10 +585,16 @@ def super_admin_ecom_products(request):
         products_qs = products_qs.filter(
             Q(title__icontains=q) |
             Q(sku__icontains=q) |
-            Q(brand__icontains=q)
+            Q(brand__icontains=q) |
+            Q(seller__seller_profile__store_name__icontains=q)
         )
     if cat_id:
         products_qs = products_qs.filter(category_id=cat_id)
+    seller_filter = request.GET.get('seller', '').strip()
+    if seller_filter == 'platform':
+        products_qs = products_qs.filter(seller__isnull=True)
+    elif seller_filter.isdigit():
+        products_qs = products_qs.filter(seller_id=int(seller_filter))
 
     if stock_status == 'out':
         products_qs = products_qs.filter(stock_quantity__lte=0)
@@ -597,12 +603,14 @@ def super_admin_ecom_products(request):
     elif stock_status == 'in_stock':
         products_qs = products_qs.filter(stock_quantity__gt=10)
 
-    if status_filter in ('active', 'draft', 'out_of_stock'):
+    if status_filter in ('active', 'pending_approval', 'rejected', 'draft', 'out_of_stock'):
         products_qs = products_qs.filter(status=status_filter)
 
     inventory_summary = Product.objects.aggregate(
         total=Count('id'),
         active=Count('id', filter=Q(status='active')),
+        pending_approval=Count('id', filter=Q(approval_status='pending')),
+        rejected=Count('id', filter=Q(approval_status='rejected')),
         draft=Count('id', filter=Q(status='draft')),
         in_stock=Count('id', filter=Q(stock_quantity__gt=10)),
         low_stock=Count('id', filter=Q(stock_quantity__gt=0, stock_quantity__lte=10)),
@@ -628,24 +636,8 @@ def super_admin_ecom_products(request):
 
 
 def _generate_product_sku(title: str, brand: str, category=None) -> str:
-    """Generate a concise uppercase AAA-BBB-XXX SKU matching catalog conventions."""
-    import re
-    source_brand = (brand or '').strip()
-    if not source_brand or source_brand.lower() == 'elec mart':
-        source_brand = (title or '').strip()
-    brand_letters = re.sub(r'[^A-Za-z]', '', source_brand).upper()
-    brand_code = (brand_letters[:3] or 'ELM').ljust(3, 'X')
-
-    cat_source = getattr(category, 'name', '') if category else ''
-    cat_letters = re.sub(r'[^A-Za-z]', '', cat_source or title or '').upper()
-    cat_code = (cat_letters[:3] or 'PRD').ljust(3, 'X')
-
-    for _ in range(25):
-        suffix = secrets.token_hex(2).upper()[:3]
-        candidate = f"{brand_code}-{cat_code}-{suffix}"
-        if not Product.objects.filter(sku__iexact=candidate).exists():
-            return candidate
-    return f"{brand_code}-{cat_code}-{secrets.token_hex(3).upper()}"
+    from .seller_services import generate_product_sku
+    return generate_product_sku(title, brand, category)
 
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
@@ -674,11 +666,15 @@ def super_admin_ecom_product_create(request):
             status = 'active' if request.POST.get('is_available') == 'on' else 'draft'
         image = request.FILES.get('main_image') or request.FILES.get('image')
 
+        raw_seller = (request.POST.get('seller_id') or request.POST.get('seller') or '').strip()
+        seller_obj = CustomUser.objects.filter(pk=int(raw_seller), role='SELLER').first() if raw_seller.isdigit() else None
+
         prod = Product.objects.create(
+            seller=seller_obj,
             title=title, category=category, subcategory=subcategory,
             sale_price=sale_price, mrp_price=mrp_price,
             stock_quantity=stock_quantity, sku=sku, brand=brand, unit=unit,
-            description=description, status=status, is_featured=is_featured,
+            description=description, status=status, approval_status='approved', is_featured=is_featured,
             image=image, image_url=image_url,
         )
         for idx, gal_file in enumerate(request.FILES.getlist('gallery_images')):
@@ -719,9 +715,16 @@ def super_admin_ecom_product_edit(request, product_id):
             prod.image_url = (request.POST.get('image_url') or '').strip() or None
         if 'is_featured' in request.POST or 'status' in request.POST:
             prod.is_featured = request.POST.get('is_featured') in ('on', 'true', '1')
+        if 'seller_id' in request.POST or 'seller' in request.POST:
+            raw_seller = (request.POST.get('seller_id') or request.POST.get('seller') or '').strip()
+            prod.seller = CustomUser.objects.filter(pk=int(raw_seller), role='SELLER').first() if raw_seller.isdigit() else None
         raw_status = (request.POST.get('status') or '').strip()
         if raw_status in ('active', 'draft', 'out_of_stock'):
             prod.status = raw_status
+            prod.approval_status = 'approved'
+        elif raw_status in ('pending_approval', 'rejected'):
+            prod.status = raw_status
+            prod.approval_status = 'pending' if raw_status == 'pending_approval' else 'rejected'
         else:
             prod.status = 'active' if request.POST.get('is_available') == 'on' else ('out_of_stock' if prod.status == 'out_of_stock' else 'draft')
         if request.POST.get('remove_main_image') in ('1', 'true', 'on') and not request.FILES.get('main_image'):
@@ -901,6 +904,7 @@ def super_admin_ecom_order_pack(request, order_id):
     order.order_status = 'PACKED'
     order.packed_at = timezone.now()
     order.save()
+    order.sub_orders.filter(status__in=('PENDING', 'CONFIRMED')).update(status='PACKED', packed_at=order.packed_at)
     messages.success(request, f"Order #{order.order_number} marked as PACKED.")
     return redirect('super_admin_ecom_order_detail', order_id=order.id)
 
@@ -939,6 +943,7 @@ def super_admin_ecom_order_cancel(request, order_id):
                 order.payment_status = 'REFUNDED'
                 refunded = True
             order.save()
+            order.sub_orders.exclude(status='CANCELLED').update(status='CANCELLED', cancelled_at=timezone.now())
         notify_customer(
             user=order.customer,
             title=f"Order Cancelled: {order.order_number}",
@@ -1526,6 +1531,14 @@ def super_admin_service_providers(request):
         'rejected': all_providers.filter(kyc_document__status='rejected').count(),
         'not_submitted': all_providers.filter(kyc_document__isnull=True).count(),
         'online': all_providers.filter(is_active=True, vendor_profile__is_online=True).count(),
+        'service_providers': all_providers.filter(
+            Q(vendor_profile__isnull=True) | Q(vendor_profile__is_service_provider=True)
+        ).count(),
+        'ecom_vendors': all_providers.filter(vendor_profile__is_ecom_vendor=True).count(),
+        'both_modes': all_providers.filter(
+            vendor_profile__is_service_provider=True,
+            vendor_profile__is_ecom_vendor=True,
+        ).count(),
     }
 
     providers_qs = (
@@ -1534,6 +1547,8 @@ def super_admin_service_providers(request):
         .annotate(
             bookings_count=Count('vendor_bookings', distinct=True),
             services_count=Count('vendor_services', distinct=True),
+            products_count=Count('seller_products', distinct=True),
+            ecom_orders_count=Count('seller_sub_orders', distinct=True),
         )
         .order_by('-date_joined')
     )
@@ -1562,6 +1577,17 @@ def super_admin_service_providers(request):
         providers_qs = providers_qs.filter(kyc_document__status='rejected')
     elif status_filter == 'not_submitted':
         providers_qs = providers_qs.filter(kyc_document__isnull=True)
+    elif status_filter == 'service_provider':
+        providers_qs = providers_qs.filter(
+            Q(vendor_profile__isnull=True) | Q(vendor_profile__is_service_provider=True)
+        )
+    elif status_filter == 'ecom_vendor':
+        providers_qs = providers_qs.filter(vendor_profile__is_ecom_vendor=True)
+    elif status_filter == 'both':
+        providers_qs = providers_qs.filter(
+            vendor_profile__is_service_provider=True,
+            vendor_profile__is_ecom_vendor=True,
+        )
 
     if request.GET.get('export') == 'csv':
         resp = HttpResponse(content_type='text/csv')
@@ -1756,7 +1782,11 @@ def super_admin_service_bookings(request):
     page_number = request.GET.get('page')
     bookings = paginator.get_page(page_number)
 
-    available_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).select_related('vendor_profile')
+    available_providers = (
+        CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True)
+        .filter(Q(vendor_profile__isnull=True) | Q(vendor_profile__is_service_provider=True))
+        .select_related('vendor_profile')
+    )
 
     return render(request, 'superadmin/service_bookings.html', {
         'bookings': bookings,
@@ -1781,7 +1811,11 @@ def super_admin_service_booking_detail(request, booking_id):
         ),
         pk=booking_id,
     )
-    available_providers = CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True).select_related('vendor_profile')
+    available_providers = (
+        CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True)
+        .filter(Q(vendor_profile__isnull=True) | Q(vendor_profile__is_service_provider=True))
+        .select_related('vendor_profile')
+    )
     available_time_slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'id')
     return render(request, 'superadmin/service_booking_detail.html', {
         'booking': booking,
@@ -2219,6 +2253,8 @@ def super_admin_commissions(request):
                 settings_obj.ecom_cgst_percent = Decimal(request.POST.get('ecom_cgst_percent') or 0)
             if 'ecom_sgst_percent' in request.POST:
                 settings_obj.ecom_sgst_percent = Decimal(request.POST.get('ecom_sgst_percent') or 0)
+            if 'ecom_commission_percent' in request.POST:
+                settings_obj.ecom_commission_percent = Decimal(request.POST.get('ecom_commission_percent') or 0)
             if 'gst_price_inclusive' in request.POST:
                 raw_inc = (request.POST.get('gst_price_inclusive') or '').strip().lower()
                 settings_obj.gst_price_inclusive = raw_inc in ('true', '1', 'yes', 'on')

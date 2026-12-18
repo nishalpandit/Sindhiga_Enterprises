@@ -24,6 +24,7 @@ type FormState = {
     gst_state_code: string;
     ecom_cgst_percent: string;
     ecom_sgst_percent: string;
+    ecom_commission_percent: string;
     gst_price_inclusive: string;
 };
 
@@ -45,6 +46,7 @@ const EMPTY_FORM: FormState = {
     gst_state_code: '20',
     ecom_cgst_percent: '9.00',
     ecom_sgst_percent: '9.00',
+    ecom_commission_percent: '10.00',
     gst_price_inclusive: 'true',
 };
 
@@ -55,6 +57,7 @@ export function Commissions() {
     const s = obj(data.settings_obj);
     const summary = obj(data.summary);
     const earnings = rows(data.provider_earnings);
+    const sellerEarnings = rows(data.seller_earnings);
 
     const [form, setForm] = useState<FormState>(EMPTY_FORM);
 
@@ -78,6 +81,7 @@ export function Commissions() {
             gst_state_code: String(s.gst_state_code ?? '20'),
             ecom_cgst_percent: String(s.ecom_cgst_percent ?? '9.00'),
             ecom_sgst_percent: String(s.ecom_sgst_percent ?? '9.00'),
+            ecom_commission_percent: String(s.ecom_commission_percent ?? s.platform_commission_percent ?? '10.00'),
             gst_price_inclusive: String(s.gst_price_inclusive ?? true),
         });
     }, [q.data]);
@@ -185,8 +189,11 @@ export function Commissions() {
                             min="0"
                             max="100"
                             required
-                            value={form.platform_commission_percent}
-                            onChange={e => setField('platform_commission_percent', e.target.value)}
+                            value={form.ecom_commission_percent}
+                            onChange={e => {
+                                setField('ecom_commission_percent', e.target.value);
+                                setField('platform_commission_percent', e.target.value);
+                            }}
                         />
                     </label>
                     <label>
@@ -305,6 +312,27 @@ export function Commissions() {
                         { key: 'commission_cut', label: 'Commission cut', kind: 'money' },
                         { key: 'tax_amount', label: 'GST / Tax', kind: 'money' },
                         { key: 'net_earnings', label: 'Net provider earnings', kind: 'money' },
+                    ]}
+                />
+            </section>
+
+            <section className="panel">
+                <div className="panel-toolbar compact">
+                    <div className="toolbar-meta">
+                        <strong>E-Commerce Seller Earnings Breakdown</strong>
+                        <span className="count-pill">{sellerEarnings.length}</span>
+                    </div>
+                </div>
+                <Table
+                    data={sellerEarnings}
+                    empty="No delivered seller sub-orders yet."
+                    columns={[
+                        { key: 'name', label: 'Seller Store' },
+                        { key: 'total_orders', label: 'Sub-orders' },
+                        { key: 'delivered_orders', label: 'Delivered' },
+                        { key: 'gross_amount', label: 'Gross sales', kind: 'money' },
+                        { key: 'commission_cut', label: 'Platform commission', kind: 'money' },
+                        { key: 'net_earnings', label: 'Net seller payout', kind: 'money' },
                     ]}
                 />
             </section>

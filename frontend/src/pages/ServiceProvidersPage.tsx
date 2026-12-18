@@ -66,10 +66,10 @@ export function ServiceProvidersPage() {
             <div className="ord-header">
                 <div>
                     <div className="ret-title-row">
-                        <h2>Service Providers</h2>
-                        <span className="count-pill">{Number(summary.all ?? list.length)} Providers</span>
+                        <h2>Service Providers &amp; E-Commerce Vendors</h2>
+                        <span className="count-pill">{Number(summary.all ?? list.length)} Partners</span>
                     </div>
-                    <p className="muted fine">Review technician accounts, verify KYC documents, and manage activation &amp; online availability.</p>
+                    <p className="muted fine">Review unified partner accounts, assign Service Provider / E-Commerce Vendor modes, verify KYC documents, and manage availability.</p>
                 </div>
                 <div className="toolbar-actions">
                     <a className="secondary" href={exportHref}>
@@ -136,6 +136,9 @@ export function ServiceProvidersPage() {
                     <div className="ord-chip-filters">
                         {[
                             { value: '', label: 'All' },
+                            { value: 'service_provider', label: `Service Providers (${Number(summary.service_providers ?? 0)})` },
+                            { value: 'ecom_vendor', label: `E-Commerce Vendors (${Number(summary.ecom_vendors ?? 0)})` },
+                            { value: 'both', label: `Both (${Number(summary.both_modes ?? 0)})` },
                             { value: 'active', label: 'Active' },
                             { value: 'suspended', label: 'Suspended' },
                             { value: 'not_submitted', label: `Not Submitted (${Number(summary.not_submitted ?? 0)})` },
@@ -207,6 +210,14 @@ export function ServiceProvidersPage() {
                                                             {Boolean(r.company_name) && (
                                                                 <div className="muted fine">{text(r.company_name)}</div>
                                                             )}
+                                                            <div className="product-title-row" style={{ marginTop: 4 }}>
+                                                                {r.is_service_provider !== false && (
+                                                                    <span className="badge info">Service Provider</span>
+                                                                )}
+                                                                {Boolean(r.is_ecom_vendor) && (
+                                                                    <span className="badge ok">E-Com Vendor</span>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </td>
@@ -226,6 +237,11 @@ export function ServiceProvidersPage() {
                                                     <div className="muted fine">
                                                         {Number(r.services_count ?? 0)} services · {Number(r.bookings_count ?? 0)} bookings
                                                     </div>
+                                                    {(Boolean(r.is_ecom_vendor) || Number(r.products_count ?? 0) > 0 || Number(r.ecom_orders_count ?? 0) > 0) && (
+                                                        <div className="muted fine">
+                                                            {Number(r.products_count ?? 0)} products · {Number(r.ecom_orders_count ?? 0)} sub-orders
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td>
                                                     <div className="ord-amt-cell">

@@ -26,7 +26,7 @@ export function Action({ path, label, body, onDone, disabledReason }: {
         },
     });
     const isDel = label === 'Delete';
-    const isWarn = ['Disable', 'Revoke verification', 'Unassign', 'Unassign Partner', 'Cancel Order'].includes(label);
+    const isWarn = ['Disable', 'Revoke verification', 'Unassign', 'Unassign Partner', 'Cancel Order', 'Reject'].includes(label);
     if (isDel && confirming) {
         return (
             <span className="action-wrap">

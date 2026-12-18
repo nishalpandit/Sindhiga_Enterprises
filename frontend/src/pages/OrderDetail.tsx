@@ -43,6 +43,112 @@ const STEP_RANK: Record<string, number> = {
     CANCELLED: 0,
 };
 
+function SubOrderCard({ sub, riders }: { sub: Row; riders: Row[] }) {
+    const qc = useQueryClient();
+    const [mode, setMode] = useState(String(sub.fulfillment_mode ?? 'third_party'));
+    const [courier, setCourier] = useState(String(sub.courier_name ?? ''));
+    const [trackingNo, setTrackingNo] = useState(String(sub.tracking_number ?? ''));
+    const [trackingUrl, setTrackingUrl] = useState(String(sub.tracking_url ?? ''));
+    const [status, setStatus] = useState(String(sub.status ?? 'PENDING'));
+    const [partnerId, setPartnerId] = useState(sub.delivery_partner_id ? String(sub.delivery_partner_id) : '');
+
+    const updateMutation = useMutation({
+        mutationFn: () => {
+            const fd = new FormData();
+            fd.set('fulfillment_mode', mode);
+            fd.set('status', status);
+            fd.set('courier_name', courier.trim());
+            fd.set('tracking_number', trackingNo.trim());
+            fd.set('tracking_url', trackingUrl.trim());
+            if (mode === 'platform_delivery' && partnerId) fd.set('partner_id', partnerId);
+            return write(`ecom/sub-orders/${sub.id}/dispatch/`, fd);
+        },
+        onSuccess: async res => {
+            if (res?.message) showToast(res.message);
+            await qc.invalidateQueries({ queryKey: ['admin'] });
+        },
+    });
+
+    const subItems = rows(sub.items);
+
+    return (
+        <div className="ord-item-row" style={{ gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <code className="code-badge">{text(sub.sub_order_number)}</code>
+                    <strong>{text(sub.seller_name)}</strong>
+                </div>
+                <Value v={sub.status} kind="status" />
+            </div>
+            <div className="muted fine">
+                {subItems.map(it => `${text(it.product_title)} ×${text(it.quantity)}`).join(', ')}
+            </div>
+            <div className="muted fine">
+                Subtotal: <strong>{money(sub.items_subtotal)}</strong> · Commission ({text(sub.commission_percent)}%): <strong>{money(sub.commission_amount)}</strong> · Net Payout: <strong>{money(sub.net_seller_payout)}</strong>
+            </div>
+            <form
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}
+                onSubmit={e => {
+                    e.preventDefault();
+                    updateMutation.mutate();
+                }}
+            >
+                <label>
+                    <span className="field-label">Fulfillment</span>
+                    <select value={mode} onChange={e => setMode(e.target.value)}>
+                        <option value="third_party">3rd-Party Courier</option>
+                        <option value="self_delivery">Seller Self-Delivery</option>
+                        <option value="platform_delivery">Platform Delivery Partner</option>
+                    </select>
+                </label>
+                <label>
+                    <span className="field-label">Sub-Order Status</span>
+                    <select value={status} onChange={e => setStatus(e.target.value)}>
+                        {['PENDING', 'CONFIRMED', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].map(st => (
+                            <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>
+                        ))}
+                    </select>
+                </label>
+                {mode === 'third_party' ? (
+                    <>
+                        <label>
+                            <span className="field-label">Courier Name</span>
+                            <input type="text" placeholder="e.g. Delhivery, BlueDart" value={courier} onChange={e => setCourier(e.target.value)} />
+                        </label>
+                        <label>
+                            <span className="field-label">Tracking #</span>
+                            <input type="text" placeholder="AWB / Tracking number" value={trackingNo} onChange={e => setTrackingNo(e.target.value)} />
+                        </label>
+                        <label style={{ gridColumn: '1 / -1' }}>
+                            <span className="field-label">Tracking URL (optional)</span>
+                            <input type="url" placeholder="https://..." value={trackingUrl} onChange={e => setTrackingUrl(e.target.value)} />
+                        </label>
+                    </>
+                ) : mode === 'platform_delivery' ? (
+                    <label style={{ gridColumn: '1 / -1' }}>
+                        <span className="field-label">Delivery Partner Fallback</span>
+                        <select value={partnerId} onChange={e => setPartnerId(e.target.value)}>
+                            <option value="">Select delivery partner</option>
+                            {riders.map(r => (
+                                <option key={String(r.user_id)} value={String(r.user_id)}>{text(r.name ?? r.username)}</option>
+                            ))}
+                        </select>
+                    </label>
+                ) : null}
+                <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    {trackingUrl ? (
+                        <a className="link-button" href={trackingUrl} target="_blank" rel="noreferrer">Open Tracking Link</a>
+                    ) : <span />}
+                    <button className="btn-inline btn-inline-dirty" disabled={updateMutation.isPending}>
+                        {updateMutation.isPending ? 'Saving…' : 'Update Fulfillment'}
+                    </button>
+                </div>
+                {updateMutation.isError && <span className="small-error" style={{ gridColumn: '1 / -1' }}>{errorText(updateMutation.error)}</span>}
+            </form>
+        </div>
+    );
+}
+
 export function OrderDetail() {
     const { id } = useParams();
     const qc = useQueryClient();
@@ -66,6 +172,7 @@ export function OrderDetail() {
     const data = q.data ?? {};
     const order = obj(data.order);
     const itemRows = rows(data.items);
+    const subOrders = rows(order.sub_orders);
     const riders = rows(data.available_riders);
 
     if (q.isPending) return <Loading />;
@@ -400,6 +507,17 @@ export function OrderDetail() {
                             </div>
                         </div>
                     </section>
+
+                    {subOrders.length > 0 && (
+                        <section className="panel ord-card">
+                            <h3 className="svc-card-title">Seller Sub-Orders &amp; 3rd-Party Fulfillment ({subOrders.length})</h3>
+                            <div className="ord-items-list">
+                                {subOrders.map(sub => (
+                                    <SubOrderCard key={String(sub.id)} sub={sub} riders={riders} />
+                                ))}
+                            </div>
+                        </section>
+                    )}
                 </div>
 
                 {/* Right Column: Cards 4 & 5 */}
@@ -422,7 +540,10 @@ export function OrderDetail() {
                                             />
                                             <div className="ord-item-info">
                                                 <strong>{text(it.product_title)}</strong>
-                                                {Boolean(it.unit) && <span className="muted fine">{text(it.unit)}</span>}
+                                                <span className="muted fine">
+                                                    {Boolean(it.unit) ? text(it.unit) : 'Unit'}
+                                                    {Boolean(it.seller_name) ? ` · Seller: ${text(it.seller_name)}` : ''}
+                                                </span>
                                             </div>
                                         </div>
                                         <div className="ord-item-nums">

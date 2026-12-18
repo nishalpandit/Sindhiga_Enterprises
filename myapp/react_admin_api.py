@@ -10,8 +10,9 @@ from django.contrib.messages import constants as levels
 from django.core.exceptions import ValidationError, ObjectDoesNotExist
 from django.core.paginator import Page, Paginator
 from django.db import transaction, IntegrityError
-from django.db.models import Model, QuerySet
+from django.db.models import Model, Q, QuerySet
 from django.http import JsonResponse, Http404
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.cache import never_cache
@@ -56,9 +57,9 @@ FIELDS={
  'CustomerAddress':'id title address_line_1 address_line_2 city state pincode is_default',
  'ProductCategory':'id name slug description icon_class status product_count',
  'ProductSubCategory':'id category_id name slug status',
- 'Product':'id title category_id subcategory_id brand description specifications mrp_price sale_price discount_percent stock_quantity sku unit status image_url is_featured created_at updated_at',
+ 'Product':'id seller_id title category_id subcategory_id brand description specifications mrp_price sale_price discount_percent stock_quantity sku unit status approval_status rejection_reason reviewed_at image_url is_featured created_at updated_at',
  'ProductOrder':'id order_number customer_name customer_phone delivery_address_text delivery_city delivery_state delivery_pincode items_subtotal coupon_discount delivery_fee total_amount payment_method payment_status transaction_id order_status delivery_assignment_status delivery_notes cancellation_reason created_at confirmed_at packed_at picked_up_at delivered_at updated_at delivery_partner_id',
- 'OrderItem':'id product_title product_image unit_price quantity total_price',
+ 'OrderItem':'id seller_id product_title product_image unit_price quantity total_price',
  'Coupon':'id code discount_type discount_value min_order_amount valid_until is_active usage_count',
  'ReturnRequest':'id order_id reason status refund_amount admin_notes created_at',
  'Category':'id name service_type status service_count',
@@ -67,7 +68,7 @@ FIELDS={
  'ServiceTimeSlot':'id label start_time end_time order is_active',
  'DeliveryPartnerProfile':'id user_id partner_code phone_number vehicle_type vehicle_number city current_status is_verified is_online total_deliveries rating total_earnings',
  'PayoutRequest':'id amount payout_method status requested_at processed_at',
- 'GlobalSettings':'qs_commission_percent platform_commission_percent platform_flat_fee cgst_percent sgst_percent tax_calculation_mode qs_flat_fee qs_cgst_percent qs_sgst_percent qs_tax_mode gst_legal_name gstin gst_address gst_state gst_state_code ecom_cgst_percent ecom_sgst_percent gst_price_inclusive',
+ 'GlobalSettings':'qs_commission_percent platform_commission_percent platform_flat_fee cgst_percent sgst_percent tax_calculation_mode qs_flat_fee qs_cgst_percent qs_sgst_percent qs_tax_mode gst_legal_name gstin gst_address gst_state gst_state_code ecom_cgst_percent ecom_sgst_percent ecom_commission_percent gst_price_inclusive',
 }
 CONTEXT={
  'dashboard':'total_customers total_orders total_service_bookings total_revenue ecom_revenue services_revenue kpi_trends monthly_trend weekly_volume custom_trend start_date end_date category_volume service_fulfillment',
@@ -115,6 +116,9 @@ def _serialize_provider_kyc(obj, vendor):
         img_field = getattr(user_profile, 'profile_image', None)
     img_url = img_field.url if (img_field and getattr(img_field, 'name', '')) else None
     kyc_status = kyc.status if kyc else 'not_submitted'
+    from .seller_services import partner_modes_list
+    is_service_provider = bool(getattr(vendor, 'is_service_provider', True)) if vendor else True
+    is_ecom_vendor = bool(getattr(vendor, 'is_ecom_vendor', False)) if vendor else False
     return {
         'vendor_code': getattr(vendor, 'vendor_code', None) if vendor else None,
         'company_name': getattr(vendor, 'company_name', None) if vendor else None,
@@ -126,6 +130,13 @@ def _serialize_provider_kyc(obj, vendor):
         'rating': float(vendor.rating) if (vendor and getattr(vendor, 'rating', None) is not None) else None,
         'bookings_count': getattr(obj, 'bookings_count', None) if hasattr(obj, 'bookings_count') else obj.vendor_bookings.count(),
         'services_count': getattr(obj, 'services_count', None) if hasattr(obj, 'services_count') else obj.vendor_services.count(),
+        'products_count': int(getattr(obj, 'products_count')) if hasattr(obj, 'products_count') else obj.seller_products.count(),
+        'pending_products_count': obj.seller_products.filter(approval_status='pending').count(),
+        'ecom_orders_count': int(getattr(obj, 'ecom_orders_count')) if hasattr(obj, 'ecom_orders_count') else obj.seller_sub_orders.count(),
+        'is_service_provider': is_service_provider,
+        'is_ecom_vendor': is_ecom_vendor,
+        'partner_modes': partner_modes_list(vendor),
+        'ecom_commission_percent': float(vendor.ecom_commission_percent) if (vendor and vendor.ecom_commission_percent is not None) else None,
         'is_online': bool(getattr(vendor, 'is_online', False)) if vendor else None,
         'image': img_url,
         'profile_image': img_url,
@@ -231,7 +242,34 @@ def serialize(obj):
             result['delivery_partner_rating']=float(dp_profile.rating) if dp_profile and dp_profile.rating is not None else None
             result['items']=serialize(obj.items.all())
             result['gst_invoice']=build_order_gst_invoice(obj)
+            from .seller_services import seller_display_name
+            result['sub_orders']=[
+                {
+                    'id': sub.id,
+                    'sub_order_number': sub.sub_order_number,
+                    'seller_id': sub.seller_id,
+                    'seller_name': seller_display_name(sub.seller),
+                    'status': sub.status,
+                    'fulfillment_mode': sub.fulfillment_mode,
+                    'courier_name': sub.courier_name,
+                    'tracking_number': sub.tracking_number,
+                    'tracking_url': sub.tracking_url,
+                    'dispatch_notes': sub.dispatch_notes,
+                    'delivery_partner_id': sub.delivery_partner_id,
+                    'delivery_partner': name(sub.delivery_partner),
+                    'items_subtotal': float(sub.items_subtotal),
+                    'coupon_discount': float(sub.coupon_discount),
+                    'commission_percent': float(sub.commission_percent),
+                    'commission_amount': float(sub.commission_amount),
+                    'net_seller_payout': float(sub.net_seller_payout),
+                    'payout_credited': sub.payout_credited,
+                    'items': serialize(list(sub.items.all())),
+                }
+                for sub in obj.sub_orders.select_related('seller', 'seller__seller_profile', 'delivery_partner').prefetch_related('items').order_by('id')
+            ]
         if kind=='OrderItem':
+            from .seller_services import seller_display_name
+            result['seller_name']=seller_display_name(obj.seller)
             result['unit']=obj.product.unit if obj.product_id else '1 Unit'
             imgs=[]
             candidates=([obj.product_image] if obj.product_image else [])
@@ -279,6 +317,8 @@ def serialize(obj):
                 items=serialize(obj.order.items.all()),
             )
         if kind=='Product':
+            from .seller_services import seller_display_name
+            result['seller_name']=seller_display_name(obj.seller)
             imgs=[]
             if obj.image: imgs.append(obj.image.url)
             if obj.image_url and obj.image_url not in imgs: imgs.append(obj.image_url)
@@ -366,7 +406,7 @@ def validate_write(request,handler,kwargs):
         if p.get(key):
             v=Decimal(p[key]);
             if not v.is_finite() or v<0 or v>Decimal('99999999.99') or v.as_tuple().exponent < -2: raise ValidationError(f'Invalid {key}.')
-    for key in ('qs_commission_percent','platform_commission_percent','cgst_percent','sgst_percent','qs_cgst_percent','qs_sgst_percent','ecom_cgst_percent','ecom_sgst_percent'):
+    for key in ('qs_commission_percent','platform_commission_percent','cgst_percent','sgst_percent','qs_cgst_percent','qs_sgst_percent','ecom_cgst_percent','ecom_sgst_percent','ecom_commission_percent'):
         if p.get(key):
             v=Decimal(p[key])
             if not v.is_finite() or v<0 or v>100 or v.as_tuple().exponent < -2: raise ValidationError(f'{key.replace(chr(95), chr(32))} must be between 0 and 100.')
@@ -506,7 +546,33 @@ def commission_read():
         total_svc_tax += tax
         total_prov_net += net
 
-    ecom_commission = (ecom_gross * (plat_comm / 100.0)) + (ecom_cnt * plat_flat)
+    ecom_comm_pct = float(settings_obj.ecom_commission_percent if settings_obj.ecom_commission_percent is not None else plat_comm)
+    seller_subs_qs = m.SellerOrder.objects.filter(seller__isnull=False).exclude(status='CANCELLED')
+    seller_comm_total = float(seller_subs_qs.filter(order__payment_status__iexact='paid').aggregate(s=Sum('commission_amount'))['s'] or 0)
+    ecom_commission = seller_comm_total if seller_comm_total > 0 else ((ecom_gross * (ecom_comm_pct / 100.0)) + (ecom_cnt * plat_flat))
+
+    seller_rows = []
+    for row in (
+        m.SellerOrder.objects.filter(seller__isnull=False)
+        .values('seller_id', 'seller__seller_profile__store_name', 'seller__first_name', 'seller__username')
+        .annotate(
+            total_orders=Count('id'),
+            delivered_orders=Count('id', filter=Q(status='DELIVERED')),
+            gross_amount=Sum('items_subtotal', filter=Q(status='DELIVERED')),
+            commission_cut=Sum('commission_amount', filter=Q(status='DELIVERED')),
+            net_earnings=Sum('net_seller_payout', filter=Q(status='DELIVERED')),
+        )
+        .order_by('-gross_amount', '-delivered_orders')
+    ):
+        seller_rows.append({
+            'id': row['seller_id'],
+            'name': row['seller__seller_profile__store_name'] or row['seller__first_name'] or row['seller__username'],
+            'total_orders': int(row['total_orders'] or 0),
+            'delivered_orders': int(row['delivered_orders'] or 0),
+            'gross_amount': round(float(row['gross_amount'] or 0), 2),
+            'commission_cut': round(float(row['commission_cut'] or 0), 2),
+            'net_earnings': round(float(row['net_earnings'] or 0), 2),
+        })
 
     provider_rows = []
     for row in (
@@ -553,6 +619,7 @@ def commission_read():
                 'ecom_commission': round(ecom_commission, 2),
             },
             'provider_earnings': provider_rows,
+            'seller_earnings': seller_rows,
         },
     })
 
@@ -1391,3 +1458,166 @@ def portal_service_booking_reschedule(request, booking_id):
         'status': 'success',
         'message': f'{booking.booking_number} rescheduled to {new_date.isoformat()} ({slot_label}).',
     })
+
+
+@never_cache
+@csrf_protect
+def portal_ecom_product_approve(request, product_id):
+    """Approve a seller-submitted product and publish it to the catalog."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    prod = m.Product.objects.filter(pk=product_id).first()
+    if not prod:
+        return error('Product not found.', 404)
+    prod.approval_status = 'approved'
+    prod.rejection_reason = ''
+    prod.reviewed_at = timezone.now()
+    prod.status = 'active' if prod.stock_quantity > 0 else 'out_of_stock'
+    prod.save(update_fields=['approval_status', 'rejection_reason', 'reviewed_at', 'status', 'updated_at'])
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Product "{prod.title}" approved and published.',
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_ecom_product_reject(request, product_id):
+    """Reject a seller-submitted product with an admin reason."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    prod = m.Product.objects.filter(pk=product_id).first()
+    if not prod:
+        return error('Product not found.', 404)
+    reason = (request.POST.get('reason') or 'Product listing did not meet catalog requirements.').strip()
+    prod.approval_status = 'rejected'
+    prod.status = 'rejected'
+    prod.rejection_reason = reason
+    prod.reviewed_at = timezone.now()
+    prod.save(update_fields=['approval_status', 'status', 'rejection_reason', 'reviewed_at', 'updated_at'])
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Product "{prod.title}" rejected.',
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_provider_modes(request, user_id):
+    """Allow Admin to toggle Service Provider and/or E-Commerce Vendor capability modes on a partner account."""
+    from .seller_services import parse_vendor_modes, partner_modes_list
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    partner = m.CustomUser.objects.filter(pk=user_id, role__in=['SERVICE_PROVIDER', 'VENDOR']).select_related('vendor_profile').first()
+    if not partner:
+        return error('Partner account not found.', 404)
+    vp = getattr(partner, 'vendor_profile', None)
+    if not vp:
+        vp = m.VendorProfile.objects.create(
+            user=partner,
+            company_name=partner.get_full_name() or partner.username,
+            mobile=partner.username if partner.username.isdigit() else '',
+            location=getattr(partner, 'assigned_city', None) or '',
+            is_service_provider=True,
+            is_ecom_vendor=False,
+        )
+
+    is_sp, is_ev, err = parse_vendor_modes(
+        request.POST,
+        default_service=vp.is_service_provider,
+        default_ecom=vp.is_ecom_vendor,
+    )
+    if err:
+        return error(err, 400)
+    vp.is_service_provider = is_sp
+    vp.is_ecom_vendor = is_ev
+    update_fields = ['is_service_provider', 'is_ecom_vendor']
+
+    comm_raw = (request.POST.get('ecom_commission_percent') or '').strip()
+    if comm_raw == '':
+        if 'ecom_commission_percent' in request.POST:
+            vp.ecom_commission_percent = None
+            update_fields.append('ecom_commission_percent')
+    else:
+        try:
+            comm_val = Decimal(comm_raw)
+        except Exception:
+            return error('Invalid e-commerce commission percentage.', 400)
+        if comm_val < 0 or comm_val > 100:
+            return error('Commission percentage must be between 0 and 100.', 400)
+        vp.ecom_commission_percent = comm_val
+        update_fields.append('ecom_commission_percent')
+
+    vp.save(update_fields=update_fields)
+    modes = partner_modes_list(vp)
+    label = ' & '.join(
+        'Service Provider' if mode == 'service_provider' else 'E-Commerce Vendor'
+        for mode in modes
+    )
+    return JsonResponse({
+        'status': 'success',
+        'message': f'{vp.company_name or partner.username} enabled as {label}.',
+        'is_service_provider': vp.is_service_provider,
+        'is_ecom_vendor': vp.is_ecom_vendor,
+        'partner_modes': modes,
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_ecom_suborder_dispatch(request, sub_order_id):
+    """Allow Admin to update 3rd-party courier tracking or assign a platform delivery partner fallback on a SellerOrder."""
+    from .seller_services import settle_seller_sub_order_payout, sync_parent_order_from_sub_orders
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    with transaction.atomic():
+        sub = m.SellerOrder.objects.select_for_update().select_related('order').filter(pk=sub_order_id).first()
+        if not sub:
+            return error('Seller sub-order not found.', 404)
+        mode = (request.POST.get('fulfillment_mode') or sub.fulfillment_mode or 'third_party').strip()
+        if mode not in ('third_party', 'self_delivery', 'platform_delivery'):
+            return error('Invalid fulfillment mode.', 400)
+        sub.fulfillment_mode = mode
+        if 'courier_name' in request.POST:
+            sub.courier_name = (request.POST.get('courier_name') or '').strip()
+        if 'tracking_number' in request.POST:
+            sub.tracking_number = (request.POST.get('tracking_number') or '').strip()
+        if 'tracking_url' in request.POST:
+            sub.tracking_url = (request.POST.get('tracking_url') or '').strip()
+        if 'dispatch_notes' in request.POST:
+            sub.dispatch_notes = (request.POST.get('dispatch_notes') or '').strip()
+        partner_id = (request.POST.get('partner_id') or '').strip()
+        if partner_id.isdigit():
+            dp = m.DeliveryPartnerProfile.objects.filter(
+                user_id=int(partner_id),
+                user__role='DELIVERY_PARTNER',
+                user__is_active=True,
+                is_verified=True,
+            ).select_related('user').first()
+            if not dp:
+                return error('Select an active, verified delivery partner.', 400)
+            sub.delivery_partner = dp.user
+            sub.fulfillment_mode = 'platform_delivery'
+
+        new_status = (request.POST.get('status') or '').strip().upper()
+        now = timezone.now()
+        if new_status in ('CONFIRMED', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'):
+            sub.status = new_status
+            if new_status == 'PACKED' and not sub.packed_at:
+                sub.packed_at = now
+            elif new_status == 'SHIPPED' and not sub.shipped_at:
+                sub.shipped_at = now
+            elif new_status == 'DELIVERED' and not sub.delivered_at:
+                sub.delivered_at = now
+            elif new_status == 'CANCELLED' and not sub.cancelled_at:
+                sub.cancelled_at = now
+        sub.save()
+        if sub.status == 'DELIVERED':
+            settle_seller_sub_order_payout(sub.id)
+        sync_parent_order_from_sub_orders(sub.order)
+
+    return JsonResponse({'status': 'success', 'message': f'Sub-order {sub.sub_order_number} updated.'})

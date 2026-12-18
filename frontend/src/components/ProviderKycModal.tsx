@@ -19,6 +19,14 @@ export function ProviderKycModal({
     const [notes, setNotes] = useState(
         typeof provider.kyc_admin_notes === 'string' ? provider.kyc_admin_notes : ''
     );
+    const [isServiceProvider, setIsServiceProvider] = useState(provider.is_service_provider !== false);
+    const [isEcomVendor, setIsEcomVendor] = useState(Boolean(provider.is_ecom_vendor));
+    const [ecomCommission, setEcomCommission] = useState(
+        provider.ecom_commission_percent !== null && provider.ecom_commission_percent !== undefined
+            ? String(provider.ecom_commission_percent)
+            : ''
+    );
+    const [modeError, setModeError] = useState('');
     const [profileImgBroken, setProfileImgBroken] = useState(false);
     const [brokenDocs, setBrokenDocs] = useState<Record<string, boolean>>({});
     const providerImage =
@@ -45,6 +53,22 @@ export function ProviderKycModal({
             await qc.invalidateQueries({ queryKey: ['admin'] });
             onClose();
         },
+    });
+
+    const modesMutation = useMutation({
+        mutationFn: () => {
+            const body = new FormData();
+            body.set('is_service_provider', isServiceProvider ? 'true' : 'false');
+            body.set('is_ecom_vendor', isEcomVendor ? 'true' : 'false');
+            body.set('ecom_commission_percent', ecomCommission.trim());
+            return write(`services/providers/${provider.id}/modes/`, body);
+        },
+        onSuccess: async res => {
+            setModeError('');
+            if (res?.message) showToast(res.message);
+            await qc.invalidateQueries({ queryKey: ['admin'] });
+        },
+        onError: err => setModeError(errorText(err)),
     });
 
     const providerDetails: Row = {
@@ -127,6 +151,66 @@ export function ProviderKycModal({
                             { key: 'address', label: 'Address', wide: true },
                         ]}
                     />
+
+                    <div className="kyc-section">
+                        <div className="kyc-section-head">
+                            <span className="return-items-label">Partner Capabilities &amp; Store Mode</span>
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', marginTop: 8 }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={isServiceProvider}
+                                    onChange={e => setIsServiceProvider(e.target.checked)}
+                                    disabled={modesMutation.isPending}
+                                />
+                                <span>Service Provider</span>
+                            </label>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                                <input
+                                    type="checkbox"
+                                    checked={isEcomVendor}
+                                    onChange={e => setIsEcomVendor(e.target.checked)}
+                                    disabled={modesMutation.isPending}
+                                />
+                                <span>E-Commerce Vendor</span>
+                            </label>
+                            {isEcomVendor && (
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <span className="muted fine">E-Com Commission % (blank = default)</span>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        step="0.01"
+                                        style={{ width: 96 }}
+                                        value={ecomCommission}
+                                        onChange={e => setEcomCommission(e.target.value)}
+                                        placeholder="Global"
+                                        disabled={modesMutation.isPending}
+                                    />
+                                </label>
+                            )}
+                            <button
+                                type="button"
+                                className="secondary"
+                                disabled={modesMutation.isPending || (!isServiceProvider && !isEcomVendor)}
+                                onClick={() => modesMutation.mutate()}
+                            >
+                                {modesMutation.isPending ? 'Saving...' : 'Save Capabilities'}
+                            </button>
+                        </div>
+                        {!isServiceProvider && !isEcomVendor && (
+                            <p role="alert" className="small-error" style={{ marginTop: 6 }}>
+                                Select at least one capability (Service Provider or E-Commerce Vendor).
+                            </p>
+                        )}
+                        {modeError && (
+                            <p role="alert" className="small-error" style={{ marginTop: 6 }}>
+                                {modeError}
+                            </p>
+                        )}
+                    </div>
 
                     <div className="kyc-section">
                         <div className="kyc-section-head">

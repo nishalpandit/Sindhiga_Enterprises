@@ -18,7 +18,7 @@ export function Value({ v, kind, colKey }: {
         const low = val.toLowerCase();
         const good = ['active', 'paid', 'delivered', 'completed', 'accepted', 'true', 'verified', 'available', 'approved'].includes(low);
         const bad = ['inactive', 'unverified', 'blocked', 'cancelled', 'rejected', 'failed', 'suspended', 'offline'].includes(low);
-        const warn = ['pending', 'processing', 'assigned', 'packed', 'picked_up', 'out_for_delivery', 'in_progress', 'heading', 'requested', 'unassigned', 'busy'].includes(low);
+        const warn = ['pending', 'pending_approval', 'processing', 'assigned', 'packed', 'picked_up', 'shipped', 'out_for_delivery', 'in_progress', 'heading', 'requested', 'unassigned', 'busy'].includes(low);
         return <span className={`status ${good ? 'good' : bad ? 'bad' : warn ? 'warn' : 'neutral'}`}>{titleCase(val)}</span>;
     }
     if (kind === 'date' && typeof v === 'string') {

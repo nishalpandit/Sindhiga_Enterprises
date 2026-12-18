@@ -113,9 +113,17 @@ export function ListPage({ spec }: { spec: ListSpec }) {
             ? (r: Row) => (
                 <>
                     {spec.path === 'ecom/products' && (
-                        <button type="button" className="btn-view" onClick={() => setViewingProduct(r)}>
-                            <Eye size={13} /> View
-                        </button>
+                        <>
+                            <button type="button" className="btn-view" onClick={() => setViewingProduct(r)}>
+                                <Eye size={13} /> View
+                            </button>
+                            {['pending', 'rejected'].includes(String(r.approval_status ?? '')) && (
+                                <Action path={`ecom/products/${r.id}/approve`} label="Approve" />
+                            )}
+                            {String(r.approval_status ?? '') === 'pending' && (
+                                <Action path={`ecom/products/${r.id}/reject`} label="Reject" />
+                            )}
+                        </>
                     )}
                     {spec.path === 'ecom/returns' && (
                         <button type="button" className="btn-view" onClick={() => setViewingReturn(r)}>
@@ -303,6 +311,16 @@ export function ListPage({ spec }: { spec: ListSpec }) {
                                     );
                                 }
                                 if (c.key === 'sku') return <code className="code-badge">{text(r.sku)}</code>;
+                                if (c.key === 'seller_name') {
+                                    return (
+                                        <div>
+                                            <span className="svc-cat-badge">{text(r.seller_name)}</span>
+                                            {String(r.approval_status ?? '') === 'rejected' && Boolean(r.rejection_reason) && (
+                                                <div className="muted fine" title={text(r.rejection_reason)}>Rejected: {text(r.rejection_reason)}</div>
+                                            )}
+                                        </div>
+                                    );
+                                }
                                 if (c.key === 'sale_price') {
                                     const sale = Number(r.sale_price ?? 0);
                                     const mrp = Number(r.mrp_price ?? 0);
