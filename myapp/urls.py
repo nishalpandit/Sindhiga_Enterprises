@@ -9,6 +9,7 @@ from . import sindhiga_provider_views as provider_api
 from . import sindhiga_services_views as services_api
 from . import sindhiga_admin_views as admin_api
 from . import customer_views as customer_api
+from . import sindhiga_seller_views as vendor_ecom_api
 
 urlpatterns = [
     path("api/admin/portal/", include("myapp.react_admin_urls")),
@@ -383,6 +384,28 @@ urlpatterns = [
     path('api/provider/bookings/<int:booking_id>/complete', provider_api.provider_complete_service_api, name='provider_complete'),
     path('api/provider/earnings/', provider_api.provider_earnings_api, name='provider_earnings_slash'),
     path('api/provider/earnings', provider_api.provider_earnings_api, name='provider_earnings'),
+
+    # SINDHIGA ENTERPRISES: VENDOR E-COMMERCE APIS (UNIFIED PARTNER TOKEN + is_ecom_vendor)
+    path('api/vendor/ecommerce/dashboard/', vendor_ecom_api.seller_dashboard_api, name='vendor_ecom_dashboard_slash'),
+    path('api/vendor/ecommerce/dashboard', vendor_ecom_api.seller_dashboard_api, name='vendor_ecom_dashboard'),
+    path('api/vendor/ecommerce/categories/', vendor_ecom_api.seller_categories_api, name='vendor_ecom_categories_slash'),
+    path('api/vendor/ecommerce/categories', vendor_ecom_api.seller_categories_api, name='vendor_ecom_categories'),
+    path('api/vendor/ecommerce/products/', vendor_ecom_api.seller_products_api, name='vendor_ecom_products_slash'),
+    path('api/vendor/ecommerce/products', vendor_ecom_api.seller_products_api, name='vendor_ecom_products'),
+    path('api/vendor/ecommerce/products/<int:product_id>/', vendor_ecom_api.seller_product_detail_api, name='vendor_ecom_product_detail_slash'),
+    path('api/vendor/ecommerce/products/<int:product_id>', vendor_ecom_api.seller_product_detail_api, name='vendor_ecom_product_detail'),
+    path('api/vendor/ecommerce/products/<int:product_id>/stock/', vendor_ecom_api.seller_product_stock_api, name='vendor_ecom_product_stock_slash'),
+    path('api/vendor/ecommerce/products/<int:product_id>/stock', vendor_ecom_api.seller_product_stock_api, name='vendor_ecom_product_stock'),
+    path('api/vendor/ecommerce/orders/', vendor_ecom_api.seller_orders_api, name='vendor_ecom_orders_slash'),
+    path('api/vendor/ecommerce/orders', vendor_ecom_api.seller_orders_api, name='vendor_ecom_orders'),
+    path('api/vendor/ecommerce/orders/<int:sub_order_id>/', vendor_ecom_api.seller_order_detail_api, name='vendor_ecom_order_detail_slash'),
+    path('api/vendor/ecommerce/orders/<int:sub_order_id>', vendor_ecom_api.seller_order_detail_api, name='vendor_ecom_order_detail'),
+    path('api/vendor/ecommerce/orders/<int:sub_order_id>/status/', vendor_ecom_api.seller_order_update_status_api, name='vendor_ecom_order_status_slash'),
+    path('api/vendor/ecommerce/orders/<int:sub_order_id>/status', vendor_ecom_api.seller_order_update_status_api, name='vendor_ecom_order_status'),
+    path('api/vendor/ecommerce/earnings/', vendor_ecom_api.seller_earnings_api, name='vendor_ecom_earnings_slash'),
+    path('api/vendor/ecommerce/earnings', vendor_ecom_api.seller_earnings_api, name='vendor_ecom_earnings'),
+    path('api/vendor/ecommerce/payouts/', vendor_ecom_api.seller_payouts_api, name='vendor_ecom_payouts_slash'),
+    path('api/vendor/ecommerce/payouts', vendor_ecom_api.seller_payouts_api, name='vendor_ecom_payouts'),
 
         # SINDHIGA ENTERPRISES: CUSTOMER HOME SERVICES APIS
         path('api/services/time-slots/', services_api.service_time_slots_api, name='services_time_slots_slash'),
