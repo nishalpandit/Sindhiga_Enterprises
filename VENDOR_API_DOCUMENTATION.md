@@ -632,3 +632,101 @@ response:
   }
 }
 
+
+
+SERVICE APPROVAL & MANDATORY KYC VERIFICATION UPDATES
+
+Note:
+- Provider-created or edited services (/api/vendor/services/) now enter status='pending_approval' and approval_status='pending' until approved by Super Admin. Unapproved/rejected services are hidden from customers.
+- Only KYC-verified providers (VendorKYC.status='approved') can see unassigned pending bookings, accept bookings, or be assigned by Admin. Unverified providers receive kyc_verified=false on GET /api/provider/bookings/?tab=pending and HTTP 403 on POST /api/provider/bookings/<id>/respond/ (action=accept).
+- Nearby KYC-verified online providers within 10 km see unassigned pending bookings in tab=pending and accept atomically.
+
+API: Admin - Approve Provider Service
+url: http://127.0.0.1:8000/api/admin/portal/services/catalog/9/approve/
+method: POST
+status: 200
+headers:
+Cookie: sessionid=<admin_session>
+X-CSRFToken: <csrf>
+response:
+{
+  "status": "success",
+  "message": "Service \"Req1 Fan Install Pro\" approved and published."
+}
+
+API: Admin - Reject Provider Service
+url: http://127.0.0.1:8000/api/admin/portal/services/catalog/9/reject/
+method: POST
+status: 200
+headers:
+Cookie: sessionid=<admin_session>
+X-CSRFToken: <csrf>
+params:
+reason: Need warranty note
+response:
+{
+  "status": "success",
+  "message": "Service \"Req1 Fan Install\" rejected."
+}
+
+API: Provider Pending Bookings (Unverified KYC Blocked)
+url: http://127.0.0.1:8000/api/provider/bookings/?tab=pending
+method: GET
+status: 200
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "success",
+  "tab": "pending",
+  "kyc_verified": false,
+  "message": "Complete KYC verification to receive bookings.",
+  "count": 0,
+  "bookings": []
+}
+
+API: Admin - Serviceable Pincodes CRUD
+url: http://127.0.0.1:8000/api/admin/portal/pincodes/
+method: GET (create: POST /pincodes/create/, edit: POST /pincodes/<id>/edit/, toggle: POST /pincodes/<id>/toggle/, delete: POST /pincodes/<id>/delete/)
+status: 200
+headers:
+Cookie: sessionid=<admin_session>
+X-CSRFToken: <csrf>
+params:
+pincode: 834001 (required on create)
+city: Ranchi (optional)
+state: Jharkhand (optional)
+products_available: true (optional)
+services_available: true (optional)
+is_active: true (optional)
+coming_soon_message: (optional)
+response:
+{
+  "status": "success",
+  "data": {
+    "pincodes": {
+      "items": [
+        {
+          "id": 1,
+          "pincode": "834001",
+          "city": "Ranchi",
+          "state": "Jharkhand",
+          "products_available": true,
+          "services_available": true,
+          "is_active": true,
+          "coming_soon_message": ""
+        }
+      ],
+      "page": 1,
+      "pages": 1,
+      "total": 1
+    },
+    "summary": {
+      "all": 1,
+      "active": 1,
+      "inactive": 0,
+      "products": 1,
+      "services": 1
+    }
+  }
+}

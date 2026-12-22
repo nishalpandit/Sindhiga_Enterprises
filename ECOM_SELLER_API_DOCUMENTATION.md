@@ -2,7 +2,7 @@ Multi-Vendor E-Commerce Vendor App API Documentation
 Base URL: https://sindhigaenterprise.brightcodeapp.com (local: http://127.0.0.1:8000)
 
 Important Architecture Note:
-- E-Commerce Vendor features share the SAME unified Vendor / Service Provider account, OTP Login, Profile, KYC, and Wallet (role: SERVICE_PROVIDER or VENDOR).
+- E-Commerce Vendor features share the SAME unified Vendor / Service Provider account, OTP Login, Profile, and KYC (role: SERVICE_PROVIDER or VENDOR). Wallet is strictly a Customer App feature (for top-ups, purchases/bookings, and returns/refunds).
 - There is NO separate Seller login or signup API. During OTP signup (/api/vendor/otp-signup/) or anytime via Profile (/api/provider/profile/), the partner selects one of:
   1. service_provider (Home Services only: is_service_provider=true, is_ecom_vendor=false)
   2. ecom_vendor (E-Commerce Seller only: is_service_provider=false, is_ecom_vendor=true)
@@ -253,11 +253,11 @@ response:
       "delivered": 1,
       "cancelled": 0
     },
-    "wallet": {
-      "available_balance": 250.0,
-      "total_earned": 450.0,
-      "total_withdrawn": 200.0,
-      "delivered_payout_total": 450.0,
+    "earnings": {
+      "delivered_orders": 1,
+      "delivered_gross_total": 500.0,
+      "commission_total": 50.0,
+      "net_earnings_total": 450.0,
       "commission_percent": 10.0
     }
   }
@@ -585,14 +585,14 @@ response:
   }
 }
 
-API: Update Vendor Product Stock Only (Preserves Admin Approval)
+API: Update Vendor Product Stock Only 
 url: http://127.0.0.1:8000/api/vendor/ecommerce/products/6/stock/
 method: POST
 status: 200
 headers:
 Authorization: Bearer <token>
 params:
-stock_quantity: 25
+stock_quantity: 25 (also supports PUT/PATCH; stock-only updates on /products/<id>/ also skip admin re-approval)
 response:
 {
   "status": "success",
@@ -838,10 +838,10 @@ response:
 
 
 ====================================================================
-SECTION E: VENDOR E-COMMERCE WALLET, EARNINGS & PAYOUTS
+SECTION E: VENDOR E-COMMERCE EARNINGS SUMMARY
 ====================================================================
 
-API: Get Vendor Earnings & Commission Ledger
+API: Get Vendor Earnings Summary (Read-Only)
 url: http://127.0.0.1:8000/api/vendor/ecommerce/earnings/
 method: GET
 status: 200
@@ -851,64 +851,24 @@ response:
 {
   "status": "success",
   "earnings": {
-    "available_balance": 450.0,
-    "total_earned": 450.0,
-    "total_withdrawn": 0.0,
+    "delivered_orders": 1,
+    "delivered_gross_total": 500.0,
+    "commission_total": 50.0,
+    "net_earnings_total": 450.0,
     "commission_percent": 10.0,
-    "transactions": [
+    "orders": [
       {
-        "id": 4,
-        "amount": 450.0,
-        "transaction_type": "credit",
-        "description": "Earnings for Seller Order ORD-20261218-0007-S1 (Order ORD-20261218-0007)",
-        "created_at": "2026-12-18 13:37"
+        "sub_order_id": 1,
+        "sub_order_number": "ORD-20261222-0007-S1",
+        "order_number": "ORD-20261222-0007",
+        "items_subtotal": 500.0,
+        "commission_percent": 10.0,
+        "commission_amount": 50.0,
+        "net_earnings": 450.0,
+        "delivered_at": "2026-12-22 10:44"
       }
     ]
   }
-}
-
-API: List Vendor Payout Requests
-url: http://127.0.0.1:8000/api/vendor/ecommerce/payouts/
-method: GET
-status: 200
-headers:
-Authorization: Bearer <token>
-response:
-{
-  "status": "success",
-  "payouts": [
-    {
-      "id": 6,
-      "amount": 200.0,
-      "payout_method": "upi",
-      "status": "pending",
-      "admin_notes": "",
-      "requested_at": "2026-12-18 13:37",
-      "processed_at": null
-    }
-  ],
-  "available_balance": 250.0
-}
-
-API: Request E-Commerce Payout Withdrawal
-url: http://127.0.0.1:8000/api/vendor/ecommerce/payouts/
-method: POST
-status: 201
-headers:
-Authorization: Bearer <token>
-params:
-amount: 200
-payout_method: upi (bank | upi)
-upi_id: arun@okaxis (required when payout_method=upi)
-account_holder_name: Arun Seller (required when payout_method=bank)
-account_number: 123456789012 (required when payout_method=bank)
-ifsc_code: HDFC0000123 (required when payout_method=bank)
-response:
-{
-  "status": "success",
-  "message": "Payout request of ₹200.00 submitted.",
-  "payout_id": 6,
-  "available_balance": 250.0
 }
 
 

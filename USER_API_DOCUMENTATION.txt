@@ -3781,3 +3781,98 @@ response:
     }
   }
 }
+
+
+================================================================================
+SECTION E: SERVICEABLE PINCODES, COMING SOON & NEARBY VERIFIED PROVIDERS
+================================================================================
+
+API: Check Pincode Serviceability (Products & Home Services)
+url: http://127.0.0.1:8000/api/customer/pincode/check?pincode=999999&type=both
+method: GET
+status: 200
+params:
+pincode: 999999 (required)
+type: both (optional: both | products | services)
+response:
+{
+  "status": "success",
+  "pincode": "999999",
+  "serviceable": false,
+  "coming_soon": true,
+  "products_available": false,
+  "services_available": false,
+  "availability_status": "coming_soon",
+  "availability_label": "Coming Soon",
+  "message": "Coming Soon! Services and product delivery are not available at pincode 999999 yet.",
+  "city": null,
+  "state": null,
+  "allowlist_configured": true
+}
+
+API: Checkout / Service Booking Blocked on Unavailable Pincode
+url: http://127.0.0.1:8000/api/customer/ecommerce/checkout (or /api/customer/services/book-with-slot)
+method: POST
+status: 400
+headers:
+Authorization: Bearer <token>
+response:
+{
+  "status": "error",
+  "pincode": "999999",
+  "serviceable": false,
+  "coming_soon": true,
+  "products_available": false,
+  "services_available": false,
+  "availability_status": "coming_soon",
+  "availability_label": "Coming Soon",
+  "message": "Coming Soon! Services and product delivery are not available at pincode 999999 yet.",
+  "city": null,
+  "state": null,
+  "allowlist_configured": true
+}
+
+API: Fetch Nearby KYC-Verified Online Service Providers (Within 10 km)
+url: http://127.0.0.1:8000/api/customer/services/nearby-providers?lat=23.3441&lng=85.3096&pincode=834001
+method: GET
+status: 200
+params:
+lat: 23.3441 (required)
+lng: 85.3096 (required)
+pincode: 834001 (optional; returns Coming Soon if unserviceable)
+service_id: 9 (optional)
+category_id: 2 (optional)
+radius: 10 (optional; max 10 km)
+response:
+{
+  "status": "success",
+  "serviceable": true,
+  "coming_soon": false,
+  "availability_status": "available",
+  "availability_label": "Available",
+  "count": 4,
+  "providers": [
+    {
+      "provider_id": 34,
+      "vendor_code": "VEN015",
+      "name": "pv_near",
+      "company_name": "pv_near Co",
+      "rating": 0.0,
+      "experience": 0,
+      "distance_km": 0.0,
+      "is_online": true,
+      "is_verified": true
+    },
+    {
+      "provider_id": 35,
+      "vendor_code": "VEN016",
+      "name": "pv_near2",
+      "company_name": "pv_near2 Co",
+      "rating": 0.0,
+      "experience": 0,
+      "distance_km": 0.7,
+      "is_online": true,
+      "is_verified": true
+    }
+  ]
+}
