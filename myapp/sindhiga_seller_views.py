@@ -19,15 +19,12 @@ from .customer_services import (
 )
 from .models import (
     AuthToken,
-    PayoutRequest,
     Product,
     ProductCategory,
     ProductImage,
     ProductSubCategory,
     SellerOrder,
     VendorProfile,
-    VendorWallet,
-    WalletTransaction,
 )
 from .seller_services import (
     effective_seller_commission_percent,
@@ -179,11 +176,15 @@ def seller_dashboard_api(request):
     user, vp, err = _ecom_vendor_auth(request)
     if err:
         return err
-    wallet, _ = VendorWallet.objects.get_or_create(vendor=user)
 
     prods = Product.objects.filter(seller=user)
     subs = SellerOrder.objects.filter(seller=user)
-    delivered_rev = subs.filter(status='DELIVERED').aggregate(s=Sum('net_seller_payout'))['s'] or Decimal('0.00')
+    delivered_subs = subs.filter(status='DELIVERED')
+    delivered_agg = delivered_subs.aggregate(
+        gross=Sum('items_subtotal'),
+        commission=Sum('commission_amount'),
+        net=Sum('net_seller_payout'),
+    )
 
     return JsonResponse({
         'status': 'success',
@@ -203,14 +204,14 @@ def seller_dashboard_api(request):
                 'confirmed': subs.filter(status='CONFIRMED').count(),
                 'packed': subs.filter(status='PACKED').count(),
                 'shipped': subs.filter(status__in=('SHIPPED', 'OUT_FOR_DELIVERY')).count(),
-                'delivered': subs.filter(status='DELIVERED').count(),
+                'delivered': delivered_subs.count(),
                 'cancelled': subs.filter(status='CANCELLED').count(),
             },
-            'wallet': {
-                'available_balance': float(wallet.available_balance),
-                'total_earned': float(wallet.total_earned),
-                'total_withdrawn': float(wallet.total_withdrawn),
-                'delivered_payout_total': float(delivered_rev),
+            'earnings': {
+                'delivered_orders': delivered_subs.count(),
+                'delivered_gross_total': float(delivered_agg['gross'] or Decimal('0.00')),
+                'commission_total': float(delivered_agg['commission'] or Decimal('0.00')),
+                'net_earnings_total': float(delivered_agg['net'] or Decimal('0.00')),
                 'commission_percent': float(effective_seller_commission_percent(user)),
             },
         },
@@ -335,6 +336,16 @@ def seller_products_api(request):
     return JsonResponse({'status': 'error', 'message': 'GET or POST required.'}, status=405)
 
 
+def _apply_stock_quantity(prod, qty):
+    """Apply new stock_quantity and sync active/out_of_stock status without altering admin approval."""
+    prod.stock_quantity = qty
+    if prod.approval_status == 'approved':
+        if qty == 0 and prod.status == 'active':
+            prod.status = 'out_of_stock'
+        elif qty > 0 and prod.status == 'out_of_stock':
+            prod.status = 'active'
+
+
 @csrf_exempt
 def seller_product_detail_api(request, product_id):
     user, _, err = _ecom_vendor_auth(request)
@@ -349,6 +360,15 @@ def seller_product_detail_api(request, product_id):
 
     if request.method in ('POST', 'PUT', 'PATCH'):
         data = _parse_api_request(request)
+        catalog_fields = {
+            'title', 'category_id', 'category', 'subcategory_id', 'subcategory',
+            'sale_price', 'price', 'mrp_price', 'mrp', 'brand', 'sku', 'unit',
+            'description', 'specifications',
+        }
+        has_catalog_changes = bool(request.FILES) or any(k in data for k in catalog_fields)
+        if not has_catalog_changes and 'stock_quantity' not in data:
+            return JsonResponse({'status': 'error', 'message': 'No fields provided to update.'}, status=400)
+
         if 'title' in data and str(data['title']).strip():
             prod.title = str(data['title']).strip()
         if 'category_id' in data or 'category' in data:
@@ -367,13 +387,25 @@ def seller_product_detail_api(request, product_id):
             if 'mrp_price' in data or 'mrp' in data:
                 prod.mrp_price = Decimal(str(data.get('mrp_price') or data.get('mrp')))
             if 'stock_quantity' in data:
-                prod.stock_quantity = int(data['stock_quantity'])
+                qty = int(data['stock_quantity'])
+            else:
+                qty = prod.stock_quantity
         except (InvalidOperation, ValueError, TypeError):
             return JsonResponse({'status': 'error', 'message': 'Invalid price, MRP, or stock quantity.'}, status=400)
 
-        if prod.sale_price <= Decimal('0.00') or prod.mrp_price < prod.sale_price or prod.stock_quantity < 0:
+        if prod.sale_price <= Decimal('0.00') or prod.mrp_price < prod.sale_price or qty < 0:
             return JsonResponse({'status': 'error', 'message': 'Invalid pricing or stock bounds.'}, status=400)
 
+        if not has_catalog_changes:
+            _apply_stock_quantity(prod, qty)
+            prod.save(update_fields=['stock_quantity', 'status', 'updated_at'])
+            return JsonResponse({
+                'status': 'success',
+                'message': f'Stock updated to {qty}.',
+                'product': _serialize_vendor_product(prod, request=request),
+            })
+
+        prod.stock_quantity = qty
         if 'brand' in data:
             prod.brand = (data['brand'] or '').strip() or prod.brand
         if 'sku' in data and str(data['sku']).strip():
@@ -410,9 +442,9 @@ def seller_product_detail_api(request, product_id):
 
 @csrf_exempt
 def seller_product_stock_api(request, product_id):
-    """Update inventory stock on an existing vendor product without resetting admin approval."""
-    if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'POST method required.'}, status=405)
+    """Update inventory stock on an existing vendor product without requiring/resetting admin approval."""
+    if request.method not in ('POST', 'PUT', 'PATCH'):
+        return JsonResponse({'status': 'error', 'message': 'POST, PUT, or PATCH method required.'}, status=405)
     user, _, err = _ecom_vendor_auth(request)
     if err:
         return err
@@ -428,12 +460,7 @@ def seller_product_stock_api(request, product_id):
     if qty < 0:
         return JsonResponse({'status': 'error', 'message': 'stock_quantity must be >= 0.'}, status=400)
 
-    prod.stock_quantity = qty
-    if prod.approval_status == 'approved':
-        if qty == 0 and prod.status == 'active':
-            prod.status = 'out_of_stock'
-        elif qty > 0 and prod.status == 'out_of_stock':
-            prod.status = 'active'
+    _apply_stock_quantity(prod, qty)
     prod.save(update_fields=['stock_quantity', 'status', 'updated_at'])
     return JsonResponse({
         'status': 'success',
@@ -590,95 +617,43 @@ def seller_order_update_status_api(request, sub_order_id):
 
 
 def seller_earnings_api(request):
+    """Read-only e-commerce earnings summary computed from delivered SellerOrders (no vendor wallet)."""
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'GET method required.'}, status=405)
     user, _, err = _ecom_vendor_auth(request)
     if err:
         return err
-    wallet, _ = VendorWallet.objects.get_or_create(vendor=user)
-    txns = [
+    delivered_subs = (
+        SellerOrder.objects.filter(seller=user, status='DELIVERED')
+        .select_related('order')
+        .order_by('-delivered_at', '-created_at')
+    )
+    delivered_agg = delivered_subs.aggregate(
+        gross=Sum('items_subtotal'),
+        commission=Sum('commission_amount'),
+        net=Sum('net_seller_payout'),
+    )
+    orders_rows = [
         {
-            'id': t.id,
-            'amount': float(t.amount),
-            'transaction_type': t.transaction_type,
-            'description': t.description,
-            'created_at': t.created_at.strftime('%Y-%m-%d %H:%M'),
+            'sub_order_id': s.id,
+            'sub_order_number': s.sub_order_number,
+            'order_number': s.order.order_number,
+            'items_subtotal': float(s.items_subtotal),
+            'commission_percent': float(s.commission_percent),
+            'commission_amount': float(s.commission_amount),
+            'net_earnings': float(s.net_seller_payout),
+            'delivered_at': s.delivered_at.strftime('%Y-%m-%d %H:%M') if s.delivered_at else None,
         }
-        for t in WalletTransaction.objects.filter(wallet=wallet).order_by('-created_at')[:30]
+        for s in delivered_subs[:30]
     ]
     return JsonResponse({
         'status': 'success',
         'earnings': {
-            'available_balance': float(wallet.available_balance),
-            'total_earned': float(wallet.total_earned),
-            'total_withdrawn': float(wallet.total_withdrawn),
+            'delivered_orders': delivered_subs.count(),
+            'delivered_gross_total': float(delivered_agg['gross'] or Decimal('0.00')),
+            'commission_total': float(delivered_agg['commission'] or Decimal('0.00')),
+            'net_earnings_total': float(delivered_agg['net'] or Decimal('0.00')),
             'commission_percent': float(effective_seller_commission_percent(user)),
-            'transactions': txns,
+            'orders': orders_rows,
         },
     })
-
-
-@csrf_exempt
-@transaction.atomic
-def seller_payouts_api(request):
-    user, _, err = _ecom_vendor_auth(request)
-    if err:
-        return err
-    wallet, _ = VendorWallet.objects.select_for_update().get_or_create(vendor=user)
-
-    if request.method == 'GET':
-        rows = [
-            {
-                'id': pr.id,
-                'amount': float(pr.amount),
-                'payout_method': pr.payout_method,
-                'status': pr.status,
-                'admin_notes': pr.admin_remarks or '',
-                'requested_at': pr.requested_at.strftime('%Y-%m-%d %H:%M'),
-                'processed_at': pr.processed_at.strftime('%Y-%m-%d %H:%M') if pr.processed_at else None,
-            }
-            for pr in PayoutRequest.objects.filter(vendor=user).order_by('-requested_at')[:30]
-        ]
-        return JsonResponse({'status': 'success', 'payouts': rows, 'available_balance': float(wallet.available_balance)})
-
-    if request.method == 'POST':
-        data = _parse_api_request(request)
-        try:
-            amt = Decimal(str(data.get('amount') or ''))
-        except (InvalidOperation, ValueError, TypeError):
-            return JsonResponse({'status': 'error', 'message': 'Valid payout amount required.'}, status=400)
-        method = (data.get('payout_method') or 'bank').strip().lower()
-        if method not in ('bank', 'upi'):
-            return JsonResponse({'status': 'error', 'message': "payout_method must be 'bank' or 'upi'."}, status=400)
-        if amt <= Decimal('0.00') or amt > wallet.available_balance:
-            return JsonResponse(
-                {'status': 'error', 'message': f'Amount must be between 0.01 and ₹{wallet.available_balance:.2f}.'},
-                status=400,
-            )
-
-        pr = PayoutRequest.objects.create(
-            vendor=user,
-            amount=amt,
-            payout_method=method,
-            account_holder_name=(data.get('account_holder_name') or user.get_full_name() or '').strip(),
-            account_number=(data.get('account_number') or '').strip(),
-            ifsc_code=(data.get('ifsc_code') or '').strip().upper(),
-            upi_id=(data.get('upi_id') or '').strip(),
-        )
-        wallet.available_balance -= amt
-        wallet.total_withdrawn += amt
-        wallet.save(update_fields=['available_balance', 'total_withdrawn', 'updated_at'])
-        WalletTransaction.objects.create(
-            wallet=wallet,
-            transaction_type='debit',
-            amount=amt,
-            description=f'Vendor e-commerce payout request #{pr.id} ({method.upper()})',
-        )
-        return JsonResponse({
-            'status': 'success',
-            'message': f'Payout request of ₹{amt:.2f} submitted.',
-            'payout_id': pr.id,
-            'available_balance': float(wallet.available_balance),
-        }, status=201)
-
-    return JsonResponse({'status': 'error', 'message': 'GET or POST required.'}, status=405)

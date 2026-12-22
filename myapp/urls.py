@@ -253,12 +253,6 @@ urlpatterns = [
     path('api/quick-services/bookings/<int:booking_id>/payment/status/', Api_views.booking_payment_status_api, name='booking_payment_status_api'),
     path('api/quick-services/bookings/<int:booking_id>/payment/status', Api_views.booking_payment_status_api),
 
-    # Vendor Wallet APIs
-    path('api/vendor/wallet/balance/', Api_views.vendor_wallet_balance_api, name='vendor_wallet_balance_api'),
-    path('api/vendor/wallet/balance', Api_views.vendor_wallet_balance_api),
-    path('api/vendor/wallet/transactions/', Api_views.vendor_wallet_transactions_api, name='vendor_wallet_transactions_api'),
-    path('api/vendor/wallet/transactions', Api_views.vendor_wallet_transactions_api),
-
     # Phase 1 APIs
     path('api/user/dashboard/', Api_views.user_dashboard_api, name='user_dashboard_api'),
     path('api/user/dashboard', Api_views.user_dashboard_api),
@@ -267,11 +261,7 @@ urlpatterns = [
     path('api/vendor/kyc/status/', Api_views.vendor_kyc_status_api, name='vendor_kyc_status_api'),
     path('api/vendor/kyc/status', Api_views.vendor_kyc_status_api),
 
-    # Payouts & Support Disputes APIs
-    path('api/vendor/wallet/payout/request/', Api_views.vendor_payout_request_api, name='vendor_payout_request_api'),
-    path('api/vendor/wallet/payout/request', Api_views.vendor_payout_request_api),
-    path('api/vendor/wallet/payout/history/', Api_views.vendor_payout_history_api, name='vendor_payout_history_api'),
-    path('api/vendor/wallet/payout/history', Api_views.vendor_payout_history_api),
+    # Support Disputes APIs
     path('api/disputes/create/', Api_views.dispute_create_api, name='dispute_create_api'),
     path('api/disputes/create', Api_views.dispute_create_api),
     path('api/disputes/', Api_views.dispute_list_api, name='dispute_list_api'),
@@ -404,8 +394,6 @@ urlpatterns = [
     path('api/vendor/ecommerce/orders/<int:sub_order_id>/status', vendor_ecom_api.seller_order_update_status_api, name='vendor_ecom_order_status'),
     path('api/vendor/ecommerce/earnings/', vendor_ecom_api.seller_earnings_api, name='vendor_ecom_earnings_slash'),
     path('api/vendor/ecommerce/earnings', vendor_ecom_api.seller_earnings_api, name='vendor_ecom_earnings'),
-    path('api/vendor/ecommerce/payouts/', vendor_ecom_api.seller_payouts_api, name='vendor_ecom_payouts_slash'),
-    path('api/vendor/ecommerce/payouts', vendor_ecom_api.seller_payouts_api, name='vendor_ecom_payouts'),
 
         # SINDHIGA ENTERPRISES: CUSTOMER HOME SERVICES APIS
         path('api/services/time-slots/', services_api.service_time_slots_api, name='services_time_slots_slash'),
