@@ -17,8 +17,10 @@ from .customer_services import (
     PROVIDER_ROLES,
     abs_media_url,
     get_customer_phone,
+    is_provider_kyc_verified,
     notify_customer,
     parse_geo_pair,
+    resolve_provider_coords,
 )
 from .live_tracking import (
     apply_booking_status_tracking,
@@ -165,16 +167,34 @@ def provider_toggle_availability_api(request):
 
 # SERVICE BOOKINGS FEED & ACTIONS APIS
 
-def _provider_bookings_queryset(user):
-    """Return bookings assigned to this provider plus unassigned pending bookings for their services."""
-    return ServiceBooking.objects.filter(
-        Q(vendor=user) | Q(vendor__isnull=True, quick_service__vendor=user, status='pending')
-    )
+def _provider_bookings_queryset(user, include_nearby_unassigned=False):
+    """Return bookings assigned to this provider plus eligible unassigned pending bookings."""
+    if not is_provider_kyc_verified(user):
+        # Unverified providers cannot receive new unassigned/pending bookings
+        return ServiceBooking.objects.filter(vendor=user).exclude(status__in=['pending', 'assigned'])
+    q = Q(vendor=user) | Q(vendor__isnull=True, quick_service__vendor=user, status='pending')
+    if include_nearby_unassigned:
+        vp = getattr(user, 'vendor_profile', None)
+        if vp and vp.is_online and vp.is_service_provider:
+            p_lat, p_lng = resolve_provider_coords(user, allow_text_fallback=True)
+            if p_lat is not None and p_lng is not None:
+                from .views import haversine_distance_km
+                nearby_ids = []
+                for b in ServiceBooking.objects.filter(vendor__isnull=True, status='pending').only(
+                    'id', 'customer_latitude', 'customer_longitude'
+                ):
+                    if b.customer_latitude is not None and b.customer_longitude is not None:
+                        dist = haversine_distance_km(p_lat, p_lng, float(b.customer_latitude), float(b.customer_longitude))
+                        if dist is not None and dist <= MAX_SERVICE_RADIUS_KM:
+                            nearby_ids.append(b.id)
+                if nearby_ids:
+                    q |= Q(id__in=nearby_ids)
+    return ServiceBooking.objects.filter(q)
 
 
 def provider_bookings_list_api(request):
     """
-    List bookings assigned to this provider (and unassigned pending requests on their services).
+    List bookings assigned to this provider (and eligible unassigned pending requests).
     Query param: 'tab' = 'pending' | 'active' | 'completed' | 'all'
     """
     profile, err_resp = _get_provider_profile(request)
@@ -182,8 +202,21 @@ def provider_bookings_list_api(request):
         return err_resp
 
     user = profile.user
+    kyc_ok = is_provider_kyc_verified(user)
     tab = (request.GET.get('tab') or 'all').strip().lower()
-    qs = _provider_bookings_queryset(user).select_related('customer', 'customer__user_profile', 'quick_service')
+    if tab == 'pending' and not kyc_ok:
+        return JsonResponse({
+            'status': 'success',
+            'tab': tab,
+            'kyc_verified': False,
+            'message': 'Complete KYC verification to receive bookings.',
+            'count': 0,
+            'bookings': [],
+        })
+
+    qs = _provider_bookings_queryset(user, include_nearby_unassigned=True).select_related(
+        'customer', 'customer__user_profile', 'quick_service'
+    )
 
     if tab == 'pending':
         qs = qs.filter(status__in=['assigned', 'pending'])
@@ -217,12 +250,14 @@ def provider_bookings_list_api(request):
     return JsonResponse({
         'status': 'success',
         'tab': tab,
+        'kyc_verified': kyc_ok,
         'count': len(bookings),
         'bookings': bookings
     })
 
 
 @csrf_exempt
+@transaction.atomic
 def provider_respond_booking_api(request, booking_id):
     """Service provider accepts or rejects an assigned or pending service booking."""
     if request.method != 'POST':
@@ -231,14 +266,22 @@ def provider_respond_booking_api(request, booking_id):
     if err_resp:
         return err_resp
 
-    booking = _provider_bookings_queryset(profile.user).filter(id=booking_id).first()
-    if not booking:
-        return JsonResponse({'status': 'error', 'message': 'Assigned booking not found'}, status=404)
-
     data = _get_payload(request)
     action = data.get('action', '').lower()
 
+    if action == 'accept' and not is_provider_kyc_verified(profile.user):
+        return JsonResponse(
+            {'status': 'error', 'message': 'KYC verification is required before accepting bookings.'},
+            status=403,
+        )
+
+    booking = _provider_bookings_queryset(profile.user, include_nearby_unassigned=True).select_for_update().filter(id=booking_id).first()
+    if not booking:
+        return JsonResponse({'status': 'error', 'message': 'Assigned booking not found'}, status=404)
+
     if action == 'accept':
+        if booking.vendor_id and booking.vendor_id != profile.user.id:
+            return JsonResponse({'status': 'error', 'message': 'Booking has already been accepted by another provider.'}, status=409)
         booking.vendor = profile.user
         booking.status = 'accepted'
         booking.save(update_fields=['vendor', 'status'])

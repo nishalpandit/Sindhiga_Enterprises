@@ -27,10 +27,12 @@ from .customer_services import (
     MAX_SERVICE_RADIUS_KM,
     abs_media_url,
     check_location_serviceability,
+    check_pincode_serviceability,
     credit_customer_wallet,
     debit_customer_wallet,
     distance_within_radius,
     effective_service_radius,
+    find_nearby_available_providers,
     format_address_text,
     notify_customer,
     paginate_items,
@@ -261,7 +263,7 @@ def service_catalog_api(request):
         sub_service_ids = set()
         for s in subs:
             services_qs = QuickService.objects.filter(
-                subcategory=s, status='active'
+                subcategory=s, status='active', approval_status='approved'
             ).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile', 'location')
             srv_list = []
             for srv in services_qs:
@@ -276,7 +278,7 @@ def service_catalog_api(request):
             })
 
         direct_qs = QuickService.objects.filter(
-            category=cat, status='active'
+            category=cat, status='active', approval_status='approved'
         ).exclude(id__in=sub_service_ids).select_related('category', 'subcategory', 'vendor', 'vendor__vendor_profile', 'location')
         direct_services = []
         for srv in direct_qs:
@@ -315,9 +317,20 @@ def service_catalog_api(request):
 
 
 def service_location_availability_api(request):
-    """Check whether home-service providers are available within 10 km or coming soon at a location."""
+    """Check whether home-service providers are available within 10 km / pincode or coming soon."""
     if request.method != 'GET':
         return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+
+    pincode = (request.GET.get('pincode') or '').strip()
+    if pincode:
+        pin_check = check_pincode_serviceability(pincode, service_type='services')
+        if not pin_check['serviceable']:
+            return JsonResponse({
+                'status': 'success',
+                **pin_check,
+                'available_services_count': 0,
+                'available_providers_count': 0,
+            })
 
     service_id = request.GET.get('service_id')
     category_id = request.GET.get('category_id')
@@ -339,7 +352,83 @@ def service_location_availability_api(request):
     if geo_err:
         return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
 
+    if pincode:
+        availability['pincode'] = pincode
     return JsonResponse({'status': 'success', **availability})
+
+
+@csrf_exempt
+def pincode_check_api(request):
+    """Public check whether a pincode is serviceable for products and/or services, or Coming Soon."""
+    if request.method not in ('GET', 'POST'):
+        return JsonResponse({'status': 'error', 'message': 'GET or POST method required'}, status=405)
+    data = request.GET if request.method == 'GET' else _get_payload(request)
+    pincode = (data.get('pincode') or '').strip()
+    if not pincode:
+        return JsonResponse({'status': 'error', 'message': 'pincode is required.'}, status=400)
+    service_type = (data.get('type') or data.get('service_type') or 'both').strip().lower()
+    result = check_pincode_serviceability(pincode, service_type=service_type)
+    return JsonResponse({'status': 'success', **result})
+
+
+def nearby_providers_api(request):
+    """Fetch nearby KYC-verified, online service providers within 10 km."""
+    if request.method != 'GET':
+        return JsonResponse({'status': 'error', 'message': 'GET method required'}, status=405)
+
+    pincode = (request.GET.get('pincode') or '').strip()
+    if pincode:
+        pin_check = check_pincode_serviceability(pincode, service_type='services')
+        if not pin_check['serviceable']:
+            return JsonResponse({
+                'status': 'success',
+                **pin_check,
+                'count': 0,
+                'providers': [],
+            })
+
+    lat, lng, geo_err = parse_geo_pair(
+        request.GET.get('lat') or request.GET.get('latitude'),
+        request.GET.get('lng') or request.GET.get('longitude'),
+    )
+    if geo_err:
+        return JsonResponse({'status': 'error', 'message': geo_err}, status=400)
+    if lat is None or lng is None:
+        return JsonResponse({'status': 'error', 'message': 'lat and lng are required.'}, status=400)
+
+    service = None
+    sid = (request.GET.get('service_id') or '').strip()
+    if sid.isdigit():
+        service = QuickService.objects.filter(pk=int(sid), status='active', approval_status='approved').first()
+    cid = (request.GET.get('category_id') or '').strip()
+    category_id = int(cid) if cid.isdigit() else None
+    providers = find_nearby_available_providers(
+        lat,
+        lng,
+        service=service,
+        category_id=category_id,
+        max_radius_km=request.GET.get('radius') or MAX_SERVICE_RADIUS_KM,
+    )
+    if not providers:
+        return JsonResponse({
+            'status': 'success',
+            'serviceable': False,
+            'coming_soon': True,
+            'availability_status': 'coming_soon',
+            'availability_label': 'Coming Soon',
+            'message': 'Coming Soon! No KYC-verified service providers are available within 10 km right now.',
+            'count': 0,
+            'providers': [],
+        })
+    return JsonResponse({
+        'status': 'success',
+        'serviceable': True,
+        'coming_soon': False,
+        'availability_status': 'available',
+        'availability_label': 'Available',
+        'count': len(providers),
+        'providers': providers,
+    })
 
 
 def service_pricing_api(request, service_id):
@@ -350,6 +439,7 @@ def service_pricing_api(request, service_id):
     service = QuickService.objects.filter(
         id=service_id,
         status='active',
+        approval_status='approved',
     ).filter(
         Q(category__isnull=True) | Q(category__service_type__in=['quick_service', 'both'])
     ).select_related('category', 'subcategory').first()
@@ -452,6 +542,7 @@ def book_service_with_slot_api(request):
     service = QuickService.objects.filter(
         id=service_id,
         status='active',
+        approval_status='approved',
     ).filter(
         Q(category__isnull=True) | Q(category__service_type__in=['quick_service', 'both'])
     ).first()
@@ -498,10 +589,19 @@ def book_service_with_slot_api(request):
 
     if address_obj:
         addr_text = format_address_text(address_obj)
+        booking_pincode = str(data.get('pincode') or address_obj.pincode or '').strip()
     else:
         addr_text = str(data.get('address') or data.get('service_address') or '').strip()
         if not addr_text:
             return JsonResponse({'status': 'error', 'message': 'Please add or select a service address.'}, status=400)
+        booking_pincode = str(data.get('pincode') or '').strip()
+
+    pin_check = check_pincode_serviceability(booking_pincode, service_type='services')
+    if not pin_check['serviceable']:
+        return JsonResponse({
+            'status': 'error',
+            **pin_check,
+        }, status=400)
 
     raw_lat = data.get('latitude') if 'latitude' in data else data.get('lat')
     raw_lng = data.get('longitude') if 'longitude' in data else data.get('lng')
@@ -616,6 +716,12 @@ def book_service_with_slot_api(request):
         data={'booking_id': booking.id, 'booking_number': booking.booking_number, 'status': booking.status},
     )
 
+    nearby_providers = (
+        find_nearby_available_providers(cust_lat, cust_lng, service=service)
+        if (cust_lat is not None and cust_lng is not None)
+        else []
+    )
+
     detail = _serialize_booking_detail(booking, request=request)
     return JsonResponse({
         'status': 'success',
@@ -634,6 +740,8 @@ def book_service_with_slot_api(request):
         'coupon_code': applied_coupon_code,
         'discount_amount': float(discount_amount),
         'total_amount': float(booking.total_amount),
+        'nearby_providers_count': len(nearby_providers),
+        'nearby_providers': nearby_providers,
         'booking': detail,
     }, status=201)
 

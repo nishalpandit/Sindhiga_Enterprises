@@ -60,8 +60,10 @@ _ROUTES = [
     ('ecommerce/returns/<int:return_id>', ecom.customer_return_detail_api, 'customer_ecom_return_detail'),
 
     # C. Home Services Module (full canonical /api/customer/services/* namespace)
+    ('pincode/check', srv.pincode_check_api, 'customer_pincode_check'),
     ('services', Api_views.services_nearby_api, 'customer_services_list'),
     ('services/availability', srv.service_location_availability_api, 'customer_services_availability'),
+    ('services/nearby-providers', srv.nearby_providers_api, 'customer_services_nearby_providers'),
     ('services/catalog', srv.service_catalog_api, 'customer_services_catalog'),
     ('services/time-slots', srv.service_time_slots_api, 'customer_services_time_slots'),
     ('services/<int:service_id>', Api_views.service_detail_api, 'customer_service_detail'),

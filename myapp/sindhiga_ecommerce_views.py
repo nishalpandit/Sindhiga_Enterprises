@@ -23,12 +23,14 @@ from .gst_invoice import (
 )
 from .customer_services import (
     abs_media_url,
+    check_pincode_serviceability,
     credit_customer_wallet,
     debit_customer_wallet,
     get_customer_phone,
     get_order_item_images,
     notify_customer,
     paginate_items,
+    parse_request_payload,
 )
 
 
@@ -66,22 +68,8 @@ def _auth_user(request):
 
 
 def _get_payload(request):
-    """Extracts payload regardless of JSON, multipart form data, or URL-encoded."""
-    data = {}
-    content_type = (request.content_type or '').lower()
-    if 'application/json' in content_type:
-        try:
-            if request.body:
-                parsed = json.loads(request.body.decode('utf-8'))
-                if isinstance(parsed, dict):
-                    data = parsed
-        except Exception:
-            pass
-    if not data:
-        data = {k: v for k, v in request.POST.items()}
-    if not data and request.method == 'GET':
-        data = {k: v for k, v in request.GET.items()}
-    return data
+    """Extracts payload regardless of JSON, multipart form data, or URL-encoded across POST/PUT/PATCH."""
+    return parse_request_payload(request, include_get_fallback=False)
 
 
 def _parse_positive_int(raw, default=None):
@@ -866,6 +854,13 @@ def checkout_order_api(request):
         city = str(data.get('city', 'Ranchi')).strip() or 'Ranchi'
         state = str(data.get('state', 'Jharkhand')).strip() or 'Jharkhand'
         pincode = str(data.get('pincode', '834001')).strip() or '834001'
+
+    pin_check = check_pincode_serviceability(pincode, service_type='products')
+    if not pin_check['serviceable']:
+        return JsonResponse({
+            'status': 'error',
+            **pin_check,
+        }, status=400)
 
     payment_method = str(data.get('payment_method', 'COD')).strip().upper()
     if payment_method not in ('COD', 'ONLINE', 'WALLET'):

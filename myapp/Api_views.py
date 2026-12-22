@@ -62,25 +62,12 @@ def _parse_api_request(request):
     """
     Parses incoming request payload whether provided as:
     - application/json (raw JSON body)
-    - multipart/form-data (form uploads)
-    - application/x-www-form-urlencoded (standard POST form)
+    - multipart/form-data (form uploads, including PUT/PATCH)
+    - application/x-www-form-urlencoded (POST/PUT/PATCH form)
     - query parameters (GET fallback)
     """
-    data = {}
-    content_type = (request.content_type or '').lower()
-    if 'application/json' in content_type:
-        try:
-            if request.body:
-                data = json.loads(request.body.decode('utf-8'))
-        except Exception:
-            pass
-    else:
-        # Multipart and URL-encoded bodies are parsed by Django. Reading the raw
-        # body after request.POST has already been accessed raises an exception.
-        data = request.POST.dict()
-    if not data and request.GET:
-        data = request.GET.dict()
-    return data
+    from .customer_services import parse_request_payload
+    return parse_request_payload(request, include_get_fallback=True)
 
 
 def _normalize_phone(phone):
@@ -2066,9 +2053,13 @@ def services_nearby_api(request):
             'vendor', 'vendor__vendor_profile', 'category', 'subcategory', 'location'
         )
 
-        # Status filter (default: active)
+        # Status filter (default: active + admin approved)
         if status and status.lower() != 'all':
             qs = qs.filter(status=status)
+            if status.lower() == 'active':
+                qs = qs.filter(approval_status='approved')
+        else:
+            qs = qs.filter(approval_status='approved')
 
         # City filter (exclude other cities unless city='all')
         if city and city.lower() != 'all':
@@ -2211,7 +2202,7 @@ def service_detail_api(request, service_id):
 
         svc = QuickService.objects.select_related(
             'vendor', 'vendor__vendor_profile', 'category', 'location'
-        ).filter(id=service_id).first()
+        ).filter(id=service_id, status='active', approval_status='approved').first()
 
         if not svc:
             return JsonResponse({'status': 'error', 'message': 'Service not found.'}, status=404)
@@ -2695,7 +2686,7 @@ def update_customer_address_api(request):
         addr.longitude = lng
 
     if 'is_default' in data:
-        is_default = str(data['is_default']).lower() == 'true'
+        is_default = str(data['is_default']).strip().lower() in ('true', '1', 'yes')
         if is_default and not addr.is_default:
             CustomerAddress.objects.filter(user=user).update(is_default=False)
         addr.is_default = is_default
@@ -3586,6 +3577,9 @@ def vendor_services_api(request, service_id=None):
             'exclusions': s.exclusions or [],
             'tags': s.tags or '',
             'status': s.status,
+            'approval_status': getattr(s, 'approval_status', 'approved'),
+            'rejection_reason': getattr(s, 'rejection_reason', '') or '',
+            'reviewed_at': s.reviewed_at.strftime('%Y-%m-%d %H:%M') if getattr(s, 'reviewed_at', None) else None,
             'locality': s.locality or '',
             'latitude': float(s.latitude) if s.latitude is not None else None,
             'longitude': float(s.longitude) if s.longitude is not None else None,
@@ -3606,7 +3600,7 @@ def vendor_services_api(request, service_id=None):
         if user is not None:
             services = QuickService.objects.filter(vendor=user).select_related('category', 'subcategory').order_by('-created_at')
         else:
-            services = QuickService.objects.filter(status='active').select_related('category', 'subcategory').order_by('-created_at')
+            services = QuickService.objects.filter(status='active', approval_status='approved').select_related('category', 'subcategory').order_by('-created_at')
             vendor_id_q = request.GET.get('vendor_id')
             if vendor_id_q and str(vendor_id_q).isdigit():
                 services = services.filter(vendor_id=int(vendor_id_q))
@@ -3876,6 +3870,9 @@ def vendor_services_api(request, service_id=None):
                 qs_obj.image_url = image_preset
 
             qs_obj.title = title
+            qs_obj.status = 'pending_approval'
+            qs_obj.approval_status = 'pending'
+            qs_obj.rejection_reason = ''
             qs_obj.save()
 
             from .models import QuickServiceImage
@@ -3893,7 +3890,7 @@ def vendor_services_api(request, service_id=None):
 
             return JsonResponse({
                 'status': 'success',
-                'message': 'Service updated successfully.',
+                'message': 'Service updated and submitted for admin approval.',
                 'service': serialize_service(qs_obj)
             }, status=200)
 
@@ -4016,7 +4013,9 @@ def vendor_services_api(request, service_id=None):
                 service_packages=updated_packages,
                 inclusions=inclusions,
                 exclusions=exclusions,
-                status=status_val,
+                status='pending_approval',
+                approval_status='pending',
+                rejection_reason='',
                 image_url=image_url_val
             )
             
@@ -4045,7 +4044,7 @@ def vendor_services_api(request, service_id=None):
 
             return JsonResponse({
                 'status': 'success',
-                'message': 'Service published successfully with automatic markup.',
+                'message': 'Service submitted for admin approval.',
                 'service_id': qs.id,
                 'service': serialize_service(qs)
             }, status=201)
