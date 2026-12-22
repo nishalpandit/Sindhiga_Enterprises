@@ -1262,7 +1262,9 @@ def super_admin_service_catalog(request):
     all_svcs = QuickService.objects.all()
     catalog_summary = {
         'all': all_svcs.count(),
-        'active': all_svcs.filter(status='active').count(),
+        'active': all_svcs.filter(status='active', approval_status='approved').count(),
+        'pending_approval': all_svcs.filter(approval_status='pending').count(),
+        'rejected': all_svcs.filter(approval_status='rejected').count(),
         'paused': all_svcs.filter(status='paused').count(),
         'draft': all_svcs.filter(status='draft').count(),
     }
@@ -1271,7 +1273,7 @@ def super_admin_service_catalog(request):
         QuickService.objects.select_related('category', 'vendor', 'vendor__vendor_profile')
         .prefetch_related('gallery_images')
         .annotate(bookings_count=Count('bookings'))
-        .order_by('title')
+        .order_by('-created_at', 'title')
     )
     if q:
         services_qs = services_qs.filter(
@@ -1283,7 +1285,11 @@ def super_admin_service_catalog(request):
         )
     if cat_id:
         services_qs = services_qs.filter(category_id=cat_id)
-    if status_filter in ('active', 'paused', 'draft'):
+    if status_filter == 'pending_approval':
+        services_qs = services_qs.filter(approval_status='pending')
+    elif status_filter == 'rejected':
+        services_qs = services_qs.filter(approval_status='rejected')
+    elif status_filter in ('active', 'paused', 'draft'):
         services_qs = services_qs.filter(status=status_filter)
 
     if request.GET.get('export') == 'csv':
@@ -1499,8 +1505,11 @@ def super_admin_service_catalog_edit(request, service_id):
 
 @user_passes_test(super_admin_check, login_url='/super-admin/login/')
 def super_admin_service_catalog_toggle(request, service_id):
-    """Toggle service status between active and paused."""
+    """Toggle service status between active and paused (approved services only)."""
     service = get_object_or_404(QuickService, pk=service_id)
+    if service.status != 'active' and service.approval_status != 'approved':
+        messages.error(request, f'Approve "{service.title}" before activating it for customers.')
+        return redirect('super_admin_service_catalog')
     service.status = 'paused' if service.status == 'active' else 'active'
     service.save()
     messages.success(request, f'Service "{service.title}" is now {service.status}.')
@@ -1782,11 +1791,8 @@ def super_admin_service_bookings(request):
     page_number = request.GET.get('page')
     bookings = paginator.get_page(page_number)
 
-    available_providers = (
-        CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True)
-        .filter(Q(vendor_profile__isnull=True) | Q(vendor_profile__is_service_provider=True))
-        .select_related('vendor_profile')
-    )
+    from .customer_services import verified_service_providers_qs
+    available_providers = verified_service_providers_qs().select_related('vendor_profile')
 
     return render(request, 'superadmin/service_bookings.html', {
         'bookings': bookings,
@@ -1811,11 +1817,8 @@ def super_admin_service_booking_detail(request, booking_id):
         ),
         pk=booking_id,
     )
-    available_providers = (
-        CustomUser.objects.filter(role__in=['SERVICE_PROVIDER', 'VENDOR'], is_active=True)
-        .filter(Q(vendor_profile__isnull=True) | Q(vendor_profile__is_service_provider=True))
-        .select_related('vendor_profile')
-    )
+    from .customer_services import verified_service_providers_qs
+    available_providers = verified_service_providers_qs().select_related('vendor_profile')
     available_time_slots = ServiceTimeSlot.objects.filter(is_active=True).order_by('order', 'id')
     return render(request, 'superadmin/service_booking_detail.html', {
         'booking': booking,
@@ -1842,6 +1845,10 @@ def super_admin_service_booking_assign(request, booking_id):
     if request.method == 'POST':
         provider_id = request.POST.get('provider_id')
         provider = get_object_or_404(CustomUser, pk=provider_id, role__in=['SERVICE_PROVIDER', 'VENDOR'])
+        from .customer_services import is_provider_kyc_verified
+        if not is_provider_kyc_verified(provider):
+            messages.error(request, f"Cannot assign {provider.get_full_name() or provider.username}: KYC verification is not approved.")
+            return redirect('super_admin_service_bookings')
         booking.vendor = provider
         booking.status = 'assigned'
         booking.save()

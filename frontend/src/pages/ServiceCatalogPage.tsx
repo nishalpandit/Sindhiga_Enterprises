@@ -12,13 +12,16 @@ import {
     Plus,
     RefreshCw,
     Search,
+    ShieldCheck,
+    ShieldX,
     User,
     Wrench,
     X,
     Zap,
 } from 'lucide-react';
-import { money, obj, portalUrl, rows, text, type Row } from '../api';
-import { href, titleCase, useData } from '../lib/portal';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { errorText, money, obj, portalUrl, rows, text, write, type Row } from '../api';
+import { href, showToast, titleCase, useData } from '../lib/portal';
 import { ErrorState, Loading } from '../components/Feedback';
 import { ImageLightbox, ThumbStrip } from '../components/ImageLightbox';
 import { Pagination } from '../components/Pagination';
@@ -35,9 +38,36 @@ function toList(raw: unknown): string[] {
 export function ServiceCatalogPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const params = Object.fromEntries(searchParams.entries());
+    const qc = useQueryClient();
     const [searchText, setSearchText] = useState(params.q ?? '');
     const [viewing, setViewing] = useState<Row | null>(null);
+    const [rejecting, setRejecting] = useState<Row | null>(null);
+    const [rejectReason, setRejectReason] = useState('');
     const [lightbox, setLightbox] = useState<{ images: string[]; index: number; title: string } | null>(null);
+
+    const approveMut = useMutation({
+        mutationFn: (id: string) => write(`services/catalog/${id}/approve/`, new FormData()),
+        onSuccess: async res => {
+            if (res?.message) showToast(res.message);
+            await qc.invalidateQueries({ queryKey: ['admin'] });
+        },
+        onError: err => showToast(errorText(err)),
+    });
+
+    const rejectMut = useMutation({
+        mutationFn: ({ id, reason }: { id: string; reason: string }) => {
+            const fd = new FormData();
+            if (reason.trim()) fd.set('reason', reason.trim());
+            return write(`services/catalog/${id}/reject/`, fd);
+        },
+        onSuccess: async res => {
+            if (res?.message) showToast(res.message);
+            setRejecting(null);
+            setRejectReason('');
+            await qc.invalidateQueries({ queryKey: ['admin'] });
+        },
+        onError: err => showToast(errorText(err)),
+    });
 
     const q = useData('services/catalog', params);
     const data = q.data ?? {};
@@ -64,6 +94,8 @@ export function ServiceCatalogPage() {
     const statusCards = [
         { key: '', label: 'All Services', count: Number(summary.all ?? 0), icon: <Wrench size={17} />, tone: 'wine' },
         { key: 'active', label: 'Active', count: Number(summary.active ?? 0), icon: <CheckCircle2 size={17} />, tone: 'green' },
+        { key: 'pending_approval', label: 'Pending Approval', count: Number(summary.pending_approval ?? 0), icon: <Clock size={17} />, tone: 'amber' },
+        { key: 'rejected', label: 'Rejected', count: Number(summary.rejected ?? 0), icon: <ShieldX size={17} />, tone: 'red' },
         { key: 'paused', label: 'Paused', count: Number(summary.paused ?? 0), icon: <PauseCircle size={17} />, tone: 'amber' },
         { key: 'draft', label: 'Drafts', count: Number(summary.draft ?? 0), icon: <FileText size={17} />, tone: 'blue' },
     ];
@@ -264,19 +296,48 @@ export function ServiceCatalogPage() {
                                                     <span className="count-pill">{Number(r.bookings_count ?? 0)}</span>
                                                 </td>
                                                 <td>
-                                                    <Value v={r.status} kind="status" colKey="status" />
+                                                    <div className="ord-amt-cell">
+                                                        <Value v={r.status} kind="status" colKey="status" />
+                                                        {r.approval_status === 'pending' && (
+                                                            <span className="badge warn">Pending Approval</span>
+                                                        )}
+                                                        {r.approval_status === 'rejected' && (
+                                                            <span className="badge danger" title={text(r.rejection_reason)}>Rejected</span>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className="actions">
                                                     <button type="button" className="btn-view" onClick={() => setViewing(r)}>
                                                         <Eye size={13} /> View
                                                     </button>
+                                                    {r.approval_status !== 'approved' && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn-action"
+                                                            disabled={approveMut.isPending}
+                                                            onClick={() => approveMut.mutate(sid)}
+                                                        >
+                                                            <ShieldCheck size={13} /> Approve
+                                                        </button>
+                                                    )}
+                                                    {r.approval_status === 'pending' && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn-reject"
+                                                            onClick={() => { setRejecting(r); setRejectReason(''); }}
+                                                        >
+                                                            <ShieldX size={13} /> Reject
+                                                        </button>
+                                                    )}
                                                     <Link className="btn-edit" to={href(`services/catalog/${sid}/edit`)}>
                                                         <Pencil size={13} /> Edit
                                                     </Link>
-                                                    <Action
-                                                        path={`services/catalog/${sid}/toggle`}
-                                                        label={String(r.status).toLowerCase() === 'active' ? 'Pause' : 'Activate'}
-                                                    />
+                                                    {r.approval_status === 'approved' && (
+                                                        <Action
+                                                            path={`services/catalog/${sid}/toggle`}
+                                                            label={String(r.status).toLowerCase() === 'active' ? 'Pause' : 'Activate'}
+                                                        />
+                                                    )}
                                                     <Action path={`services/catalog/${sid}/delete`} label="Delete" />
                                                 </td>
                                             </tr>
@@ -400,6 +461,44 @@ export function ServiceCatalogPage() {
                     title={lightbox.title}
                     onClose={() => setLightbox(null)}
                 />
+            )}
+
+            {rejecting && (
+                <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setRejecting(null)}>
+                    <div className="modal-card" onClick={e => e.stopPropagation()}>
+                        <div className="detail-card-head">
+                            <h3>Reject Service: {text(rejecting.title)}</h3>
+                            <button type="button" className="secondary" onClick={() => setRejecting(null)}>
+                                <X size={15} /> Close
+                            </button>
+                        </div>
+                        <div className="detail-body">
+                            <label className="kyc-notes-field">
+                                Rejection Reason (shown to provider)
+                                <textarea
+                                    rows={3}
+                                    value={rejectReason}
+                                    onChange={e => setRejectReason(e.target.value)}
+                                    placeholder="Explain what needs to be fixed before approval..."
+                                    disabled={rejectMut.isPending}
+                                />
+                            </label>
+                        </div>
+                        <div className="modal-footer">
+                            <button type="button" className="secondary" onClick={() => setRejecting(null)}>
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="btn-reject"
+                                disabled={rejectMut.isPending}
+                                onClick={() => rejectMut.mutate({ id: String(rejecting.id), reason: rejectReason })}
+                            >
+                                <ShieldX size={15} /> {rejectMut.isPending ? 'Rejecting…' : 'Confirm Reject'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

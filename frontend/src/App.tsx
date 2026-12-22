@@ -18,6 +18,7 @@ import { ReturnsPage } from './pages/ReturnsPage';
 import { ServiceBookingDetail } from './pages/ServiceBookingDetail';
 import { ServiceBookingsPage } from './pages/ServiceBookingsPage';
 import { ServiceCatalogPage } from './pages/ServiceCatalogPage';
+import { ServiceablePincodesPage } from './pages/ServiceablePincodesPage';
 import { ServiceFormPage } from './pages/ServiceFormPage';
 import { ServiceProvidersPage } from './pages/ServiceProvidersPage';
 import { BannersPage } from './pages/BannersPage';
@@ -46,6 +47,7 @@ export default function App() {
                 <Route path="services/providers" element={<ServiceProvidersPage />} />
                 <Route path="services/bookings" element={<ServiceBookingsPage />} />
                 <Route path="services/bookings/:id" element={<ServiceBookingDetail />} />
+                <Route path="pincodes" element={<ServiceablePincodesPage />} />
                 <Route path="ecom/products/create" element={<ProductFormPage key="ecom/products/create" mode="create" />} />
                 <Route path="ecom/products/:id/edit" element={<ProductFormPage key="ecom/products/edit" mode="edit" />} />
                 <Route path="services/catalog/create" element={<ServiceFormPage key="services/catalog/create" mode="create" />} />

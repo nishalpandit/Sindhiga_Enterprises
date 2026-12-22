@@ -63,7 +63,7 @@ FIELDS={
  'Coupon':'id code discount_type discount_value min_order_amount valid_until is_active usage_count',
  'ReturnRequest':'id order_id reason status refund_amount admin_notes created_at',
  'Category':'id name service_type status service_count',
- 'QuickService':'id title category_id vendor_id base_price duration delivery_mode gender status description brand_name parlour_name is_mono_pack locality service_radius_km tags image_url inclusions exclusions service_packages created_at',
+ 'QuickService':'id title category_id vendor_id base_price duration delivery_mode gender status approval_status rejection_reason reviewed_at description brand_name parlour_name is_mono_pack locality service_radius_km tags image_url inclusions exclusions service_packages created_at',
  'ServiceBooking':'id booking_number service_title package_name total_amount scheduled_date scheduled_time time_slot status payment_status payment_method transaction_reference additional_charges additional_notes service_address customer_notes vendor_id rejection_reason completed_at created_at updated_at',
  'ServiceTimeSlot':'id label start_time end_time order is_active',
  'DeliveryPartnerProfile':'id user_id partner_code phone_number vehicle_type vehicle_number city current_status is_verified is_online total_deliveries rating total_earnings',
@@ -482,6 +482,9 @@ def dispatch(request, handler, kwargs):
         provider_user = m.CustomUser.objects.select_related('vendor_profile').filter(pk=provider_id,role__in=('SERVICE_PROVIDER','VENDOR'),is_active=True).first() if provider_id else None
         if not provider_user:
             return error('Select an active service provider.',400)
+        from .customer_services import is_provider_kyc_verified
+        if not is_provider_kyc_verified(provider_user):
+            return error('Cannot assign an unverified provider. KYC verification must be approved first.',400)
         # The existing JSON handler also accepts vendor_id; reject an ambiguous payload.
         if request.POST.get('vendor_id'):
             return error('Provide only provider_id.',400)
@@ -1621,3 +1624,203 @@ def portal_ecom_suborder_dispatch(request, sub_order_id):
         sync_parent_order_from_sub_orders(sub.order)
 
     return JsonResponse({'status': 'success', 'message': f'Sub-order {sub.sub_order_number} updated.'})
+
+
+@never_cache
+@csrf_protect
+def portal_service_approve(request, service_id):
+    """Approve a provider-submitted service and publish it for customers."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    svc = m.QuickService.objects.filter(pk=service_id).first()
+    if not svc:
+        return error('Service not found.', 404)
+    svc.approval_status = 'approved'
+    svc.status = 'active'
+    svc.rejection_reason = ''
+    svc.reviewed_at = timezone.now()
+    svc.save(update_fields=['approval_status', 'status', 'rejection_reason', 'reviewed_at'])
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Service "{svc.title}" approved and published.',
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_service_reject(request, service_id):
+    """Reject a provider-submitted service with an optional admin reason."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    svc = m.QuickService.objects.filter(pk=service_id).first()
+    if not svc:
+        return error('Service not found.', 404)
+    reason = (request.POST.get('reason') or 'Service did not meet listing requirements.').strip()
+    svc.approval_status = 'rejected'
+    svc.status = 'rejected'
+    svc.rejection_reason = reason
+    svc.reviewed_at = timezone.now()
+    svc.save(update_fields=['approval_status', 'status', 'rejection_reason', 'reviewed_at'])
+    return JsonResponse({
+        'status': 'success',
+        'message': f'Service "{svc.title}" rejected.',
+    })
+
+
+def _serialize_pincode_row(row):
+    return {
+        'id': row.id,
+        'pincode': row.pincode,
+        'city': row.city,
+        'state': row.state,
+        'products_available': bool(row.products_available),
+        'services_available': bool(row.services_available),
+        'is_active': bool(row.is_active),
+        'coming_soon_message': row.coming_soon_message or '',
+        'created_at': row.created_at,
+        'updated_at': row.updated_at,
+    }
+
+
+def _parse_flag(raw, default=False):
+    if raw is None or raw == '':
+        return default
+    return str(raw).strip().lower() in ('true', '1', 'yes', 'on')
+
+
+@never_cache
+def portal_pincodes(request):
+    """List, search, and filter serviceable pincodes with summary counters."""
+    guard = _portal_guard(request, ('GET',))
+    if guard:
+        return guard
+    q = (request.GET.get('q') or '').strip()
+    status_filter = (request.GET.get('status') or '').strip().lower()
+
+    all_qs = m.ServiceablePincode.objects.all().order_by('pincode')
+    summary = {
+        'all': all_qs.count(),
+        'active': all_qs.filter(is_active=True).count(),
+        'inactive': all_qs.filter(is_active=False).count(),
+        'products': all_qs.filter(is_active=True, products_available=True).count(),
+        'services': all_qs.filter(is_active=True, services_available=True).count(),
+    }
+
+    qs = all_qs
+    if q:
+        qs = qs.filter(Q(pincode__icontains=q) | Q(city__icontains=q) | Q(state__icontains=q))
+    if status_filter == 'active':
+        qs = qs.filter(is_active=True)
+    elif status_filter == 'inactive':
+        qs = qs.filter(is_active=False)
+    elif status_filter == 'products':
+        qs = qs.filter(is_active=True, products_available=True)
+    elif status_filter == 'services':
+        qs = qs.filter(is_active=True, services_available=True)
+
+    page = Paginator(qs, 20).get_page(request.GET.get('page'))
+    return JsonResponse({
+        'status': 'success',
+        'data': {
+            'pincodes': {
+                'items': [_serialize_pincode_row(r) for r in page.object_list],
+                'page': page.number,
+                'pages': page.paginator.num_pages,
+                'total': page.paginator.count,
+            },
+            'summary': summary,
+        },
+    })
+
+
+@never_cache
+@csrf_protect
+def portal_pincode_create(request):
+    """Add a new serviceable pincode."""
+    from .customer_services import normalize_pincode
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    pin = normalize_pincode(request.POST.get('pincode'))
+    if not pin or len(pin) < 5 or len(pin) > 10:
+        return error('Enter a valid numeric pincode (5 to 10 digits).', 400)
+    if m.ServiceablePincode.objects.filter(pincode=pin).exists():
+        return error(f'Pincode {pin} already exists.', 400)
+
+    row = m.ServiceablePincode.objects.create(
+        pincode=pin,
+        city=(request.POST.get('city') or '').strip(),
+        state=(request.POST.get('state') or '').strip(),
+        products_available=_parse_flag(request.POST.get('products_available'), default=True),
+        services_available=_parse_flag(request.POST.get('services_available'), default=True),
+        is_active=_parse_flag(request.POST.get('is_active'), default=True),
+        coming_soon_message=(request.POST.get('coming_soon_message') or '').strip(),
+    )
+    return JsonResponse({'status': 'success', 'message': f'Pincode {row.pincode} added.', 'pincode': _serialize_pincode_row(row)}, status=201)
+
+
+@never_cache
+@csrf_protect
+def portal_pincode_edit(request, pincode_id):
+    """Edit an existing serviceable pincode."""
+    from .customer_services import normalize_pincode
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    row = m.ServiceablePincode.objects.filter(pk=pincode_id).first()
+    if not row:
+        return error('Pincode not found.', 404)
+    if 'pincode' in request.POST:
+        pin = normalize_pincode(request.POST.get('pincode'))
+        if not pin or len(pin) < 5 or len(pin) > 10:
+            return error('Enter a valid numeric pincode (5 to 10 digits).', 400)
+        if m.ServiceablePincode.objects.filter(pincode=pin).exclude(pk=row.id).exists():
+            return error(f'Pincode {pin} already exists.', 400)
+        row.pincode = pin
+    if 'city' in request.POST:
+        row.city = (request.POST.get('city') or '').strip()
+    if 'state' in request.POST:
+        row.state = (request.POST.get('state') or '').strip()
+    if 'products_available' in request.POST:
+        row.products_available = _parse_flag(request.POST.get('products_available'), default=row.products_available)
+    if 'services_available' in request.POST:
+        row.services_available = _parse_flag(request.POST.get('services_available'), default=row.services_available)
+    if 'is_active' in request.POST:
+        row.is_active = _parse_flag(request.POST.get('is_active'), default=row.is_active)
+    if 'coming_soon_message' in request.POST:
+        row.coming_soon_message = (request.POST.get('coming_soon_message') or '').strip()
+    row.save()
+    return JsonResponse({'status': 'success', 'message': f'Pincode {row.pincode} updated.', 'pincode': _serialize_pincode_row(row)})
+
+
+@never_cache
+@csrf_protect
+def portal_pincode_toggle(request, pincode_id):
+    """Toggle active status for a serviceable pincode."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    row = m.ServiceablePincode.objects.filter(pk=pincode_id).first()
+    if not row:
+        return error('Pincode not found.', 404)
+    row.is_active = not row.is_active
+    row.save(update_fields=['is_active', 'updated_at'])
+    state = 'activated' if row.is_active else 'deactivated (Coming Soon)'
+    return JsonResponse({'status': 'success', 'message': f'Pincode {row.pincode} {state}.'})
+
+
+@never_cache
+@csrf_protect
+def portal_pincode_delete(request, pincode_id):
+    """Delete a serviceable pincode."""
+    guard = _portal_guard(request, ('POST',))
+    if guard:
+        return guard
+    row = m.ServiceablePincode.objects.filter(pk=pincode_id).first()
+    if not row:
+        return error('Pincode not found.', 404)
+    pin = row.pincode
+    row.delete()
+    return JsonResponse({'status': 'success', 'message': f'Pincode {pin} deleted.'})
