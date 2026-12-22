@@ -128,9 +128,16 @@ class CustomerAddress(models.Model):
 
 class QuickService(models.Model):
     STATUS_CHOICES = (
+        ('pending_approval', 'Pending Admin Approval'),
         ('active', 'Active'),
         ('paused', 'Paused'),
+        ('rejected', 'Rejected'),
         ('draft', 'Draft'),
+    )
+    APPROVAL_STATUS_CHOICES = (
+        ('pending', 'Pending Approval'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
     )
     vendor = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='vendor_services')
     title = models.CharField(max_length=255)
@@ -156,6 +163,9 @@ class QuickService(models.Model):
     is_mono_pack = models.BooleanField(default=False, help_text="100% Sealed Single-Dose Mono Pack used")
     parlour_name = models.CharField(max_length=200, blank=True, null=True, help_text="Salon / Parlour branch name if in-salon service")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    approval_status = models.CharField(max_length=20, choices=APPROVAL_STATUS_CHOICES, default='approved')
+    rejection_reason = models.TextField(blank=True, default='')
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self):
@@ -1922,6 +1932,25 @@ class SupportTicketMessage(models.Model):
 
     def __str__(self):
         return f"{self.ticket.ticket_number} - {self.sender.username}"
+
+
+class ServiceablePincode(models.Model):
+    pincode = models.CharField(max_length=10, unique=True, db_index=True)
+    city = models.CharField(max_length=100, blank=True, default='')
+    state = models.CharField(max_length=100, blank=True, default='')
+    products_available = models.BooleanField(default=True)
+    services_available = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+    coming_soon_message = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['pincode']
+
+    def __str__(self):
+        area = ', '.join(x for x in (self.city, self.state) if x)
+        return f"{self.pincode} ({area})" if area else self.pincode
 
 
 
