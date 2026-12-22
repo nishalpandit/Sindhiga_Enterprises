@@ -314,7 +314,7 @@ def customer_addresses_api(request):
         return JsonResponse({'status': 'error', 'message': lng_err}, status=400)
 
     has_existing = CustomerAddress.objects.filter(user=user).exists()
-    is_default = (str(data.get('is_default', 'false')).lower() == 'true') or (not has_existing)
+    is_default = (str(data.get('is_default', 'false')).strip().lower() in ('true', '1', 'yes')) or (not has_existing)
     if is_default:
         CustomerAddress.objects.filter(user=user).update(is_default=False)
 
@@ -385,7 +385,7 @@ def customer_address_detail_api(request, address_id):
         addr.longitude = lng
 
     if 'is_default' in data:
-        is_default = str(data['is_default']).lower() == 'true'
+        is_default = str(data['is_default']).strip().lower() in ('true', '1', 'yes')
         if is_default and not addr.is_default:
             CustomerAddress.objects.filter(user=user).update(is_default=False)
         addr.is_default = is_default

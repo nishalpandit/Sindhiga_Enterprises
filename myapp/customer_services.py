@@ -1,7 +1,10 @@
 """Shared customer-domain helpers for wallet, notifications, addresses, media, and pagination."""
 
-from decimal import Decimal, InvalidOperation
+import json
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from io import BytesIO
 from django.db import transaction
+from django.http import QueryDict
 
 from .models import (
     CustomerAddress,
@@ -92,12 +95,88 @@ def get_order_item_images(item, request=None):
     return urls
 
 
+def parse_request_payload(request, include_get_fallback=False):
+    """Parse JSON, form-urlencoded, or multipart bodies across POST, PUT, and PATCH requests."""
+    content_type = (request.content_type or '').lower()
+    data = {}
+
+    if request.method == 'POST':
+        if 'application/json' in content_type:
+            try:
+                if request.body:
+                    parsed = json.loads(request.body.decode('utf-8'))
+                    if isinstance(parsed, dict):
+                        data = parsed
+            except Exception:
+                pass
+        elif 'multipart/form-data' in content_type or 'application/x-www-form-urlencoded' in content_type:
+            data = request.POST.dict()
+        else:
+            try:
+                raw = request.body.decode('utf-8').strip() if request.body else ''
+                if raw.startswith('{'):
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        data = parsed
+            except Exception:
+                pass
+            if not data:
+                try:
+                    data = request.POST.dict()
+                except Exception:
+                    pass
+    elif request.method in ('PUT', 'PATCH'):
+        try:
+            body = request.body or b''
+        except Exception:
+            body = b''
+        if 'application/json' in content_type:
+            try:
+                if body:
+                    parsed = json.loads(body.decode('utf-8'))
+                    if isinstance(parsed, dict):
+                        data = parsed
+            except Exception:
+                pass
+        elif 'multipart/form-data' in content_type:
+            try:
+                if body:
+                    meta = request.META.copy()
+                    meta['REQUEST_METHOD'] = 'POST'
+                    post_data, _files = request.parse_file_upload(meta, BytesIO(body))
+                    data = post_data.dict()
+            except Exception:
+                pass
+        elif 'application/x-www-form-urlencoded' in content_type:
+            try:
+                if body:
+                    data = QueryDict(body, encoding=request.encoding or 'utf-8').dict()
+            except Exception:
+                pass
+        else:
+            try:
+                raw = body.decode('utf-8').strip() if body else ''
+                if raw.startswith('{'):
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        data = parsed
+                elif raw and '=' in raw:
+                    data = QueryDict(body, encoding=request.encoding or 'utf-8').dict()
+            except Exception:
+                pass
+
+    if not data and (include_get_fallback or request.method == 'GET') and request.GET:
+        data = request.GET.dict()
+    return data
+
+
 def parse_decimal_coord(value, field_name='coordinate'):
     """Parse optional decimal coordinate, returning (Decimal|None, error_msg|None)."""
     if value is None or str(value).strip() == '':
         return None, None
     try:
-        return Decimal(str(value).strip()), None
+        dec = Decimal(str(value).strip()).quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)
+        return dec, None
     except (InvalidOperation, ValueError, TypeError):
         return None, f"Invalid numeric value for '{field_name}'."
 
@@ -387,6 +466,198 @@ def distance_within_radius(lat1, lng1, lat2, lng2, max_radius_km=MAX_SERVICE_RAD
     return dist <= float(max_radius_km), dist
 
 
+def is_provider_kyc_verified(user):
+    """Return True if the provider has an approved VendorKYC document."""
+    if not user:
+        return False
+    from .models import VendorKYC
+    return VendorKYC.objects.filter(vendor=user, status='approved').exists()
+
+
+def verified_service_providers_qs():
+    """Return active, KYC-verified service providers (excluding e-commerce-only accounts)."""
+    from django.db.models import Q
+    from .models import CustomUser
+    return CustomUser.objects.filter(
+        role__in=PROVIDER_ROLES,
+        is_active=True,
+        kyc_document__status='approved',
+    ).filter(
+        Q(vendor_profile__isnull=True) | Q(vendor_profile__is_service_provider=True)
+    )
+
+
+def normalize_pincode(value):
+    """Keep digits only from a pincode string."""
+    return ''.join(ch for ch in str(value or '').strip() if ch.isdigit())
+
+
+def check_pincode_serviceability(pincode, service_type='both'):
+    """Check whether a pincode is serviceable for products and/or home services.
+
+    When no ServiceablePincode entries exist yet in admin, returns serviceable=True
+    (open mode) so existing deployments are not locked out before admin configures
+    pincodes. As soon as at least one row exists, only active matching rows are allowed.
+    """
+    from .models import ServiceablePincode
+
+    clean = normalize_pincode(pincode)
+    stype = str(service_type or 'both').strip().lower()
+    if stype not in ('both', 'products', 'services'):
+        stype = 'both'
+
+    if not ServiceablePincode.objects.exists():
+        return {
+            'pincode': clean or None,
+            'serviceable': True,
+            'coming_soon': False,
+            'products_available': True,
+            'services_available': True,
+            'availability_status': 'available',
+            'availability_label': 'Available',
+            'message': 'Service is available in your area.',
+            'city': None,
+            'state': None,
+            'allowlist_configured': False,
+        }
+
+    if not clean or len(clean) < 5 or len(clean) > 10:
+        return {
+            'pincode': clean or None,
+            'serviceable': False,
+            'coming_soon': True,
+            'products_available': False,
+            'services_available': False,
+            'availability_status': 'coming_soon',
+            'availability_label': 'Coming Soon',
+            'message': 'Coming Soon! Enter a valid serviceable pincode to check availability.',
+            'city': None,
+            'state': None,
+            'allowlist_configured': True,
+        }
+
+    row = ServiceablePincode.objects.filter(pincode=clean).first()
+    if not row or not row.is_active:
+        msg = (
+            row.coming_soon_message.strip()
+            if (row and row.coming_soon_message and row.coming_soon_message.strip())
+            else f'Coming Soon! Services and product delivery are not available at pincode {clean} yet.'
+        )
+        return {
+            'pincode': clean,
+            'serviceable': False,
+            'coming_soon': True,
+            'products_available': False,
+            'services_available': False,
+            'availability_status': 'coming_soon',
+            'availability_label': 'Coming Soon',
+            'message': msg,
+            'city': (row.city if row else '') or None,
+            'state': (row.state if row else '') or None,
+            'allowlist_configured': True,
+        }
+
+    prod_ok = bool(row.products_available)
+    svc_ok = bool(row.services_available)
+    if stype == 'products':
+        ok = prod_ok
+        fail_msg = row.coming_soon_message.strip() or f'Coming Soon! Product delivery is not available at pincode {clean} yet.'
+    elif stype == 'services':
+        ok = svc_ok
+        fail_msg = row.coming_soon_message.strip() or f'Coming Soon! Home services are not available at pincode {clean} yet.'
+    else:
+        ok = prod_ok or svc_ok
+        fail_msg = row.coming_soon_message.strip() or f'Coming Soon! Neither products nor services are available at pincode {clean} yet.'
+
+    if ok:
+        return {
+            'pincode': clean,
+            'serviceable': True,
+            'coming_soon': False,
+            'products_available': prod_ok,
+            'services_available': svc_ok,
+            'availability_status': 'available',
+            'availability_label': 'Available',
+            'message': f'Available at pincode {clean}.',
+            'city': row.city or None,
+            'state': row.state or None,
+            'allowlist_configured': True,
+        }
+
+    return {
+        'pincode': clean,
+        'serviceable': False,
+        'coming_soon': True,
+        'products_available': prod_ok,
+        'services_available': svc_ok,
+        'availability_status': 'coming_soon',
+        'availability_label': 'Coming Soon',
+        'message': fail_msg,
+        'city': row.city or None,
+        'state': row.state or None,
+        'allowlist_configured': True,
+    }
+
+
+def find_nearby_available_providers(lat, lng, service=None, category_id=None, max_radius_km=MAX_SERVICE_RADIUS_KM, limit=10):
+    """Return KYC-verified, active, online service providers within max_radius_km (<= 10 km), nearest first."""
+    from .models import QuickService
+    from .views import haversine_distance_km
+
+    if lat is None or lng is None:
+        return []
+    try:
+        radius = min(max(0.5, float(max_radius_km or MAX_SERVICE_RADIUS_KM)), MAX_SERVICE_RADIUS_KM)
+    except (ValueError, TypeError):
+        radius = MAX_SERVICE_RADIUS_KM
+
+    providers_qs = verified_service_providers_qs().filter(
+        vendor_profile__is_online=True,
+    ).select_related('vendor_profile')
+
+    # Prefer providers offering the requested service/category if specified
+    target_cat_id = category_id or (service.category_id if service else None)
+    preferred_ids = set()
+    if service is not None:
+        if service.vendor_id:
+            preferred_ids.add(service.vendor_id)
+    if target_cat_id:
+        cat_vendors = QuickService.objects.filter(
+            category_id=target_cat_id,
+            status='active',
+            approval_status='approved',
+            vendor_id__isnull=False,
+        ).values_list('vendor_id', flat=True).distinct()
+        preferred_ids.update(cat_vendors)
+
+    if preferred_ids:
+        providers_qs = providers_qs.filter(id__in=preferred_ids)
+
+    matched = []
+    for prov in providers_qs:
+        p_lat, p_lng = resolve_provider_coords(prov, allow_text_fallback=True)
+        if p_lat is None or p_lng is None:
+            continue
+        dist = haversine_distance_km(float(lat), float(lng), p_lat, p_lng)
+        if dist is None or dist > radius:
+            continue
+        vp = getattr(prov, 'vendor_profile', None)
+        matched.append({
+            'provider_id': prov.id,
+            'vendor_code': (vp.vendor_code if vp and vp.vendor_code else f'VEN{prov.id:03d}'),
+            'name': prov.get_full_name() or prov.first_name or prov.username,
+            'company_name': (vp.company_name or '') if vp else '',
+            'rating': float(vp.rating) if (vp and vp.rating is not None) else 0.0,
+            'experience': int(vp.experience) if (vp and vp.experience is not None) else 0,
+            'distance_km': round(dist, 1),
+            'is_online': bool(vp.is_online) if vp else True,
+            'is_verified': True,
+        })
+
+    matched.sort(key=lambda x: (x['distance_km'], -x['rating']))
+    return matched[:limit]
+
+
 def check_location_serviceability(
     lat=None,
     lng=None,
@@ -400,7 +671,7 @@ def check_location_serviceability(
 ):
     """Evaluate whether service providers/offerings are available within 10 km or coming soon."""
     from django.db.models import Q
-    from .models import CustomUser, QuickService
+    from .models import QuickService
     from .views import haversine_distance_km, resolve_coordinates_for_location
 
     try:
@@ -438,6 +709,7 @@ def check_location_serviceability(
 
     svc_qs = QuickService.objects.filter(
         status='active',
+        approval_status='approved',
     ).filter(
         Q(category__isnull=True) | Q(category__service_type__in=['quick_service', 'both'])
     ).select_related('vendor', 'vendor__vendor_profile', 'location', 'category')
@@ -465,14 +737,14 @@ def check_location_serviceability(
         allowed_km = effective_service_radius(svc, requested_radius=requested_radius)
         if dist <= allowed_km:
             available_services += 1
-            if svc.vendor_id:
-                matched_provider_ids.add(svc.vendor_id)
+            if svc.vendor_id and is_provider_kyc_verified(svc.vendor):
+                vp = getattr(svc.vendor, 'vendor_profile', None)
+                if vp and vp.is_online:
+                    matched_provider_ids.add(svc.vendor_id)
 
     if service is None and not service_id and not category_id:
-        providers_qs = CustomUser.objects.filter(
-            role__in=PROVIDER_ROLES,
-            is_active=True,
-            vendor_profile__isnull=False,
+        providers_qs = verified_service_providers_qs().filter(
+            vendor_profile__is_online=True,
         ).select_related('vendor_profile')
         for prov in providers_qs:
             p_lat, p_lng = resolve_provider_coords(prov, allow_text_fallback=True)
